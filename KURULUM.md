@@ -74,7 +74,7 @@ doldurulmuş `zamanlama.sql`, Telegram veya e-posta anahtarları.
 
 | Ad | Değer |
 |---|---|
-| `CRON_SECRET` | Kendi ürettiğiniz en az 32 karakter, yalnızca harf ve rakam |
+| `CRON_SECRET` | Kendi ürettiğiniz en az 32 karakter; yalnızca İngilizce harfler (a-z, A-Z) ve rakam. `ç ğ ı İ ö ş ü` kullanmayın |
 | `TELEGRAM_BOT_TOKEN` | BotFather'ın verdiği token |
 | `TELEGRAM_CHAT_ID` | chat id sayınız |
 | `RESEND_API_KEY` | Resend anahtarı |
