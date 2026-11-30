@@ -279,7 +279,7 @@ function sonraki_acik(veri, h, ym) { return !veri.ekstreler.some(e => e.hesap_id
 
 /* ===== Bildirim ===== */
 const env = (a) => Deno.env.get(a) || '';
-const gizliAnahtar = () => env('SUPABASE_SERVICE_ROLE_KEY') || JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default;
+const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default || env('SUPABASE_SERVICE_ROLE_KEY');
 const tr = (s) => s.split('-').reverse().join('.');
 const tl = (x) => Number(x).toLocaleString('tr-TR', { minimumFractionDigits: 2 }) + ' TL';
 
