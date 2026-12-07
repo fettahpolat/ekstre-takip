@@ -1,36 +1,39 @@
 /* Şantiye carileri: kümülatif hesap. Saf fonksiyonlar; tutarlar kuruş (tam sayı) üzerinden toplanır, kuruş kaybı olmaz.
-   borc = yapılan iş / alınan mal (Germba'nın cariye borcu artar); odeme = cariye yapılan ödeme (borç azalır). */
+   borc  = yapılan iş / alınan mal (Germba'nın cariye borcu artar)
+   odeme = cariye yapılan ödeme (borç azalır)
+   pesin = peşin alım: iş/mal ve ödeme aynı anda (kalan değişmez, maliyette görünür) */
 const kurus = v => Math.round(Number(v) * 100);
 const tl = k => k / 100;
 
-export const TURLER = { borc: 'İş / mal (borç)', odeme: 'Ödeme' };
+export const TURLER = { borc: 'İş / mal (borç)', odeme: 'Ödeme', pesin: 'Peşin alım (iş/mal + ödeme)' };
+export const KART_TURLERI = { odeme: 'Ödeme (borçtan düşer)', pesin: 'Peşin alım' };
+export const FAIZ_CARI = 'faiz';   // her şantiyede görünen sanal cari
+export const FAIZ_CARI_ADI = 'Faiz ve banka giderleri';
 
-/* Hareketleri süzer: { santiyeId, cariId } (boş = hepsi) */
 export const suz = (hareketler, { santiyeId, cariId } = {}) =>
   hareketler.filter(h => (!santiyeId || h.santiye_id === santiyeId) && (!cariId || h.cari_id === cariId));
 
-/* Toplam: { borc, odeme, kalan, adet } */
+const borcuVar = h => h.tur === 'borc' || h.tur === 'pesin';
+const odemesiVar = h => h.tur === 'odeme' || h.tur === 'pesin';
+
 export function toplam(hareketler) {
   let b = 0, o = 0;
-  for (const h of hareketler) (h.tur === 'odeme' ? (o += kurus(h.tutar)) : (b += kurus(h.tutar)));
+  for (const h of hareketler) { const k = kurus(h.tutar); if (borcuVar(h)) b += k; if (odemesiVar(h)) o += k; }
   return { borc: tl(b), odeme: tl(o), kalan: tl(b - o), adet: hareketler.length };
 }
 
-/* Gruplu özet: anahtar = 'santiye_id' veya 'cari_id'. Kalanı büyük olan üstte. */
 export function grupla(hareketler, anahtar) {
   const m = new Map();
   for (const h of hareketler) { const k = h[anahtar]; if (!m.has(k)) m.set(k, []); m.get(k).push(h); }
-  return [...m].map(([id, l]) => ({ id, ...toplam(l) })).sort((a, c) => c.kalan - a.kalan);
+  return [...m].map(([id, l]) => ({ id, ...toplam(l) })).sort((a, c) => c.kalan - a.kalan || c.borc - a.borc);
 }
 
-/* Kümülatif döküm: tarih sırasıyla, her satırda yürüyen bakiye (kalan borç) */
 export function kumulatif(hareketler) {
   const l = [...hareketler].sort((a, c) => String(a.tarih).localeCompare(String(c.tarih)) || String(a.olusturma || '').localeCompare(String(c.olusturma || '')));
   let bakiye = 0;
-  return l.map(h => { bakiye += h.tur === 'odeme' ? -kurus(h.tutar) : kurus(h.tutar); return { ...h, bakiye: tl(bakiye) }; });
+  return l.map(h => { if (h.tur === 'borc') bakiye += kurus(h.tutar); else if (h.tur === 'odeme') bakiye -= kurus(h.tutar); return { ...h, bakiye: tl(bakiye) }; });
 }
 
-/* Kayıt doğrulama: hata listesi döner */
 export function dogrula(h) {
   const e = [];
   if (!h.santiye_id) e.push('Şantiye seçin.');
@@ -39,4 +42,49 @@ export function dogrula(h) {
   if (!TURLER[h.tur]) e.push('Tür seçin.');
   if (!(Number(h.tutar) > 0)) e.push('Tutar sıfırdan büyük olmalı.');
   return e;
+}
+
+/* Tutarı ağırlıklara göre kuruşu kuruşuna böler (en büyük kalan yöntemi): parçaların toplamı tam olarak tutara eşittir */
+export function bol(tutarKurus, agirliklar) {
+  const top = agirliklar.reduce((a, b) => a + b, 0);
+  if (!top) return agirliklar.map(() => 0);
+  const ham = agirliklar.map(a => (tutarKurus * a) / top), taban = ham.map(Math.floor);
+  let artan = tutarKurus - taban.reduce((a, b) => a + b, 0);
+  ham.map((h, i) => [h - taban[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (artan > 0) { taban[i]++; artan--; } });
+  return taban;
+}
+const ayGeri = t => { const [y, m, d] = t.split('-').map(Number); const x = new Date(Date.UTC(y, m - 2, Math.min(d, 28))); return x.toISOString().slice(0, 10); };
+
+/* Kartlardan türetilen cari satırları (kaydedilmez, her açılışta hesaplanır):
+   1) şantiye carisine bağlanmış kart harcamaları
+   2) her ekstrenin faiz, KKDF, BSMV ve ücretleri: o ekstredeki harcamaların şantiyelere düşen payı kadar, şantiyenin "Faiz ve banka giderleri" carisine.
+      Kişisel veya şantiyeye bağlanmamış harcamanın payına düşen kısım şantiyelere yazılmaz. */
+export function turet({ islemler = [], ekstreler = [], hesaplar = [] }) {
+  const kart = id => { const h = hesaplar.find(x => x.id === id); return h ? `${h.banka}${h.son4 ? ' •' + h.son4 : ''}` : 'Kart'; };
+  const out = [];
+  for (const i of islemler) {
+    if (!i.santiye_id || !i.cari_id || !(Number(i.tutar) > 0)) continue;
+    out.push({ id: 'k:' + i.id, kaynak: 'kart', kaynak_id: i.id, hesap_id: i.hesap_id, santiye_id: i.santiye_id, cari_id: i.cari_id, tarih: i.tarih, tur: i.cari_tur === 'pesin' ? 'pesin' : 'odeme',
+      tutar: Number(i.tutar), aciklama: `Kredi kartı (${kart(i.hesap_id)}): ${i.alici}${i.aciklama ? ' · ' + i.aciklama : ''}` });
+  }
+  for (const e of ekstreler) {
+    const gider = ['gercek_faiz', 'gercek_kkdf', 'gercek_bsmv', 'gercek_ucret'].reduce((a, k) => a + kurus(e[k] || 0), 0);
+    if (gider <= 0 || !e.kesim_tarihi) continue;
+    const onceki = ekstreler.filter(x => x.hesap_id === e.hesap_id && x.kesim_tarihi && x.kesim_tarihi < e.kesim_tarihi).map(x => x.kesim_tarihi).sort().at(-1) || ayGeri(e.kesim_tarihi);
+    const pencere = islemler.filter(i => i.hesap_id === e.hesap_id && i.tarih > onceki && i.tarih <= e.kesim_tarihi && Number(i.tutar) > 0);
+    const hepsi = pencere.reduce((a, i) => a + kurus(i.tutar), 0);
+    if (!hepsi) continue;
+    const pay = new Map();
+    for (const i of pencere) if (i.santiye_id) pay.set(i.santiye_id, (pay.get(i.santiye_id) || 0) + kurus(i.tutar));
+    if (!pay.size) continue;
+    const santiyeler = [...pay.keys()], bagli = [...pay.values()].reduce((a, b) => a + b, 0);
+    const dagitilan = Math.round((gider * bagli) / hepsi);   // şantiyelere düşen toplam; kalanı kişisel/bağlanmamış harcamaların payı
+    bol(dagitilan, santiyeler.map(s => pay.get(s))).forEach((k, n) => {
+      if (k <= 0) return;
+      const oran = Math.round((pay.get(santiyeler[n]) / hepsi) * 1000) / 10;
+      out.push({ id: `f:${e.id}:${santiyeler[n]}`, kaynak: 'ekstre', kaynak_id: e.id, hesap_id: e.hesap_id, donem: e.donem, santiye_id: santiyeler[n], cari_id: FAIZ_CARI, tarih: e.kesim_tarihi, tur: 'pesin', tutar: tl(k),
+        aciklama: `${kart(e.hesap_id)} ${e.donem} ekstresi: faiz, KKDF/BSMV ve ücretlerin %${String(oran).replace('.', ',')}'i (toplam ${tl(gider).toFixed(2).replace('.', ',')} TL)` });
+    });
+  }
+  return out;
 }

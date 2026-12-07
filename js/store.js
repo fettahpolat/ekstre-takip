@@ -43,6 +43,8 @@ export async function hepsiniOku() {
       if (p.length < 1000) break;
     }
   }));
+  // 005 yapılmadıysa kart harcaması şantiyeye bağlanamaz; ekran uyarı gösterir
+  if (!v.v4Yok) { const r = await sb.from('islemler').select('santiye_id').limit(1); if (r.error) v.v5Yok = true; }
   return v;
 }
 export async function ekle(tablo, satirlar) {

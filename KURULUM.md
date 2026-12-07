@@ -136,3 +136,8 @@ Güvenlik başlığı (CSP) bu sürümde `'wasm-unsafe-eval'` ve aynı siteden �
 3. Ek sütun gerekirse (Fatura no, Miktar, Birim…) aynı sayfada **"Sütun ekle / çıkar"** bölümünden ekleyin; veritabanı değişikliği gerekmez.
 4. Kümülatif hesap için şantiyeye ve/veya cariye tıklayıp **"Yazdır / PDF olarak kaydet"** düğmesine basın; yazdırma penceresinde hedef olarak "PDF olarak kaydet"i seçin.
 5. Adım 1 yapılmadan sayfa açılırsa "veritabanı güncellemesi yapılmamış" uyarısı görünür; diğer bölümler çalışmaya devam eder.
+
+### Kart harcamaları ve faiz şantiyelerde (005 güncellemesi)
+1. Supabase > **SQL Editor**: `supabase/migrations/005_santiye_kart.sql` dosyasının tamamını yapıştırıp **Run** (004'ten sonra). Yalnız sütun ekler; mevcut veriye dokunmaz.
+2. Ekstre onayında veya kartın dönem sayfasında her harcamanın yanında **şantiye ve cari** seçilir; tür "Ödeme" (carinin borcundan düşer) veya "Peşin alım" (iş/mal ve ödeme birlikte).
+3. Her ekstrenin faiz, gecikme faizi, KKDF/BSMV ve ücretleri, o ekstredeki harcamaların şantiyelere düşen payı kadar her şantiyenin **"Faiz ve banka giderleri"** carisine kendiliğinden yazılır. Kişisel veya bağlanmamış harcamaların payı şantiyelere yazılmaz.

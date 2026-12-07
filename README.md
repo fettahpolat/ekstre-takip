@@ -50,3 +50,4 @@ Oran gün içinde geçerli olan satırdan alınır; ay ortasında değişirse he
 - Şantiyeler (örn. Belen Sarımazı, Mustafa Kemal), cariler (kişi/firma) ve cari hareketleri: iş/mal (borç) veya ödeme; tarih, tutar, açıklama ve kullanıcının eklediği serbest sütunlar.
 - Kalan borç ve kümülatif hesap hareketlerden kuruşu kuruşuna hesaplanır; cari ve şantiye bazında süzülür, yazdırılıp PDF olarak kaydedilir.
 - Hareketi olan şantiye veya cari silinemez.
+- Kart harcaması şantiyedeki bir cariye bağlanabilir (ödeme veya peşin alım); ekstre faizi, gecikme faizi, KKDF/BSMV ve ücretler şantiyelere harcama payına göre kuruşu kuruşuna bölünüp "Faiz ve banka giderleri" carisinde görünür (005).
