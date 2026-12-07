@@ -101,6 +101,19 @@ async function silOnayli(tabloAdi, id, soru = 'Bu kayıt silinsin mi? Geri alın
   if (confirm(soru)) { await S.sil(tabloAdi, id); await yenile(); return true; }
   return false;
 }
+/* Gelen kutusu kaydını ve yüklenen dosyayı (dekont/ekstre) siler. Kaydedilmiş hareket, ekstre, işlem ve ödemeler silinmez. */
+async function kutuSil(k) {
+  const dosyali = k.belge_id && veri.belgeler.some(b => b.id === k.belge_id);
+  const bagli = dosyali ? veri.para_hareketleri.filter(h => h.belge_id === k.belge_id).length : 0;
+  const soru = `${k.dosya_adi || 'Bu kayıt'} gelen kutusundan silinecek${dosyali ? ' ve yüklenen dosya arşivden de kalıcı olarak silinecek' : ''}. ` +
+    (bagli ? `Dosya ${bagli} para hareketine bağlı; hareketler kalır. ` : '') + 'Daha önce kaydedilen ekstre, işlem ve ödemeler silinmez. Geri alınamaz. Devam?';
+  if (!confirm(soru)) return false;
+  if (dosyali) await S.sil('belgeler', k.belge_id);
+  if (veri.gelen_kutusu.some(x => x.id === k.id)) await S.sil('gelen_kutusu', k.id);
+  delete ekstreSecim[k.id];
+  await yenile(); return true;
+}
+const kutuSilBtn = (k, sinif = 'kucuk tehlike') => btn('Sil', () => kutuSil(k), sinif);
 const silBtn = (t, id) => el('button', { type: 'button', class: 'kucuk tehlike', onclick: ev => { ev.stopPropagation(); calistir(() => silOnayli(t, id)); } }, 'Sil');
 
 /* ---------- Panel ---------- */
@@ -706,7 +719,8 @@ function ekstreOnay() {
         tum.length ? tablo(['Tür', 'Tarih', 'Açıklama', 'Tutar', 'Kaydet', 'Sahip', 'Not'], tum.map(([t, d, ac, tu, c, sa, n]) => [t, trTarih(d), ac, para2(tu), c, sa || '', el('span', { class: 'soluk' }, n)])) : null,
         el('div', { class: 'satir' },
           btn('Onayla ve kaydet', kaydet, 'ana'),
-          btn('İlgisiz', async () => { await S.guncelle('gelen_kutusu', k.id, { durum: 'ilgisiz', metin: null, taslak: null, neden: null }); delete ekstreSecim[k.id]; await yenile(); }, 'kucuk')));
+          btn('İlgisiz', async () => { await S.guncelle('gelen_kutusu', k.id, { durum: 'ilgisiz', metin: null, taslak: null, neden: null }); delete ekstreSecim[k.id]; await yenile(); }, 'kucuk'),
+          kutuSilBtn(k)));
     })];
 }
 
@@ -761,7 +775,8 @@ function topluOnay() {
       c.tarih, c.tutar, c.kim, c.nasil, c.kime, c.kart, c.ne_icin, c.taraf,
       el('span', { class: 'soluk' }, [...(c.k.taslak.uyarilar || []), ...(c.k.taslak.eksik?.length ? ['Eksik: ' + c.k.taslak.eksik.join(', ')] : [])].join(' ') || '—'),
       el('div', { class: 'satir' }, btn('Düzenle', () => git('gelen', c.k.id), 'kucuk'), btn('Metni göster', async () => { okunanMetin = null; const r = await belgeOku(c.k); okunanMetin = { id: c.k.id, ad: r.ad, metin: r.metin }; await O.ocrKapat().catch(() => {}); ciz(); }, 'kucuk'),
-        btn('İlgisiz', async () => { await S.guncelle('gelen_kutusu', c.k.id, { durum: 'ilgisiz', metin: null, taslak: null, neden: null }); await yenile(); }, 'kucuk'))])),
+        btn('İlgisiz', async () => { await S.guncelle('gelen_kutusu', c.k.id, { durum: 'ilgisiz', metin: null, taslak: null, neden: null }); await yenile(); }, 'kucuk'),
+        kutuSilBtn(c.k))])),
     okunanMetin && satirlar.some(k => k.id === okunanMetin.id) ? kutu(el('b', {}, `Okunan metin: ${okunanMetin.ad}`), el('p', { class: 'soluk' }, 'Bu metin yalnız ekranda durur, kaydedilmez. Bir alan yanlış okunduysa buradan nedenini görebilirsiniz.'), el('pre', { class: 'ham' }, okunanMetin.metin)) : null,
     el('div', { class: 'satir' }, btn('İşaretlenenleri onayla ve kaydet', onayla, 'ana'))];
 }
@@ -818,7 +833,7 @@ function aktarim() {
       el('div', { class: 'satir' }, belgeBtn(k.belge_id),
         ['onay_bekliyor', 'mukerrer'].includes(k.durum) ? btn(k.durum === 'mukerrer' ? 'Yine de işle' : 'Hareket olarak işle', () => git('gelen', k.id), 'kucuk ana') : null,
         ['onay_bekliyor', 'mukerrer'].includes(k.durum) ? btn('İlgisiz', async () => { await S.guncelle('gelen_kutusu', k.id, { durum: 'ilgisiz', metin: null, taslak: null, neden: null }); await yenile(); }, 'kucuk') : null,
-        k.durum === 'islenemedi' ? silBtn('gelen_kutusu', k.id) : null)]), { bos: kutuFiltre ? 'Bu durumda kayıt yok.' : 'Gelen kutusu boş.' }),
+        kutuSilBtn(k))]), { bos: kutuFiltre ? 'Bu durumda kayıt yok.' : 'Gelen kutusu boş.' }),
     el('h2', {}, '1) Bilgisayardan: dosya seç veya yapıştır'),
     kutu(el('p', {}, 'Dekont PDF veya ekran görüntüsü (PDF, JPG, PNG; en çok 15 MB). Birden çok dosya seçebilirsiniz. Telefonda da aynı düğme çalışır: dosyayı galeriden veya Dosyalar\'dan seçin.'),
       el('label', {}, 'Dekont dosyaları', dosyaGir1),
