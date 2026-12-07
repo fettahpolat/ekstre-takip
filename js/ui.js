@@ -126,6 +126,38 @@ async function ekstreGeriAl(k) {
   await S.sil('gelen_kutusu', k.id);
   await yenile(); return true;
 }
+/* Geri alma bağlantısı tutulmadan önce onaylanmış ekstreler: kayıtlar dönem ve karta göre tahmin edilir, silinecekleri siz işaretlersiniz */
+const eskiGeriAl = {};   // gelen kutusu satırı → açık mı (yalnız ekranda)
+const eskiEkstreDonemi = k => k.durum === 'islendi' && !k.taslak?.ekstre_kayit && /^Ekstre kaydedildi \((\d{4}-\d{2})\)/.exec(k.neden || '')?.[1] || null;
+function eskiGeriAlKutusu(k) {
+  const donem = eskiEkstreDonemi(k), b = veri.belgeler.find(x => x.id === k.belge_id), h = veri.hesaplar.find(x => x.id === b?.hesap_id);
+  const ek = h ? veri.ekstreler.find(e => e.hesap_id === h.id && e.donem === donem) : null;
+  const kes = ek?.kesim_tarihi || (h ? E.donemBilgisi(h, donem, veri.ekstreler, veri.tatiller).kesim_tarihi : null);
+  const onceki = h ? E.donemBilgisi(h, E.ayEkle(donem, -1), veri.ekstreler, veri.tatiller).kesim_tarihi : null;
+  const pencere = x => kes && onceki && x.tarih > onceki && x.tarih <= kes;
+  const od = h ? veri.odemeler.filter(x => x.hesap_id === h.id && x.kaynak === 'Ekstre' && pencere(x)) : [];
+  const is = h ? veri.islemler.filter(x => x.hesap_id === h.id && pencere(x)) : [];
+  const ekSec = ek ? el('input', { type: 'checkbox', checked: true }) : null;
+  const satir = [...od.map(x => ({ t: 'odemeler', x, tur: 'Ödeme', ac: x.aciklama || '', on: true })), ...is.map(x => ({ t: 'islemler', x, tur: 'Alışveriş', ac: [x.alici, x.aciklama].filter(Boolean).join(' · '), on: /taksit \(toplam/.test(x.aciklama || '') }))]
+    .map(r => ({ ...r, sec: el('input', { type: 'checkbox', checked: r.on }) }));
+  const dosyaSec = el('input', { type: 'checkbox', checked: !!b });
+  const uygula = async () => {
+    const n = satir.filter(r => r.sec.checked).length;
+    if (!confirm(`${ekSec?.checked ? 'Ekstre kaydı, ' : ''}${n} işaretli kayıt${dosyaSec.checked && b ? ', yüklenen dosya' : ''} ve gelen kutusu satırı silinecek. Geri alınamaz. Devam?`)) return;
+    for (const r of satir) if (r.sec.checked) await S.sil(r.t, r.x.id);
+    if (ekSec?.checked) await S.sil('ekstreler', ek.id);
+    if (dosyaSec.checked && b) await S.sil('belgeler', b.id);
+    if (veri.gelen_kutusu.some(x => x.id === k.id)) await S.sil('gelen_kutusu', k.id);
+    delete eskiGeriAl[k.id]; await yenile();
+  };
+  return kutu(el('b', {}, `${k.dosya_adi || 'Ekstre'} · ${donem} ekstresini geri al`),
+    !h ? uyari('s_', 'Bu satırın dosyası silinmiş olduğundan kart bulunamadı; ekstre ve kayıtları ilgili sayfalardan tek tek silin (Kartlar ve hesaplar → dönem sayfası).') : null,
+    h ? el('p', { class: 'soluk' }, `Kart: ${hesapAdi(h)}. Bu onay eski olduğu için hangi kayıtların ondan geldiği kesin bilinmiyor; kartın ${tr(onceki)} – ${tr(kes)} arasındaki kayıtlar listelendi. Yalnızca silmek istediklerinizi işaretli bırakın. Taksit notu taşıyanlar ve "Ekstre" kaynaklı ödemeler önceden işaretlidir.`) : null,
+    ek ? el('label', {}, ekSec, ` ${donem} ekstre kaydını sil (dönem borcu ${tl(ek.donem_borcu)})`) : null,
+    satir.length ? tablo(['Tür', 'Tarih', 'Açıklama', 'Tutar', 'Sil'], satir.map(r => [r.tur, tr(r.x.tarih), r.ac, tl(r.x.tutar), r.sec])) : (h ? el('p', { class: 'soluk' }, 'Bu aralıkta işlem veya ödeme kaydı yok.') : null),
+    b ? el('label', {}, dosyaSec, ' Yüklenen dosyayı da sil') : null,
+    el('div', { class: 'satir' }, btn('Seçilenleri sil', uygula, 'tehlike'), btn('Vazgeç', () => { delete eskiGeriAl[k.id]; ciz(); }, 'kucuk')));
+}
 const kutuSilBtn = (k, sinif = 'kucuk tehlike') => btn('Sil', () => kutuSil(k), sinif);
 const silBtn = (t, id) => el('button', { type: 'button', class: 'kucuk tehlike', onclick: ev => { ev.stopPropagation(); calistir(() => silOnayli(t, id)); } }, 'Sil');
 
@@ -838,6 +870,7 @@ function aktarim() {
     el('h2', {}, 'Ekstre yükle (kredi kartı hesap özeti)'),
     kutu(el('p', {}, 'Bankadan indirdiğiniz ekstre PDF\'ini seçin. Sistem ekstre olduğunu kendisi anlar, kartı ve dönemi bulur; alışveriş, ödeme ve faiz satırlarını aşağıda onayınıza sunar. Hiçbir şey siz onaylamadan kaydedilmez.'),
       el('label', {}, 'Ekstre PDF dosyası', ekstreGir)),
+    ...veri.gelen_kutusu.filter(k => eskiGeriAl[k.id] && eskiEkstreDonemi(k)).map(eskiGeriAlKutusu),
     ...ekstreOnay(),
     el('h2', {}, 'Okunan dekontlar: onay'), ...topluOnay(), adlarFormu(),
     el('div', { class: 'satir' }, Object.entries(E.GELEN_DURUMLAR).map(([k, y]) => btn(`${y}: ${sayi[k]}`, () => { kutuFiltre = kutuFiltre === k ? '' : k; ciz(); }, kutuFiltre === k ? 'secili' : null)), btn('Tümü: ' + sayi.toplam, () => { kutuFiltre = ''; ciz(); })),
@@ -846,6 +879,7 @@ function aktarim() {
       el('div', { class: 'satir' }, belgeBtn(k.belge_id),
         ['onay_bekliyor', 'mukerrer'].includes(k.durum) ? btn(k.durum === 'mukerrer' ? 'Yine de işle' : 'Hareket olarak işle', () => git('gelen', k.id), 'kucuk ana') : null,
         ['onay_bekliyor', 'mukerrer'].includes(k.durum) ? btn('İlgisiz', async () => { await S.guncelle('gelen_kutusu', k.id, { durum: 'ilgisiz', metin: null, taslak: null, neden: null }); await yenile(); }, 'kucuk') : null,
+        eskiEkstreDonemi(k) ? btn('Ekstreyi geri al…', () => { eskiGeriAl[k.id] = true; ciz(); }, 'kucuk tehlike') : null,
         k.durum === 'islendi' && k.taslak?.ekstre_kayit ? btn('Ekstreyi ve kayıtlarını geri al', () => ekstreGeriAl(k), 'kucuk tehlike') : null,
         kutuSilBtn(k))]), { bos: kutuFiltre ? 'Bu durumda kayıt yok.' : 'Gelen kutusu boş.' }),
     el('h2', {}, '1) Bilgisayardan: dosya seç veya yapıştır'),
