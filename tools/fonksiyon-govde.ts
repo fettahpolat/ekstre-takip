@@ -59,7 +59,10 @@ Deno.serve(async (istek) => {
     };
     const [hesaplar, ekstreler, odemeler, ayarlar] = await Promise.all(['hesaplar', 'ekstreler', 'odemeler', 'ayarlar'].map(oku));
     const bildirim = ayarlar.find((a) => a.anahtar === 'bildirim')?.deger || {};
-    const veri = { hesaplar, ekstreler, odemeler, tatiller: ayarlar.find((a) => a.anahtar === 'tatiller')?.deger || [] };
+    // Kart borcuna yapılan para hareketleri de ödemedir (js/engine.js: hareketOdemeleri). 002 güncellemesi yapılmadıysa tablo yoktur; o zaman yalnız eski ödemeler sayılır.
+    let hareketler = [];
+    try { hareketler = await oku('para_hareketleri'); } catch (e) { if (!/does not exist|schema cache|PGRST205/.test(String(e.message))) throw e; }
+    const veri = { hesaplar, ekstreler, odemeler, tumOdemeler: odemeler.concat(hareketOdemeleri(hareketler)), tatiller: ayarlar.find((a) => a.anahtar === 'tatiller')?.deger || [] };
     const bugun = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
     const satirlar = govde.test ? ['✅ Deneme mesajı: bildirimler çalışıyor.'] : mesajSatirlari(veri, bugun, bildirim.gunler || [7, 3, 1, 0]);
     if (!satirlar.length) return cevap({ sonuc: 'bugün gönderilecek bir şey yok' });

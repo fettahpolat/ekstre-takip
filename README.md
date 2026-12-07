@@ -31,4 +31,16 @@ Oran gün içinde geçerli olan satırdan alınır; ay ortasında değişirse he
 - Döviz hesapları ve borç yapılandırması desteklenmez.
 
 ## Geliştirme
-`node --test tests/engine.test.mjs` · motor değişirse `node tools/fonksiyon-uret.mjs`
+`npm test` (veya `node --test tests/*.test.mjs`) · motor değişirse `node tools/fonksiyon-uret.mjs` · veritabanı kuralları için `tests/rls_002_test.sql` ve `tests/rls_003_test.sql` (yerel PostgreSQL'de)
+
+## Para hareketleri, cari ve gelen kutusu (v2, 1. aşama)
+- **Para hareketleri:** kim, nasıl, kime, ne için; nakit dahil. Kart borcuna yapılan hareket kartın ödemesi sayılır (faiz, asgari ve hatırlatmalar buna göre). Aynı ödeme iki kez sayılmaz.
+- **Cari:** Germba'nın size borcu. Germba alımını siz ödediyseniz artar; Germba veya sahibi size ya da kartınıza para verirse azalır. Kendi paranızı karta yatırmak cariyi değiştirmez (harcama zaten ekstre satırı olarak yazıldı).
+- **Gelen kutusu:** dosya, yapıştırılan metin, WhatsApp sohbet dışa aktarması ve Excel satırları önce kutuya düşer; her biri tek bir durumdadır (onay bekliyor, işlendi, işlenemedi, mükerrer şüphesi, ilgisiz). Hiçbiri kendiliğinden hareket olmaz.
+- **Arşiv:** dekont ve ekstre dosyaları özel kovada durur; aynı dosya ikinci kez saklanmaz.
+- Ekstre harcamaları Germba veya kişisel olarak ayrılır; ortak limitli kartlar için tarihli limit geçmişi tutulur.
+
+## Sohbetler ve dekont okuma (v2, 2. aşama)
+- **Sohbetler:** WhatsApp dışa aktarmasının tamamı saklanır; kelime (aksan ve büyük/küçük harf fark etmez), gönderen, tarih aralığı, tutar ve ek süzgeçleriyle aranır, sayfa sayfa gezilir. Bir mesajdan "Hareket yap" ile para hareketi önerisi açılır; kayıt yine sizin onayınızla olur. Aynı sohbeti sonradan yeniden yüklemek yalnız yeni mesajları ekler.
+- **Dekont okuma:** PDF metni ve resim (OCR) tarayıcıda okunur; tutar, tarih, taraflar ve IBAN/kart son 4 hanesi önerilir. Yapay zekâ veya dış servis kullanılmaz. Öneriler toplu tabloda onaylanır; OCR sonuçları işaretli gelmez.
+- Önceki ödemelerden öğrenme: aynı satıcı/gönderen adı için daha önce kaydettiğiniz "ne için / kime" seçimi öneri olarak getirilir.

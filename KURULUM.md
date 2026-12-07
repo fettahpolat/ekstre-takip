@@ -108,3 +108,23 @@ Gönderim saati 09:00'dur. Hatırlatmaya güvenip ödemeyi kaçırmamak için te
 
 ## Güncelleme
 Yeni sürümde GitHub'daki dosyaları değiştirirken kendi `js/config.js` dosyanızı koruyun.
+
+### Para hareketleri, aktarım ve arşiv (002 güncellemesi)
+Bu sürümde **Para hareketleri**, **Aktarım**, **Arşiv** ve ortak limit grupları eklendi. Bunlar için veritabanına yeni tablolar gerekir; sırayla:
+1. Supabase > **SQL Editor** > yeni sorgu: `supabase/migrations/002_cekirdek.sql` dosyasının tamamını yapıştırıp **Run**. Mevcut verinizi silmez; ikinci kez çalıştırmak zararsızdır.
+2. **Storage** bölümünde `belgeler` adlı **özel (private)** bir kova oluştuğunu kontrol edin. Dekont ve ekstre dosyaları buraya yüklenir (dosya başına en çok 15 MB).
+3. Telegram/e-posta kullanıyorsanız `supabase/functions/bildirim/index.ts` dosyasını fonksiyona yeniden yapıştırıp **Deploy** edin. Böylece kart borcuna yaptığınız para hareketleri hatırlatmalarda ödeme sayılır.
+4. Adım 1 yapılmadan siteyi açarsanız eski özellikler çalışır; yeni bölümler "veritabanı güncellemesi yapılmamış" uyarısı gösterir.
+
+**Dekont ve ekstre dosyaları JSON yedeğine girmez.** Yedek yalnız kayıtları içerir; önemli belgeleri ayrıca saklayın.
+
+### Sohbetler ve dekont okuma (003 güncellemesi)
+Bu sürümde WhatsApp sohbetinin **tamamı** saklanıp aranabilir ve PDF/resim dekontlar **tarayıcınızda** okunur.
+1. Supabase > **SQL Editor** > yeni sorgu: `supabase/migrations/003_sohbet.sql` dosyasının tamamını yapıştırıp **Run** (002'den sonra). Veri silmez; ikinci kez çalıştırmak zararsızdır. Yapılmazsa Sohbetler sayfası "veritabanı güncellemesi yapılmamış" der, diğer her şey çalışır.
+2. **Sohbet aktarma:** WhatsApp'ta sohbeti açın > ⋮ > Diğer > Sohbeti dışa aktar (iPhone: sohbet adı > Sohbeti dışa aktar). Dekont/resimleri de istiyorsanız "Medya ile" seçin ve **.zip** olarak kaydedin. Aktarım sayfasında "WhatsApp sohbet dışa aktarması" bölümüne yükleyin, sohbete ad verin (örn. "Alim Bey"). Tüm mesajlar **Sohbetler** sayfasında aranır; tutarı veya eki olan mesajlar ayrıca onay için gelen kutusuna düşer. Sonradan yeniden dışa aktarıp yüklerseniz yalnız yeni mesajlar eklenir.
+3. **Dekont okuma:** Aktarım sayfasında dekont PDF'i veya resmi yükleyin; sistem tutarı, tarihi, gönderen/alıcıyı ve IBAN/kart son 4 hanesini okuyup bir **öneri** çıkarır. Resimler OCR ile okunur, bu yüzden hatalı olabilir; hepsi toplu tabloda sizin onayınızla hareket olur. Okuma tamamen tarayıcıda yapılır, dosya içeriği hiçbir yere gönderilmez; yalnız çıkarılan alanlar saklanır (tam IBAN saklanmaz).
+4. Okumanın "kim ödedi / kime" kararı verebilmesi için **Aktarım** sayfasındaki **"Dekont okuma: kimin adı hangisi?"** bölümüne kendi adınızı, Alim Bey'i ve Germba'yı yazın (en az iki kelime; aynı kişi için birden çok adı virgülle ayırın).
+5. İlk dekont okumada tarayıcı yaklaşık 17 MB'lık okuma bileşenlerini (OCR dil dosyası dahil) siteden indirir; sonraki seferlerde önbellekten gelir. `vendor/` klasörünü GitHub'a yüklemeyi unutmayın.
+6. Sohbet geçmişi de dosyalar gibi **JSON yedeğine girmez**; WhatsApp dışa aktarma dosyalarınızı ayrıca saklayın.
+
+Güvenlik başlığı (CSP) bu sürümde `'wasm-unsafe-eval'` ve aynı siteden çalışan işçi (worker) komutlarına izin verir; dış siteden hiçbir şey yüklenmez.

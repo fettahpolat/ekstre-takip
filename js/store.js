@@ -1,5 +1,9 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-export const TABLOLAR = ['hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar'];
+import { sadelestir } from './belge.js';
+// Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir
+export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar', 'belgeler', 'para_hareketleri', 'gelen_kutusu'];
+const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu']);   // bu tablolarda 'olusturma' sütunu var
+const YENI = new Set(['limit_gruplari', 'limit_gecmisi', 'belgeler', 'para_hareketleri', 'gelen_kutusu']);
 export const DENEME = !(SUPABASE_URL && SUPABASE_KEY);
 
 if (/^sb_secret_/.test(SUPABASE_KEY) || rol(SUPABASE_KEY) === 'service_role')
@@ -29,7 +33,10 @@ export async function hepsiniOku() {
   await Promise.all(TABLOLAR.map(async t => {
     v[t] = [];
     for (let i = 0; ; i += 1000) {   // sunucu sayfa başına en çok 1000 satır verir
-      const p = hata(await sb.from(t).select('*').order('id').range(i, i + 999));
+      const r = await sb.from(t).select('*').order('id').range(i, i + 999);
+      // 002 güncellemesi yapılmadıysa yeni tablolar yoktur; eski özellikler çalışmaya devam etsin, ekran uyarı göstersin
+      if (r.error && YENI.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v2Yok = true; break; }
+      const p = hata(r);
       v[t].push(...p);
       if (p.length < 1000) break;
     }
@@ -40,7 +47,7 @@ export async function ekle(tablo, satirlar) {
   const dizi = [].concat(satirlar);
   if (!dizi.length) return [];
   if (DENEME) {
-    const y = dizi.map(s => ({ id: crypto.randomUUID(), ...s }));
+    const y = dizi.map(s => ({ id: crypto.randomUUID(), ...(SAATLI.has(tablo) ? { olusturma: new Date().toISOString() } : {}), ...s }));
     yerel()[tablo].push(...y); yaz(); return y;
   }
   const out = [];
@@ -53,11 +60,52 @@ export async function guncelle(tablo, id, alanlar) {
 }
 export async function sil(tablo, id) {
   if (DENEME) {
-    const v = yerel(); v[tablo] = v[tablo].filter(x => x.id !== id);
-    if (tablo === 'hesaplar') for (const t of ['ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri']) v[t] = v[t].filter(x => x.hesap_id !== id);
+    const v = yerel();
+    if (tablo === 'hesaplar') {
+      if (v.para_hareketleri.some(x => x.hesap_id === id)) throw new Error('Bu karta bağlı para hareketleri var. Önce onları silin veya kartı pasif yapın.');
+      for (const t of ['ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri']) v[t] = v[t].filter(x => x.hesap_id !== id);
+      for (const b of v.belgeler) if (b.hesap_id === id) b.hesap_id = null;
+    }
+    if (tablo === 'limit_gruplari') { v.limit_gecmisi = v.limit_gecmisi.filter(x => x.grup_id !== id); for (const h of v.hesaplar) if (h.grup_id === id) h.grup_id = null; }
+    if (tablo === 'belgeler') {
+      const b = v.belgeler.find(x => x.id === id);
+      for (const h of v.para_hareketleri) if (h.belge_id === id) h.belge_id = null;
+      for (const g of v.gelen_kutusu) if (g.belge_id === id) g.belge_id = null;
+      if (b) await dosyaSil(b.yol);
+    }
+    if (tablo === 'para_hareketleri') for (const g of v.gelen_kutusu) if (g.hareket_id === id) g.hareket_id = null;
+    v[tablo] = v[tablo].filter(x => x.id !== id);
     yaz(); return;
   }
+  let yol = null;
+  if (tablo === 'belgeler') yol = hata(await sb.from('belgeler').select('yol').eq('id', id).single()).yol;
   hata(await sb.from(tablo).delete().eq('id', id));
+  if (yol) await dosyaSil(yol);   // kayıt silindikten sonra dosya silinir; ters sırada kalırsa dosyasız kayıt oluşur
+}
+
+/* ---------- Dosya depolama: canlıda Supabase Storage (özel kova), deneme modunda bu tarayıcının IndexedDB'si ---------- */
+const IDB = 'ekstre-takip-dosyalar';
+const idb = () => new Promise((ok, red) => {
+  const r = indexedDB.open(IDB, 2);   // sürüm 2: 's' deposu (sohbet mesajları) eklendi
+  r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('f')) r.result.createObjectStore('f'); if (!r.result.objectStoreNames.contains('s')) r.result.createObjectStore('s', { keyPath: 'id' }); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => red(new Error('Tarayıcı dosya depolaması açılamadı.'));
+});
+const idbIs = async (mod, f, depo = 'f') => { const d = await idb(); return new Promise((ok, red) => { const t = d.transaction(depo, mod); const q = f(t.objectStore(depo)); t.oncomplete = () => ok(q?.result); t.onerror = () => red(t.error); }); };
+export async function kullaniciKimligi() { return DENEME ? 'deneme' : (await sb.auth.getUser()).data.user.id; }
+export async function dosyaYaz(yol, blob) {
+  if (DENEME) return idbIs('readwrite', o => o.put(blob, yol));
+  hata(await sb.storage.from('belgeler').upload(yol, blob, { upsert: false, contentType: blob.type || 'application/octet-stream' }));
+}
+export async function dosyaOku(yol) {
+  if (DENEME) { const b = await idbIs('readonly', o => o.get(yol)); if (!b) throw new Error('Dosya bu tarayıcıda bulunamadı.'); return b; }
+  const r = await sb.storage.from('belgeler').download(yol);
+  if (r.error) throw new Error('Dosya indirilemedi: ' + r.error.message);
+  return r.data;
+}
+export async function dosyaSil(yol) {
+  if (DENEME) return idbIs('readwrite', o => o.delete(yol));
+  const r = await sb.storage.from('belgeler').remove([yol]);
+  if (r.error) throw new Error('Dosya silinemedi: ' + r.error.message);
 }
 // Yedekten geri yükleme: aynı kimlikli satır varsa dokunmaz, olmayanı ekler
 export async function geriYukle(yedek) {
@@ -68,4 +116,56 @@ export async function geriYukle(yedek) {
     await ekle(t, yeni); sayi += yeni.length;
   }
   return sayi;
+}
+
+/* ---------- Sohbet geçmişi: canlıda sohbet_mesajlari tablosu; deneme modunda IndexedDB.
+   Çok satır olabileceği için hepsiniOku'ya girmez; sayfa sayfa sorgulanır. ---------- */
+const kacis = s => String(s).replace(/[\\%_]/g, c => '\\' + c);
+export async function sohbetEkle(satirlar) {
+  if (!satirlar.length) return 0;
+  if (DENEME) { await idbIs('readwrite', o => { for (const s of satirlar) o.put({ id: crypto.randomUUID(), olusturma: new Date().toISOString(), ...s }); }, 's'); return satirlar.length; }
+  for (let i = 0; i < satirlar.length; i += 500) hata(await sb.from('sohbet_mesajlari').insert(satirlar.slice(i, i + 500)));
+  return satirlar.length;
+}
+export async function sohbetOzetleri(sohbet) {
+  if (DENEME) return new Set((await idbIs('readonly', o => o.getAll(), 's')).filter(x => x.sohbet === sohbet).map(x => x.ozet));
+  const out = new Set();
+  for (let i = 0; ; i += 1000) {
+    const p = hata(await sb.from('sohbet_mesajlari').select('ozet').eq('sohbet', sohbet).order('id').range(i, i + 999));
+    for (const x of p) out.add(x.ozet);
+    if (p.length < 1000) return out;
+  }
+}
+/* f: { sohbet, kelime, gonderen, bas, bit, tutarli, ekli, eskiOnce, sayfa, boyut } → { satirlar, toplam } */
+export async function sohbetSorgu(f) {
+  const boyut = f.boyut || 50, a = (f.sayfa || 0) * boyut, sade = sadelestir(f.kelime).split(' ').filter(Boolean);
+  if (DENEME) {
+    let l = (await idbIs('readonly', o => o.getAll(), 's')).filter(x => x.sohbet === f.sohbet);
+    if (f.gonderen) l = l.filter(x => x.gonderen === f.gonderen);
+    if (f.bas) l = l.filter(x => x.tarih >= f.bas);
+    if (f.bit) l = l.filter(x => x.tarih <= f.bit);
+    if (f.tutarli) l = l.filter(x => x.tutar !== null && x.tutar !== undefined);
+    if (f.ekli) l = l.filter(x => x.ek_adi);
+    for (const k of sade) l = l.filter(x => (x.ara || '').includes(k));
+    const yon = f.eskiOnce ? 1 : -1;
+    l.sort((x, y) => yon * ((x.tarih + (x.saat || '')).localeCompare(y.tarih + (y.saat || '')) || String(x.id).localeCompare(String(y.id))));
+    return { satirlar: l.slice(a, a + boyut), toplam: l.length };
+  }
+  let q = sb.from('sohbet_mesajlari').select('*', { count: 'exact' }).eq('sohbet', f.sohbet);
+  if (f.gonderen) q = q.eq('gonderen', f.gonderen);
+  if (f.bas) q = q.gte('tarih', f.bas);
+  if (f.bit) q = q.lte('tarih', f.bit);
+  if (f.tutarli) q = q.not('tutar', 'is', null);
+  if (f.ekli) q = q.not('ek_adi', 'is', null);
+  for (const k of sade) q = q.ilike('ara', `%${kacis(k)}%`);
+  const r = await q.order('tarih', { ascending: !!f.eskiOnce }).order('saat', { ascending: !!f.eskiOnce }).order('id').range(a, a + boyut - 1);
+  return { satirlar: hata(r) || [], toplam: r.count ?? 0 };
+}
+export async function sohbetSil(sohbet) {
+  if (DENEME) { const l = (await idbIs('readonly', o => o.getAll(), 's')).filter(x => x.sohbet === sohbet); await idbIs('readwrite', o => { for (const x of l) o.delete(x.id); }, 's'); return; }
+  hata(await sb.from('sohbet_mesajlari').delete().eq('sohbet', sohbet));
+}
+export async function sohbetMesajSil(id) {
+  if (DENEME) return idbIs('readwrite', o => o.delete(id), 's');
+  hata(await sb.from('sohbet_mesajlari').delete().eq('id', id));
 }

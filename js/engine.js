@@ -98,9 +98,9 @@ export function vergiEkle(hesap, faizHam) {
 }
 
 /* Asgari tutar ÖNERİSİ. Ekstredeki tutar her zaman esastır. */
-export function asgariOneri(hesap, borc, kesim) {
+export function asgariOneri(hesap, borc, kesim, limit = hesap.limit_tutari) {
   const esik = kesim >= '2026-10-01' ? 100000 : 50000;
-  return yuvarla(num(borc) * (num(hesap.limit_tutari) > esik ? 0.40 : 0.20));
+  return yuvarla(num(borc) * (num(limit) > esik ? 0.40 : 0.20));
 }
 
 /* ---------- Kredi kartı: bir ekstreden sonraki döneme işleyen faiz ----------
@@ -173,7 +173,7 @@ export function donemOdemeleri(odemeler, hesapId, kesim, sonrakiKesim) {
 export function ekstreHesabi(veri, hesap, ekstre, oranlar, bugun) {
   const sonraki = donemBilgisi(hesap, ayEkle(ekstre.donem, 1), veri.ekstreler, veri.tatiller).kesim_tarihi;
   return kartFaizi({ hesap, ekstre, sonrakiKesim: sonraki, oranlar, bugun,
-    odemeler: donemOdemeleri(veri.odemeler, hesap.id, ekstre.kesim_tarihi, sonraki) });
+    odemeler: donemOdemeleri(odemeKaynagi(veri), hesap.id, ekstre.kesim_tarihi, sonraki) });
 }
 
 /* ---------- Ek hesap (KMH) ----------
@@ -256,7 +256,7 @@ export function takvim(veri, bugun, ileriGun = 45, geriAy = 2) {
       let odendi = false, odenen = 0, asgariTamam = false;
       if (d.girildi) {
         const sonraki = donemBilgisi(h, ayEkle(ym, 1), veri.ekstreler, veri.tatiller).kesim_tarihi;
-        const o = donemOdemeleri(veri.odemeler, h.id, d.kesim_tarihi, sonraki);
+        const o = donemOdemeleri(odemeKaynagi(veri), h.id, d.kesim_tarihi, sonraki);
         odenen = yuvarla(o.reduce((t, x) => t + num(x.tutar), 0));
         odendi = odenen >= num(d.donem_borcu) - 0.004;
         asgariTamam = odenen >= num(d.asgari_tutar) - 0.004;
@@ -271,3 +271,154 @@ export function takvim(veri, bugun, ileriGun = 45, geriAy = 2) {
 }
 // Gecikme uyarısı, sonraki ekstre girilene kadar sürer
 function sonraki_acik(veri, h, ym) { return !veri.ekstreler.some(e => e.hesap_id === h.id && e.donem > ym); }
+
+
+/* =====================================================================
+   v2: para hareketleri, cari, ortak limit, mükerrer kontrolü, metin ayıklama
+   (Hepsi saf fonksiyondur; tarayıcıya veya veritabanına bağlı değildir.)
+   ===================================================================== */
+export const KIM = { siz: 'Siz', sahip: 'Şirket sahibi', germba: 'Germba', diger: 'Diğer' };
+export const NASIL = { havale: 'Havale', eft: 'EFT', fast: 'FAST', nakit: 'Nakit', kart_sahip: 'Sahibin kartı', kart_sirket: 'Şirket kartı', diger: 'Diğer' };
+export const KIME = { satici: 'Satıcıya', kart: 'Kart borcuna', siz: 'Size', diger: 'Diğer' };
+export const NE_ICIN = { germba_alim: 'Germba alımı', kart_borcu: 'Kart borcu', harcama_karsiligi: 'Harcama karşılığı (size iade)', kisisel: 'Kişisel harcama', maas: 'Maaş', kisisel_borc: 'Kişisel borç', diger: 'Diğer' };
+export const GELEN_DURUMLAR = { onay_bekliyor: 'Onay bekliyor', islendi: 'İşlendi', islenemedi: 'İşlenemedi', mukerrer: 'Mükerrer şüphesi', ilgisiz: 'İlgisiz' };
+
+/* Kart ödemeleri bankanın gördüğü ödemedir; kimin ödediği faizi değiştirmez. */
+export function hareketOdemeleri(hareketler = []) {
+  return hareketler.filter(h => h.kime === 'kart' && h.hesap_id).map(h => ({
+    id: 'h:' + h.id, hesap_id: h.hesap_id, tarih: h.tarih, tutar: num(h.tutar), turetilmis: true,
+    kaynak: `Para hareketi (${KIM[h.kim] || h.kim}, ${NASIL[h.nasil] || h.nasil})`, aciklama: h.taraf || h.aciklama || '' }));
+}
+export const odemeKaynagi = v => v.tumOdemeler || v.odemeler;
+
+/* Germba'nın size borcu: + Germba alımını siz ödediniz, - Germba (veya sahibi) size / kartınıza para verdi.
+   Kendi paranızı karta yatırmak cariyi değiştirmez; çünkü o harcama ekstre satırı olarak zaten cariye yazılmıştır. */
+export function hareketEtkisi(h) {
+  const t = num(h.tutar), sirket = h.kim === 'sahip' || h.kim === 'germba';
+  if (h.kim === 'siz' && h.ne_icin === 'germba_alim' && (h.kime === 'satici' || h.kime === 'diger'))
+    return { cari: yuvarla(t), neden: 'Germba alımını siz ödediniz; Germba size borçlandı' };
+  if (sirket && (h.kime === 'siz' || h.kime === 'kart') && ['kart_borcu', 'harcama_karsiligi', 'germba_alim'].includes(h.ne_icin))
+    return { cari: -yuvarla(t), neden: h.kime === 'kart' ? 'Germba tarafı kart borcunuzu ödedi' : 'Germba tarafı size para verdi' };
+  return { cari: 0, neden: 'Cariyi etkilemez' };
+}
+export function hareketDogrula(h) {
+  const e = [];
+  if (!(num(h.tutar) > 0)) e.push('Tutar sıfırdan büyük olmalı.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(h.tarih || '')) e.push('Tarih geçersiz.');
+  if (h.saat && !/^([01]\d|2[0-3]):[0-5]\d$/.test(h.saat)) e.push('Saat SS:DD biçiminde olmalı.');
+  if (!KIM[h.kim]) e.push('"Kim ödedi" seçilmeli.');
+  if (!NASIL[h.nasil]) e.push('"Nasıl" seçilmeli.');
+  if (!KIME[h.kime]) e.push('"Kime" seçilmeli.');
+  if (!NE_ICIN[h.ne_icin]) e.push('"Ne için" seçilmeli.');
+  if (h.kime === 'kart' && !h.hesap_id) e.push('Kart borcuna ödemede hangi kart olduğu seçilmeli.');
+  if (h.kim === 'siz' && h.kime === 'siz') e.push('Kendi paranızı kendinize gönderemezsiniz; "Kim ödedi" veya "Kime" yanlış.');
+  if (h.nasil === 'nakit' && h.referans_no) e.push('Nakit ödemenin banka referans numarası olmaz.');
+  return e;
+}
+
+/* Cari + Germba/kişisel harcama ayrımı */
+export function cariOzeti(veri) {
+  const kalem = [];
+  for (const x of veri.islemler || []) if (x.sahip === 'germba')
+    kalem.push({ tarih: x.tarih, tur: 'ekstre', aciklama: `Ekstre harcaması: ${x.alici}`, tutar: yuvarla(num(x.tutar)) });
+  for (const h of veri.para_hareketleri || []) {
+    const e = hareketEtkisi(h);
+    if (e.cari) kalem.push({ tarih: h.tarih, tur: 'hareket', aciklama: e.neden + (h.taraf ? ` (${h.taraf})` : ''), tutar: e.cari, id: h.id });
+  }
+  kalem.sort((a, b) => a.tarih.localeCompare(b.tarih));
+  let bakiye = 0;
+  for (const k of kalem) { bakiye = yuvarla(bakiye + k.tutar); k.bakiye = bakiye; }
+  const topla = f => yuvarla((veri.islemler || []).filter(f).reduce((t, x) => t + num(x.tutar), 0));
+  return { bakiye, kalemler: kalem,
+    kisisel: topla(x => x.sahip === 'kisisel'), germba: topla(x => x.sahip === 'germba'), atanmamis: topla(x => !x.sahip),
+    atanmamisAdet: (veri.islemler || []).filter(x => !x.sahip).length };
+}
+export function aylikAyrim(islemler = []) {
+  const m = new Map();
+  for (const x of islemler) {
+    const ay = x.tarih.slice(0, 7);
+    const s = m.get(ay) || { ay, kisisel: 0, germba: 0, atanmamis: 0 };
+    s[x.sahip || 'atanmamis'] = yuvarla(s[x.sahip || 'atanmamis'] + num(x.tutar)); m.set(ay, s);
+  }
+  return [...m.values()].sort((a, b) => a.ay.localeCompare(b.ay));
+}
+
+/* Ortak limit: grubun tarihli limit geçmişinden o tarihte geçerli olan */
+export function etkinLimit(hesap, gecmis = [], tarih) {
+  if (!hesap.grup_id) return num(hesap.limit_tutari);
+  const g = gecmis.filter(x => x.grup_id === hesap.grup_id && x.baslangic <= tarih).sort((a, b) => b.baslangic.localeCompare(a.baslangic))[0];
+  return g ? num(g.limit_tutari) : num(hesap.limit_tutari);
+}
+
+/* Para hareketi mükerrer şüphesi: [{sert, neden}] */
+export function mukerrerKontrol(yeni, mevcutlar = []) {
+  const s = [];
+  for (const m of mevcutlar) {
+    if (yeni.id && m.id === yeni.id) continue;
+    if (yeni.kayit_no && m.kayit_no === yeni.kayit_no) { s.push({ sert: true, neden: `Aynı kayıt no (${yeni.kayit_no}) zaten var` }); continue; }
+    if (yeni.referans_no && m.referans_no && yeni.referans_no.trim().toLowerCase() === m.referans_no.trim().toLowerCase())
+      { s.push({ sert: false, neden: `Aynı banka referans no (${yeni.referans_no}) ${m.tarih} tarihli kayıtta var` }); continue; }
+    if (m.tarih === yeni.tarih && yuvarla(num(m.tutar)) === yuvarla(num(yeni.tutar)) && m.kim === yeni.kim && m.kime === yeni.kime && (m.hesap_id || null) === (yeni.hesap_id || null))
+      s.push({ sert: false, neden: `Aynı gün, tutar, kim ve kime ile kayıt var (${m.tarih})` });
+  }
+  return s;
+}
+
+/* ---- metinden ipucu çıkarma (yalnız taslak; kayıt için kullanıcı onayı gerekir) ---- */
+export function trSayi(t) {
+  let x = String(t).trim();
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(x)) x = x.replace(/\./g, '').replace(',', '.');
+  else if (/^\d+,\d{1,2}$/.test(x)) x = x.replace(',', '.');
+  else if (/^\d+(\.\d{1,2})?$/.test(x)) { /* 1250 veya 1250.50 */ }
+  else return null;
+  const n = Number(x);
+  return Number.isFinite(n) ? n : null;
+}
+/* Yalnız para birimi işaretli sayılar tutar sayılır (IBAN, telefon, referans no yanlışlıkla okunmasın) */
+export function tutarBul(metin = '') {
+  const bul = [];
+  const re = /(\d[\d.,]*\d|\d)\s*(?:TL|₺|tl|Tl|lira)(?![A-Za-zÇĞİÖŞÜçğıöşü])/g; let m;
+  while ((m = re.exec(metin))) { const n = trSayi(m[1]); if (n && n > 0) bul.push(n); }
+  const on = /(?:₺|TL)\s*(\d[\d.,]*\d|\d)/g;
+  while ((m = on.exec(metin))) { const n = trSayi(m[1]); if (n && n > 0) bul.push(n); }
+  return [...new Set(bul)];
+}
+export function tarihBul(metin = '') {
+  const m = /(?:^|[^\d])(\d{1,2})[./](\d{1,2})[./](\d{4})(?!\d)/.exec(metin);
+  if (!m) return null;
+  const [g, a, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (a < 1 || a > 12 || g < 1 || g > 31) return null;
+  const s = `${y}-${String(a).padStart(2, '0')}-${String(g).padStart(2, '0')}`;
+  return fromDay(toDay(s)) === s ? s : null;   // 31.02 gibi tarihleri ele
+}
+
+/* WhatsApp dışa aktarma (.txt): Android "30.11.2026 14:05 - Ad: mesaj", iPhone "[30.11.2026 14:05:33] Ad: mesaj".
+   Sistem satırları (şifreleme notu, grup olayları) gönderen içermediği için atlanır. */
+const BAS = /^[\u200e\u200f\u202a-\u202e]*\[?(\d{1,2})([./])(\d{1,2})[./](\d{2,4}),?\s+(\d{1,2}):(\d{2})(?::\d{2})?(?:\s?([APap])\.?[Mm]\.?)?\]?\s*(?:-\s*)?([^:\n]{1,60}?):\s([\s\S]*)$/;
+export function sohbetAyikla(metin = '') {
+  const mesajlar = [];
+  for (const ham of String(metin).replace(/^\ufeff/, '').split(/\r?\n/)) {
+    const m = BAS.exec(ham);
+    if (m) {
+      let [, a, ayrac, b, y, sa, dk, ap, gonderen, govde] = m;
+      let gun = Number(a), ay = Number(b);
+      if (ayrac === '/' && ap && ay > 12 === false && gun <= 12) { [gun, ay] = [ay, gun]; }  // 12 saatlik ABD biçimi: ay/gün/yıl
+      if (ay > 12 && gun <= 12) [gun, ay] = [ay, gun];
+      let yil = Number(y); if (yil < 100) yil += 2000;
+      let saat = Number(sa); if (ap) { const pm = /p/i.test(ap); if (pm && saat < 12) saat += 12; if (!pm && saat === 12) saat = 0; }
+      const tarih = `${yil}-${String(ay).padStart(2, '0')}-${String(gun).padStart(2, '0')}`;
+      if (ay < 1 || ay > 12 || gun < 1 || gun > 31 || fromDay(toDay(tarih)) !== tarih) { if (mesajlar.length) mesajlar.at(-1).metin += '\n' + ham; continue; }
+      mesajlar.push({ tarih, saat: `${String(saat).padStart(2, '0')}:${dk}`, gonderen: gonderen.trim(), metin: govde });
+    } else if (mesajlar.length && ham !== '') mesajlar.at(-1).metin += '\n' + ham;
+    else if (mesajlar.length) mesajlar.at(-1).metin += '\n';
+  }
+  for (const m of mesajlar) m.metin = m.metin.replace(/\s+$/, '');
+  return mesajlar;
+}
+/* Mesajdaki ek dosya adları: "IMG-20261130-WA0001.jpg (dosya ekli)", "<ekli: x.pdf>", "<attached: x.pdf>" */
+export function ekAdlari(metin = '') {
+  const s = new Set();
+  for (const m of String(metin).matchAll(/(?:<[^:>]+:\s*([^<>\n]+?)>|([^\s<>\n][^\n]*?\.(?:pdf|jpe?g|png|webp|heic|xlsx?))\s*\((?:dosya ekli|file attached)\))/gi))
+    s.add((m[1] || m[2]).trim());
+  return [...s];
+}

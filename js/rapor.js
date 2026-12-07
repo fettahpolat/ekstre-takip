@@ -38,7 +38,7 @@ export function hesapla(veri, bugun) {
   ].filter(x => x.toplam > 0).sort((a, b) => b.tarih.localeCompare(a.tarih));
 
   const odemeler = [
-    ...veri.odemeler.map(o => ({ ...kimlik(hesap.get(o.hesap_id)), id: o.id, tarih: o.tarih, tutar: E.num(o.tutar), kime: hesap.get(o.hesap_id).banka, kaynak: o.kaynak || '', aciklama: o.aciklama || '' })),
+    ...E.odemeKaynagi(veri).map(o => ({ ...kimlik(hesap.get(o.hesap_id)), id: o.id, tarih: o.tarih, tutar: E.num(o.tutar), kime: hesap.get(o.hesap_id).banka, kaynak: o.kaynak || '', aciklama: o.aciklama || '' })),
     ...veri.kmh_hareketleri.filter(x => x.tip === 'yatan').map(o => ({ ...kimlik(hesap.get(o.hesap_id)), id: o.id, tarih: o.tarih, tutar: E.num(o.tutar), kime: hesap.get(o.hesap_id).banka, kaynak: 'Ek hesaba yatan', aciklama: [o.alici, o.aciklama].filter(Boolean).join(' - ') })),
   ].sort((a, b) => b.tarih.localeCompare(a.tarih));
 

@@ -2,6 +2,11 @@ import * as E from './engine.js';
 import * as S from './store.js';
 import * as R from './rapor.js';
 import * as X from './excel.js';
+import * as A from './aktarim.js';
+import * as H from './hareketexcel.js';
+import * as Z from './zip.js';
+import * as O from './okuma.js';
+import * as D from './dekont.js';
 
 const BANKALAR = {
   kamu: ['VakıfBank', 'Ziraat Bankası', 'Halkbank'],
@@ -81,11 +86,12 @@ function form(alanlar, dugme, kaydet, ...ekDugme) {
 async function yukle() {
   veri = await S.hepsiniOku();
   veri.tatiller = veri.ayarlar.find(a => a.anahtar === 'tatiller')?.deger || [];
+  veri.tumOdemeler = veri.odemeler.concat(E.hareketOdemeleri(veri.para_hareketleri));   // kart borcuna para hareketleri de ödeme sayılır
   bugun = bugunTarih();
   rapor = R.hesapla(veri, bugun);
 }
 async function yenile() { await yukle(); ciz(); }
-function git(...s) { sayfa = s; ciz(); window.scrollTo(0, 0); }
+function git(...s) { if (s[0] === 'sohbetler' && sayfa[0] !== 'sohbetler') sohbetSonuc = { satirlar: [], toplam: 0, hazir: false, hata: null }; sayfa = s; ciz(); window.scrollTo(0, 0); }
 async function ayarYaz(anahtar, deger) {
   const a = veri.ayarlar.find(x => x.anahtar === anahtar);
   if (a) await S.guncelle('ayarlar', a.id, { deger }); else await S.ekle('ayarlar', { anahtar, deger });
@@ -112,6 +118,7 @@ function panel() {
   const satirlar = t.filter(x => !x.gecikmis);
   return [
     el('h1', {}, `Panel · ${tr(bugun)}`),
+    !veri.v2Yok && veri.gelen_kutusu.some(k => k.durum === 'onay_bekliyor') ? uyari('s_', `Gelen kutusunda onay bekleyen ${veri.gelen_kutusu.filter(k => k.durum === 'onay_bekliyor').length} kayıt var. `, btn('Gelen kutusunu aç', () => git('aktarim'), 'kucuk')) : null,
     oranEksik ? uyari('s_', 'Bazı eski tarihler için oran tanımlı değil; o günlerin faizi hesaplanamadı. Ayarlar > Oranlar bölümünden ekleyin.') : null,
     gecikmis.length ? uyari('k', el('b', {}, `Asgarisi ödenmemiş görünen ${gecikmis.length} ekstre:`), el('ul', {}, gecikmis.map(g => el('li', {}, `${hesapAdi(g.hesap)}: son ödeme ${tr(g.tarih)}, asgari ${tl(g.asgari)} ₺, ödenen ${tl(g.odenen)} ₺`)))) : null,
     el('div', { class: 'izgara' },
@@ -133,7 +140,7 @@ function panel() {
 /* ---------- Kartlar, hesaplar ve şablonlar ---------- */
 function hesaplar() {
   const l = [...veri.hesaplar].sort((a, b) => hesapAdi(a).localeCompare(hesapAdi(b), 'tr'));
-  return [el('h1', {}, 'Kartlar ve ek hesaplar'), el('div', { class: 'satir' }, btn('+ Yeni kart / ek hesap', () => git('hesapForm'), 'ana')), el('p', {}),
+  return [el('h1', {}, 'Kartlar ve ek hesaplar'), el('div', { class: 'satir' }, btn('+ Yeni kart / ek hesap', () => git('hesapForm'), 'ana'), veri.v2Yok ? null : btn('Ortak limit grupları', () => git('limitler'))), el('p', {}),
     tablo(['Banka', 'Ad', 'Tür', 'Kullanım', 'Limit', 'Kesim günü', 'Durum'], l.map(h => [h.banka, h.ad + (h.son4 ? ' •' + h.son4 : ''), h.tur === 'kart' ? 'Kredi kartı' : 'Ek hesap', h.segment === 'ticari' ? 'Ticari' : 'Bireysel', tl(h.limit_tutari), h.tur === 'kart' ? h.kesim_gunu : '—', h.aktif === false ? 'Pasif' : 'Aktif']),
       { sayisal: [4], tikla: j => git('hesap', l[j].id), bos: 'Henüz kayıt yok.' })];
 }
@@ -152,6 +159,7 @@ function hesapForm(id, kopya) {
     { ad: 'ad', etiket: 'Kartın / hesabın adı', zorunlu: true, deger: kopya ? '' : h.ad },
     { ad: 'son4', etiket: 'Son 4 hane (tam numara yazmayın)', deger: kopya ? '' : h.son4 },
     { ad: 'limit_tutari', etiket: 'Limit (₺)', tip: 'para', deger: h.limit_tutari },
+    ...(veri.v2Yok ? [] : [{ ad: 'grup_id', etiket: 'Ortak limit grubu (varsa; limit grubun tarihli limitinden alınır)', tip: 'secim', secenek: [['', 'Yok'], ...veri.limit_gruplari.map(g => [g.id, `${g.banka} · ${g.ad}`])], deger: h.grup_id }]),
     { ad: 'kesim_gunu', etiket: 'Hesap kesim günü (kart)', tip: 'sayi', deger: h.kesim_gunu },
     { ad: 'son_odeme_farki', etiket: 'Kesimden son ödemeye gün (kart)', tip: 'sayi', deger: h.son_odeme_farki },
     { ad: 'baslangic_donem', etiket: 'Takip başlangıcı (YYYY-AA), geçmiş için geriye alın', zorunlu: true, deger: h.baslangic_donem },
@@ -222,8 +230,8 @@ function kartDonemleri(h) {
 
 function hareketTablolari(h, bas, bit) {
   const ic = x => x.hesap_id === h.id && x.tarih > bas && x.tarih <= bit;
-  const od = veri.odemeler.filter(ic).sort((a, b) => a.tarih.localeCompare(b.tarih));
-  return [tablo(['Tarih', 'Tutar', 'Nereden ödendi', 'Açıklama', ''], od.map(o => [tr(o.tarih), tl(o.tutar), o.kaynak, o.aciklama, silBtn('odemeler', o.id)]), { sayisal: [1], bos: 'Bu döneme ait ödeme yok.' })];
+  const od = veri.tumOdemeler.filter(ic).sort((a, b) => a.tarih.localeCompare(b.tarih));
+  return [tablo(['Tarih', 'Tutar', 'Nereden ödendi', 'Açıklama', ''], od.map(o => [tr(o.tarih), tl(o.tutar), o.kaynak, o.aciklama, o.turetilmis ? rozet('Para hareketinden') : silBtn('odemeler', o.id)]), { sayisal: [1], bos: 'Bu döneme ait ödeme yok.' })];
 }
 
 function donemSayfasi(hid, ym) {
@@ -255,7 +263,7 @@ function donemSayfasi(hid, ym) {
     if (o.son_odeme_tarihi <= o.kesim_tarihi) throw new Error('Son ödeme tarihi kesimden sonra olmalı.');
     const ek = { akdi: o.ozel_akdi, gecikme: o.ozel_gecikme, alanlar: Object.fromEntries(ekAlan.map((a, i) => [a, o['x' + i]])) };
     ekAlan.forEach((_, i) => delete o['x' + i]); delete o.ozel_akdi; delete o.ozel_gecikme;
-    o.asgari_tutar ??= E.asgariOneri(h, o.donem_borcu, o.kesim_tarihi);
+    o.asgari_tutar ??= E.asgariOneri(h, o.donem_borcu, o.kesim_tarihi, E.etkinLimit(h, veri.limit_gecmisi || [], o.kesim_tarihi));
     o.nakit_tutar ??= 0; o.faizsiz_tutar ??= 0;
     const y = { ...o, ek, hesap_id: hid, donem: ym };
     if (kayit) await S.guncelle('ekstreler', kayit.id, y); else await S.ekle('ekstreler', y);
@@ -307,22 +315,28 @@ function donemSayfasi(hid, ym) {
       await yenile();
     }), el('p', { class: 'soluk' }, 'Ek hesap seçilirse ek hesaba da kullanım kaydı açılır. Ödemeyi silerseniz o kaydı ek hesaptan ayrıca silin.')));
 
+  parca.push(...ekstreBelgeBolumu(h, ym));
   parca.push(...harcamaBolumu(h, E.donemBilgisi(h, E.ayEkle(ym, -1), veri.ekstreler, veri.tatiller).kesim_tarihi, d.kesim_tarihi));
   return parca;
 }
 
+const SAHIP_SECENEK = [['', 'Ayrılmadı'], ['germba', 'Germba'], ['kisisel', 'Kişisel']];
+const sahipSecimi = o => el('select', { title: 'Bu harcama kime ait?', onchange: e => calistir(async () => { await S.guncelle('islemler', o.id, { sahip: e.target.value || null }); o.sahip = e.target.value || null; }) },
+  SAHIP_SECENEK.map(([v, y]) => el('option', { value: v, selected: (o.sahip || '') === v }, y)));
 function harcamaBolumu(h, bas, bit) {
   const l = veri.islemler.filter(x => x.hesap_id === h.id && x.tarih > bas && x.tarih <= bit).sort((a, b) => a.tarih.localeCompare(b.tarih));
   const adlar = [...new Set(veri.islemler.map(x => x.alici))].slice(0, 500);
   return [el('h2', {}, `Ekstredeki harcamalar: kime / nereye (${tr(bas)} sonrası, ${tr(bit)} dahil)`),
-    tablo(['Tarih', 'Kime / nereye', 'Tutar', 'Kategori', 'Açıklama', ''], l.map(o => [tr(o.tarih), o.alici, tl(o.tutar), o.kategori, o.aciklama, silBtn('islemler', o.id)]),
-      { sayisal: [2], bos: 'Bu ekstre için harcama satırı yok.', alt: ['Toplam', '', tl(l.reduce((a, x) => a + E.num(x.tutar), 0)), '', '', ''] }),
+    tablo(['Tarih', 'Kime / nereye', 'Tutar', 'Kategori', 'Açıklama', ...(veri.v2Yok ? [] : ['Kime ait']), ''], l.map(o => [tr(o.tarih), o.alici, tl(o.tutar), o.kategori, o.aciklama,
+      ...(veri.v2Yok ? [] : [sahipSecimi(o)]), silBtn('islemler', o.id)]),
+      { sayisal: [2], bos: 'Bu ekstre için harcama satırı yok.', alt: ['Toplam', '', tl(l.reduce((a, x) => a + E.num(x.tutar), 0)), '', '', ...(veri.v2Yok ? [] : ['']), ''] }),
     kutu(form([
       { ad: 'tarih', etiket: 'İşlem tarihi', tip: 'tarih', zorunlu: true, deger: bit < bugun ? bit : bugun },
       { ad: 'alici', etiket: 'Kime / nereye', zorunlu: true, oneri: adlar },
       { ad: 'tutar', etiket: 'Tutar (iade ise eksi)', tip: 'para', zorunlu: true },
       { ad: 'kategori', etiket: 'Kategori', oneri: ['Alışveriş', 'Taksit', 'Nakit avans', 'Fatura', 'Vergi / SGK', 'Akaryakıt', 'Aidat / ücret'] },
       { ad: 'aciklama', etiket: 'Açıklama' },
+      ...(veri.v2Yok ? [] : [{ ad: 'sahip', etiket: 'Kime ait', tip: 'secim', secenek: SAHIP_SECENEK }]),
     ], 'Harcama ekle', async o => { await S.ekle('islemler', { ...o, hesap_id: h.id }); await yenile(); }),
       el('details', {}, el('summary', {}, 'Çok satırı birden yapıştır'),
         form([{ ad: 'm', etiket: 'Her satır: tarih ; kime ; tutar', tip: 'uzun', ipucu: '03.11.2026 ; ABC Yapı Market ; 1.250,50' }], 'Satırları ekle', async o => {
@@ -420,8 +434,8 @@ function ayarlar() {
         for (const [t, l] of Object.entries(out)) await S.ekle(t, l);
         await yenile(); alert(`${n} kayıt yüklendi.`);
       })))),
-    el('h2', {}, 'Yedek'), kutu(el('p', {}, 'Düzenli yedek alın; ücretsiz Supabase planında panelden indirilebilir yedek yoktur.'), el('div', { class: 'satir' },
-      btn('Yedek indir (.json)', () => { const { tatiller, ...y } = veri; return X.indir(`ekstre-yedek-${bugun}.json`, JSON.stringify(y), 'application/json'); }),
+    el('h2', {}, 'Yedek'), kutu(el('p', {}, 'Düzenli yedek alın; ücretsiz Supabase planında panelden indirilebilir yedek yoktur. Yedek yalnız kayıtları içerir; dekont ve ekstre dosyaları (Arşiv) ile sohbet geçmişi (Sohbetler) içinde değildir.'), el('div', { class: 'satir' },
+      btn('Yedek indir (.json)', () => { const { tatiller, tumOdemeler, v2Yok, ...y } = veri; return X.indir(`ekstre-yedek-${bugun}.json`, JSON.stringify(y), 'application/json'); }),
       el('label', {}, 'Yedekten geri yükle', dosya('.json', async d => { const y = JSON.parse(await d.text()); if (!Array.isArray(y.hesaplar)) throw new Error('Bu bir yedek dosyası değil.'); const n = await S.geriYukle(y); await yenile(); alert(`${n} eksik kayıt geri yüklendi.`); })))),
     el('h2', {}, 'Ek tatil günleri'), kutu(form([{ ad: 't', etiket: 'Tarihler (GG.AA.YYYY, virgülle). Hafta sonu ve 2024–2027 resmî/dini tatiller tanımlı.', deger: veri.tatiller.map(tr).join(', ') }], 'Kaydet', async o => {
       await ayarYaz('tatiller', (o.t || '').split(',').map(x => x.trim()).filter(Boolean).map(X.tarihOku)); await yenile();
@@ -439,11 +453,424 @@ function ayarlar() {
     })))];
 }
 
+/* ---------- v2: para hareketleri, aktarım (gelen kutusu), arşiv, ortak limit ---------- */
+const ctx = () => ({ S, veri, bugun });
+const kartlar = () => veri.hesaplar.filter(h => h.tur === 'kart');
+const secenek = (nesne, bos) => [...(bos ? [['', bos]] : []), ...Object.entries(nesne)];
+const cariYazi = e => (e.cari === 0 ? 'Cariyi etkilemez.' : `Cari ${e.cari > 0 ? 'artar' : 'azalır'}: ${tl(Math.abs(e.cari))} ₺. ${e.neden}.`);
+const guncellemeUyarisi = () => uyari('k', el('b', {}, 'Veritabanı güncellemesi yapılmamış. '), 'Bu bölüm için Supabase SQL Editor\'de supabase/migrations/002_cekirdek.sql bir kez çalıştırılmalı (KURULUM.md, adım 7). O zamana kadar eski özellikler çalışır.');
+const boyutYazi = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+const doldur = (kap, ...c) => kap.replaceChildren(...c.flat().filter(x => x !== null && x !== undefined && x !== false));
+let aktarimMesaji = null;   // işlem sonucu: sayfa yenilenince de bir kez gösterilir
+const zamanYazi = s => (s ? tr(String(s).slice(0, 10)) : '—');
+
+async function belgeIndir(id) {
+  const b = veri.belgeler.find(x => x.id === id);
+  if (!b) throw new Error('Belge bulunamadı.');
+  await X.indir(b.ad, await S.dosyaOku(b.yol), b.tur);
+}
+const belgeBtn = id => (id && veri.belgeler.some(b => b.id === id) ? btn('Dekontu indir', () => belgeIndir(id), 'kucuk') : null);
+const dosyaListesi = async girdi => Promise.all([...girdi.files].map(async f => ({ ad: f.name, mime: f.type, buffer: await f.arrayBuffer() })));
+
+/* --- tek para hareketi formu (elle giriş ve gelen kutusundan işleme aynı formu kullanır) --- */
+function hareketFormu(on = {}, gelen = null) {
+  const dosyaGir = el('input', { type: 'file', accept: '.pdf,.jpg,.jpeg,.png' });
+  const onizle = el('p', { class: 'soluk' });
+  const taraflar = [...new Set(veri.para_hareketleri.map(x => x.taraf).filter(Boolean))].slice(0, 300);
+  const santiyeler = [...new Set(veri.para_hareketleri.map(x => x.santiye).filter(Boolean))].slice(0, 100);
+  const f = form([
+    { ad: 'tarih', etiket: 'Tarih', tip: 'tarih', zorunlu: true, deger: on.tarih || bugun },
+    { ad: 'saat', etiket: 'Saat (SS:DD, varsa)', deger: on.saat },
+    { ad: 'tutar', etiket: 'Tutar (₺)', tip: 'para', zorunlu: true, deger: on.tutar },
+    { ad: 'kim', etiket: 'Kim ödedi', tip: 'secim', secenek: secenek(E.KIM, 'Seçin'), zorunlu: true, deger: on.kim },
+    { ad: 'nasil', etiket: 'Nasıl', tip: 'secim', secenek: secenek(E.NASIL, 'Seçin'), zorunlu: true, deger: on.nasil },
+    { ad: 'kime', etiket: 'Kime', tip: 'secim', secenek: secenek(E.KIME, 'Seçin'), zorunlu: true, deger: on.kime },
+    { ad: 'ne_icin', etiket: 'Ne için', tip: 'secim', secenek: secenek(E.NE_ICIN, 'Seçin'), zorunlu: true, deger: on.ne_icin },
+    { ad: 'hesap_id', etiket: 'Hangi kart (kart borcuna ise)', tip: 'secim', secenek: [['', '—'], ...kartlar().map(h => [h.id, hesapAdi(h)])], deger: on.hesap_id },
+    { ad: 'taraf', etiket: 'Satıcı / gönderen / alıcı adı', oneri: taraflar, deger: on.taraf },
+    { ad: 'santiye', etiket: 'Şantiye / iş', oneri: santiyeler, deger: on.santiye },
+    { ad: 'aciklama', etiket: 'Açıklama', deger: on.aciklama },
+    { ad: 'referans_no', etiket: 'Banka referans / dekont no (varsa)', deger: on.referans_no },
+    { ad: 'kayit_no', etiket: 'Kayıt no (yalnız sizin verdiğiniz; boş bırakabilirsiniz)', deger: on.kayit_no },
+  ], 'Hareketi kaydet', async o => {
+    const h = { ...o, yontem: on.yontem || 'elle', belge_id: on.belge_id || null };
+    if (h.kime !== 'kart') h.hesap_id = null;
+    const hatalar = E.hareketDogrula(h);
+    if (hatalar.length) throw new Error(hatalar.join('\n'));
+    const supheler = E.mukerrerKontrol(h, veri.para_hareketleri);
+    if (supheler.some(s => s.sert)) throw new Error(supheler.filter(s => s.sert).map(s => s.neden).join('\n'));
+    if (supheler.length && !confirm('Mükerrer olabilir:\n- ' + supheler.map(s => s.neden).join('\n- ') + '\n\nYine de kaydedilsin mi?')) return;
+    const dosya = dosyaGir.files[0];
+    if (dosya) h.belge_id = (await A.belgeKaydet(ctx(), { ad: dosya.name, mime: dosya.type, buffer: await dosya.arrayBuffer() }, { tarih: h.tarih })).belge.id;
+    const [y] = await S.ekle('para_hareketleri', h);
+    if (gelen) await S.guncelle('gelen_kutusu', gelen.id, { durum: 'islendi', neden: null, hareket_id: y.id });
+    await yukle(); git(gelen ? 'aktarim' : 'hareketler');
+  });
+  const guncelle = () => {
+    try {
+      const g = f.gir;
+      onizle.textContent = g.kim.value && g.nasil.value && g.kime.value && g.ne_icin.value
+        ? cariYazi(E.hareketEtkisi({ tutar: X.sayiOku(g.tutar.value) || 0, kim: g.kim.value, nasil: g.nasil.value, kime: g.kime.value, ne_icin: g.ne_icin.value })) : '';
+    } catch { onizle.textContent = ''; }
+  };
+  for (const k of ['tutar', 'kim', 'nasil', 'kime', 'ne_icin']) f.gir[k].addEventListener('input', guncelle);
+  guncelle();
+  const mevcut = on.belge_id && veri.belgeler.find(b => b.id === on.belge_id);
+  return kutu(f, el('div', { class: 'satir' }, el('label', {}, mevcut ? `Dekont (kayıtlı: ${mevcut.ad}; değiştirmek için seçin)` : 'Dekont dosyası (PDF, JPG, PNG; isteğe bağlı)', dosyaGir), mevcut ? belgeBtn(mevcut.id) : null),
+    el('p', {}, el('b', {}, 'Cariye etkisi: '), onizle));
+}
+
+function hareketler() {
+  if (veri.v2Yok) return [el('h1', {}, 'Para hareketleri'), guncellemeUyarisi()];
+  const c = E.cariOzeti(veri), ad = h => (h.kime === 'kart' ? hesapAdi(veri.hesaplar.find(x => x.id === h.hesap_id) || { banka: '?', ad: '' }) : E.KIME[h.kime]);
+  const l = [...veri.para_hareketleri].sort((a, b) => b.tarih.localeCompare(a.tarih) || String(b.olusturma).localeCompare(String(a.olusturma)));
+  const yillar = new Map();
+  for (const h of l) { const y = h.tarih.slice(0, 4); if (!yillar.has(y)) yillar.set(y, []); yillar.get(y).push(h); }
+  const olcu = (b, v, not) => kutu(el('div', { class: 'soluk' }, b), el('div', { class: 'sayi' }, tl(v) + ' ₺'), not ? el('div', { class: 'soluk' }, not) : null);
+  const ayrim = E.aylikAyrim(veri.islemler);
+  return [el('h1', {}, 'Para hareketleri ve cari'),
+    el('div', { class: 'izgara' },
+      olcu(c.bakiye >= 0 ? 'Cari: Germba\'nın size borcu' : 'Cari: Germba tarafı fazla ödedi (sizin borcunuz)', Math.abs(c.bakiye), 'Germba alımlarını siz ödediyseniz artar; Germba veya sahibi size ya da kartınıza para verdiyse azalır.'),
+      olcu('Ekstrede Germba harcaması', c.germba), olcu('Ekstrede kişisel harcama', c.kisisel),
+      olcu('Henüz ayrılmamış harcama', c.atanmamis, c.atanmamisAdet ? `${c.atanmamisAdet} satır; kartın dönem sayfasından ayırın` : null)),
+    el('h2', {}, 'Yeni para hareketi'), hareketFormu(),
+    el('h2', {}, 'Hareketler'),
+    ...(l.length ? [...yillar].map(([y, liste], n) => el('details', { open: n === 0 }, el('summary', {}, `${y} (${liste.length})`),
+      tablo(['Tarih', 'Tutar', 'Kim', 'Nasıl', 'Kime', 'Ne için', 'Taraf / açıklama', 'Cari', 'Dekont', 'Doğrulandı', ''], liste.map(h => {
+        const e = E.hareketEtkisi(h);
+        return [tr(h.tarih) + (h.saat ? ' ' + h.saat : ''), tl(h.tutar), E.KIM[h.kim], E.NASIL[h.nasil], ad(h), E.NE_ICIN[h.ne_icin], [h.taraf, h.aciklama].filter(Boolean).join(' · ') || '—',
+          e.cari ? (e.cari > 0 ? '+' : '−') + tl(Math.abs(e.cari)) : '—', belgeBtn(h.belge_id),
+          el('input', { type: 'checkbox', checked: !!h.dogrulandi, title: 'Banka hareketinde veya ekstrede gördünüz mü?', onchange: ev => calistir(async () => { await S.guncelle('para_hareketleri', h.id, { dogrulandi: ev.target.checked }); h.dogrulandi = ev.target.checked; }) }),
+          silBtn('para_hareketleri', h.id)];
+      }), { sayisal: [1, 7] }))) : [kutu(el('span', { class: 'soluk' }, 'Henüz para hareketi yok.'))]),
+    el('h2', {}, 'Cari kalemleri'),
+    el('details', {}, el('summary', {}, `${c.kalemler.length} kalem`), tablo(['Tarih', 'Kalem', 'Tutar', 'Bakiye'], [...c.kalemler].reverse().map(k => [tr(k.tarih), k.aciklama, tl(k.tutar), tl(k.bakiye)]), { sayisal: [2, 3], bos: 'Cariyi etkileyen kalem yok.' })),
+    el('h2', {}, 'Aylık Germba / kişisel ayrımı (ekstre harcamaları)'),
+    tablo(['Ay', 'Germba', 'Kişisel', 'Ayrılmamış'], [...ayrim].reverse().map(a => [a.ay, tl(a.germba), tl(a.kisisel), tl(a.atanmamis)]), { sayisal: [1, 2, 3], bos: 'Ekstre harcaması yok.' })];
+}
+
+/* --- Aktarım: gelen kutusu + yöntemler --- */
+let kutuFiltre = '';
+const DURUM_SINIF = { onay_bekliyor: 's_', islendi: 'y', islenemedi: 'k', mukerrer: 's_', ilgisiz: '' };
+
+function mesajSecimi(kap, mesajlar, dugme, uygula, ust = []) {
+  if (!mesajlar.length) { doldur(kap, uyari('s_', 'İçinde okunabilir mesaj bulunamadı.')); return; }
+  const gosterilen = mesajlar.length > 300 ? mesajlar.filter(m => m.secili).slice(0, 300) : mesajlar;   // büyük sohbette ekranı donduran yüzlerce satır gösterilmez
+  const secim = gosterilen.map(m => el('input', { type: 'checkbox', checked: m.secili, onchange: e => (m.secili = e.target.checked) }));
+  const secili = mesajlar.filter(m => m.secili).length;
+  doldur(kap, ...ust,
+    uyari('', `${mesajlar.length} mesaj bulundu; tutarı veya eki olan ${secili} mesaj onay için işaretlendi.` + (mesajlar.length > 300 ? ` Büyük dosya: yalnız işaretli ilk ${gosterilen.length} satır gösteriliyor, işaretlilerin hepsi alınır.` : '')),
+    tablo(['Seç', 'Zaman', 'Gönderen', 'Mesaj', 'Tutar', 'Ek'], gosterilen.map((m, i) => [secim[i], [m.tarih && tr(m.tarih), m.saat].filter(Boolean).join(' ') || '—', m.gonderen || '—', String(m.metin).slice(0, 160), m.tutarlar?.length ? m.tutarlar.map(tl).join(' / ') : '—', (m.ekler || []).join(', ') || '—'])),
+    btn(dugme, async () => { aktarimMesaji = uyari('y', await uygula(mesajlar)); await yenile(); okumaCalistir(); }, 'ana'));
+}
+
+async function sohbetOku(d) {
+  const buf = await d.arrayBuffer();
+  let metin, ekDeposu = async () => new Map();
+  if (/\.zip$/i.test(d.name)) {
+    const l = await Z.zipOku(buf, ad => /\.txt$/i.test(ad));
+    if (!l.length) throw new Error('ZIP içinde sohbet metni (.txt) bulunamadı.');
+    metin = new TextDecoder('utf-8').decode(l.sort((a, b) => b.veri.length - a.veri.length)[0].veri);
+    ekDeposu = async adlar => {
+      const kume = new Map(adlar.map(a => [a.toLowerCase(), a]));
+      const bulunan = await Z.zipOku(buf, ad => kume.has(ad.split('/').pop().toLowerCase()));
+      return new Map(bulunan.map(x => { const o = kume.get(x.ad.split('/').pop().toLowerCase()); return [o, { ad: o, mime: '', buffer: x.veri.buffer }]; }));
+    };
+  } else metin = await d.text();
+  return { mesajlar: A.sohbetOnizle(metin.replace(/^﻿/, '')), ekDeposu };
+}
+
+function excelOnizleme(kap, o, dekontGir) {
+  const n = o.hazir.length;
+  doldur(kap,
+    o.hatalar.length ? uyari('k', el('b', {}, `${o.hatalar.length} hata var; düzeltilmeden hiçbir şey yüklenmez:`), el('ul', {}, o.hatalar.slice(0, 20).map(x => el('li', {}, x))), o.hatalar.length > 20 ? el('p', {}, `… toplam ${o.hatalar.length} hata`) : null)
+      : uyari('y', `${n} yeni hareket yüklenmeye hazır; ${o.atlanan.length} satır sistemde zaten var (atlanacak); ${o.supheli.length} satır mükerrer şüphesiyle gelen kutusunda bekleyecek.`),
+    o.uyarilar.length ? uyari('s_', el('ul', {}, o.uyarilar.slice(0, 20).map(x => el('li', {}, x)))) : null,
+    n ? tablo(['Satır', 'Tarih', 'Tutar', 'Kim', 'Kime', 'Ne için', 'Dekont'], o.hazir.slice(0, 50).map(s => [s.satir, tr(s.hareket.tarih), tl(s.hareket.tutar), E.KIM[s.hareket.kim], E.KIME[s.hareket.kime], E.NE_ICIN[s.hareket.ne_icin], s.ekAd || '—']), { sayisal: [2] }) : null,
+    n > 50 ? el('p', { class: 'soluk' }, `İlk 50 satır gösteriliyor (toplam ${n}).`) : null,
+    o.supheli.length ? uyari('s_', el('b', {}, 'Mükerrer şüphesi:'), el('ul', {}, o.supheli.map(s => el('li', {}, `Satır ${s.satir}: ${s.neden}`)))) : null,
+    !o.hatalar.length && (n || o.supheli.length) ? btn(`${n} hareketi içe aktar`, async () => {
+      const r = await A.excelAktar(ctx(), o, await dosyaListesi(dekontGir));
+      aktarimMesaji = el('div', {}, uyari('y', `${r.eklenen} hareket eklendi, ${r.supheli} satır gelen kutusunda bekliyor, ${r.atlanan} satır zaten vardı.`), r.uyarilar.length ? uyari('s_', el('ul', {}, r.uyarilar.map(x => el('li', {}, x)))) : null);
+      await yenile();
+    }, 'ana') : null);
+}
+
+
+/* --- Dekont okuma ve toplu onay: okuma bu tarayıcıda yapılır; yalnız çıkan öneri (tutar, tarih, ad…) taslak olarak saklanır --- */
+let okuma = { calisiyor: false, yapilan: 0, toplam: 0 };
+let okunanMetin = null;   // son okunan ham metin yalnız bellekte durur ("Metni göster" için); veritabanına yazılmaz
+const adlariAl = () => veri.ayarlar.find(a => a.anahtar === 'adlar')?.deger || {};
+const okunacaklar = () => veri.gelen_kutusu.filter(k => k.tur === 'dosya' && k.durum === 'onay_bekliyor' && k.belge_id && !k.taslak?.oneri && !k.taslak?.okuma_hata);
+
+async function belgeOku(k) {
+  const b = veri.belgeler.find(x => x.id === k.belge_id);
+  if (!b) throw new Error('Belge bulunamadı.');
+  const r = await O.dosyadanMetin(await (await S.dosyaOku(b.yol)).arrayBuffer(), b.ad);
+  return { ...r, ad: b.ad };
+}
+async function okumaCalistir(liste = okunacaklar()) {
+  if (okuma.calisiyor || !liste.length) return;
+  okuma = { calisiyor: true, yapilan: 0, toplam: liste.length }; ciz();
+  try {
+    for (const k of liste) {
+      let taslak;
+      try {
+        const r = await belgeOku(k);
+        okunanMetin = { id: k.id, ad: r.ad, metin: r.metin };
+        const s = D.oneriUret(D.dekontAyikla(r.metin, r.kaynak), { adlar: adlariAl(), hesaplar: veri.hesaplar, hareketler: veri.para_hareketleri });
+        taslak = { ...(k.taslak || {}), oneri: s.oneri, eksik: s.eksik, uyarilar: s.uyarilar, hazir: s.hazir, okuma: { kaynak: r.kaynak } };
+      } catch (e) { taslak = { ...(k.taslak || {}), okuma_hata: e.message }; }
+      const alan = { taslak };
+      if (taslak.oneri?.tutar && !k.tutar_ipucu) alan.tutar_ipucu = taslak.oneri.tutar;
+      if (taslak.oneri?.tarih && !k.tarih_ipucu) alan.tarih_ipucu = taslak.oneri.tarih;
+      if (taslak.okuma_hata) alan.neden = 'Okunamadı: ' + taslak.okuma_hata + ' (elle işleyebilirsiniz)';
+      await S.guncelle('gelen_kutusu', k.id, alan); Object.assign(k, alan);
+      okuma.yapilan++; ciz();
+    }
+  } finally { okuma.calisiyor = false; await O.ocrKapat().catch(() => {}); ciz(); }
+}
+
+function adlarFormu() {
+  const a = adlariAl();
+  return el('details', {}, el('summary', {}, 'Dekont okuma: kimin adı hangisi?'), kutu(
+    el('p', { class: 'soluk' }, 'Dekontta yazan adı yazın; en az iki kelime olmalı. Aynı kişi başka adla da geçiyorsa (örn. WhatsApp kayıt adı) virgülle ekleyin: "Alim Yılmaz, Alim Bey". Sistem gönderen ve alıcıyı buna göre tanır. Boş bırakırsanız "Kim ödedi" sizden istenir.'),
+    form([{ ad: 'siz', etiket: 'Sizin adınız (dekontta yazdığı gibi)', deger: a.siz }, { ad: 'sahip', etiket: 'Şirket sahibinin adı', deger: a.sahip }, { ad: 'germba', etiket: 'Germba (şirket unvanı)', deger: a.germba }],
+      'Kaydet', async o => { await ayarYaz('adlar', o); await yenile(); })));
+}
+
+function topluOnay() {
+  const satirlar = veri.gelen_kutusu.filter(k => k.durum === 'onay_bekliyor' && k.taslak?.oneri);
+  const bekleyen = okunacaklar().length;
+  const hatali = veri.gelen_kutusu.filter(k => k.durum === 'onay_bekliyor' && k.taslak?.okuma_hata);
+  const ust = [okuma.calisiyor ? uyari('', `Okunuyor: ${okuma.yapilan}/${okuma.toplam}. İlk resimde okuma modeli yüklendiği için biraz sürebilir; dosyalar bu tarayıcıdan çıkmaz.`)
+    : bekleyen ? uyari('s_', `${bekleyen} dosya henüz okunmadı. `, btn('Okumayı başlat', () => okumaCalistir(), 'kucuk ana')) : null,
+    hatali.length && !okuma.calisiyor ? uyari('s_', `${hatali.length} dosya okunamadı (aşağıdaki listede nedeni yazıyor). `, btn('Yeniden dene', async () => { for (const k of hatali) { const t = { ...k.taslak }; delete t.okuma_hata; await S.guncelle('gelen_kutusu', k.id, { taslak: t, neden: null }); k.taslak = t; k.neden = null; } await okumaCalistir(); }, 'kucuk')) : null];
+  if (!satirlar.length) return [...ust, kutu(el('span', { class: 'soluk' }, 'Okunmuş, onay bekleyen dekont yok.'))];
+
+  const sel = (nesne, v, bos = 'Seçin') => el('select', {}, secenek(nesne, bos).map(([a, b]) => el('option', { value: a, selected: (v || '') === a }, b)));
+  const kartSel = v => el('select', {}, [['', '—'], ...kartlar().map(h => [h.id, hesapAdi(h)])].map(([a, b]) => el('option', { value: a, selected: (v || '') === a }, b)));
+  const ctl = satirlar.map(k => { const on = k.taslak.oneri; return { k, sec: el('input', { type: 'checkbox', checked: !!k.taslak.hazir }),
+    tarih: el('input', { type: 'date', value: on.tarih || '' }), tutar: el('input', { type: 'text', inputMode: 'decimal', size: 10, value: on.tutar != null ? String(on.tutar).replace('.', ',') : '' }),
+    kim: sel(E.KIM, on.kim), nasil: sel(E.NASIL, on.nasil), kime: sel(E.KIME, on.kime), kart: kartSel(on.hesap_id), ne_icin: sel(E.NE_ICIN, on.ne_icin), taraf: el('input', { type: 'text', size: 16, value: on.taraf || '' }) }; });
+  const onayla = async () => {
+    const secili = ctl.filter(c => c.sec.checked);
+    if (!secili.length) throw new Error('Onaylanacak satır seçilmedi.');
+    const eklenecek = [], atlanan = [];
+    for (const c of secili) {
+      const ad = c.k.dosya_adi || 'dosya', on = c.k.taslak.oneri;
+      try {
+        const h = { tarih: c.tarih.value || null, saat: on.saat || null, tutar: X.sayiOku(c.tutar.value), kim: c.kim.value || null, nasil: c.nasil.value || null, kime: c.kime.value || null, ne_icin: c.ne_icin.value || null,
+          hesap_id: c.kime.value === 'kart' ? c.kart.value || null : null, taraf: c.taraf.value.trim() || null, aciklama: on.aciklama || null, referans_no: on.referans_no || null, belge_id: c.k.belge_id, yontem: c.k.yontem, dogrulandi: false };
+        const hata = E.hareketDogrula(h);
+        const sup = hata.length ? [] : E.mukerrerKontrol(h, [...veri.para_hareketleri, ...eklenecek.map(x => x.h)]);
+        if (hata.length) atlanan.push(`${ad}: ${hata.join(' ')}`);
+        else if (sup.length) atlanan.push(`${ad}: ${sup[0].neden} (mükerrer olabilir; "Düzenle" ile bilerek kaydedebilirsiniz)`);
+        else eklenecek.push({ k: c.k, h });
+      } catch (e) { atlanan.push(`${ad}: ${e.message}`); }
+    }
+    if (eklenecek.length) {
+      const yeni = await S.ekle('para_hareketleri', eklenecek.map(x => x.h));
+      for (let i = 0; i < eklenecek.length; i++) await S.guncelle('gelen_kutusu', eklenecek[i].k.id, { durum: 'islendi', hareket_id: yeni[i].id, neden: null });
+    }
+    aktarimMesaji = el('div', {}, uyari(eklenecek.length ? 'y' : 's_', `${eklenecek.length} hareket kaydedildi.`), atlanan.length ? uyari('s_', el('b', {}, `${atlanan.length} satır kaydedilmedi:`), el('ul', {}, atlanan.map(x => el('li', {}, x)))) : null);
+    await yenile();
+  };
+  return [...ust,
+    uyari('', 'Sistem dekontlardan okuduklarını burada öneri olarak gösterir. Tutarı ve seçimleri gözle kontrol edip düzeltin; yalnız işaretlediğiniz satırlar kaydedilir. Resimden (OCR) okunanlar ve eksiği olanlar kendiliğinden işaretli gelmez.'),
+    tablo(['Seç', 'Dosya', 'Tarih', 'Tutar', 'Kim', 'Nasıl', 'Kime', 'Kart', 'Ne için', 'Taraf', 'Uyarı', ''], ctl.map(c => [c.sec, el('div', {}, c.k.dosya_adi, ' ', belgeBtn(c.k.belge_id), el('div', { class: 'soluk' }, c.k.taslak.okuma?.kaynak === 'ocr' ? 'resimden okundu' : 'PDF metni')),
+      c.tarih, c.tutar, c.kim, c.nasil, c.kime, c.kart, c.ne_icin, c.taraf,
+      el('span', { class: 'soluk' }, [...(c.k.taslak.uyarilar || []), ...(c.k.taslak.eksik?.length ? ['Eksik: ' + c.k.taslak.eksik.join(', ')] : [])].join(' ') || '—'),
+      el('div', { class: 'satir' }, btn('Düzenle', () => git('gelen', c.k.id), 'kucuk'), btn('Metni göster', async () => { okunanMetin = null; const r = await belgeOku(c.k); okunanMetin = { id: c.k.id, ad: r.ad, metin: r.metin }; await O.ocrKapat().catch(() => {}); ciz(); }, 'kucuk'),
+        btn('İlgisiz', async () => { await S.guncelle('gelen_kutusu', c.k.id, { durum: 'ilgisiz', metin: null, taslak: null, neden: null }); await yenile(); }, 'kucuk'))])),
+    okunanMetin && satirlar.some(k => k.id === okunanMetin.id) ? kutu(el('b', {}, `Okunan metin: ${okunanMetin.ad}`), el('p', { class: 'soluk' }, 'Bu metin yalnız ekranda durur, kaydedilmez. Bir alan yanlış okunduysa buradan nedenini görebilirsiniz.'), el('pre', { class: 'ham' }, okunanMetin.metin)) : null,
+    el('div', { class: 'satir' }, btn('İşaretlenenleri onayla ve kaydet', onayla, 'ana'))];
+}
+
+function aktarim() {
+  if (veri.v2Yok) return [el('h1', {}, 'Aktarım'), guncellemeUyarisi()];
+  const sayi = A.durumSayilari(veri.gelen_kutusu);
+  const yap = el('div', {}), sohbet = el('div', {}), excel = el('div', {});
+  const dosyaGir1 = el('input', { type: 'file', multiple: true, accept: '.pdf,.jpg,.jpeg,.png', onchange: () => calistir(async () => {
+    const liste = await dosyaListesi(dosyaGir1); if (!liste.length) return;
+    const r = await A.dosyalariAl(ctx(), liste, 'bilgisayar');
+    aktarimMesaji = uyari(r.every(x => x.durum === 'onay_bekliyor') ? 'y' : 's_', el('ul', {}, r.map(x => el('li', {}, `${x.ad}: ${E.GELEN_DURUMLAR[x.durum]}${x.neden ? ' (' + x.neden + ')' : ''}`))));
+    dosyaGir1.value = ''; await yenile(); okumaCalistir();
+  }) });
+  const yapistirma = el('textarea', { placeholder: 'WhatsApp\'tan kopyaladığınız mesajları buraya yapıştırın', rows: 4 });
+  const dekontGir = el('input', { type: 'file', multiple: true, accept: '.pdf,.jpg,.jpeg,.png' });
+  const sohbetGir = el('input', { type: 'file', accept: '.txt,.zip', onchange: () => calistir(async () => {
+    const d = sohbetGir.files[0]; if (!d) return;
+    const { mesajlar, ekDeposu } = await sohbetOku(d);
+    const adGir = el('input', { type: 'text', size: 28, value: d.name.replace(/\.(txt|zip)$/i, '').replace(/^whatsapp\s+(chat|sohbeti)\s*(with|-)?\s*/i, '').trim() });
+    mesajSecimi(sohbet, mesajlar, 'Sohbeti kaydet (tamamı aranabilir olur)', async m => {
+      const ad = adGir.value.trim(); if (!ad) throw new Error('Sohbetin adını yazın.');
+      let r;
+      try { r = await A.mesajlariAl(ctx(), m, 'sohbet', ekDeposu, ad); }
+      catch (e) { throw new Error(/PGRST205|42P01|does not exist|schema cache/.test(e.message) ? 'Sohbet geçmişi için 003_sohbet.sql güncellemesi yapılmamış (KURULUM.md).' : e.message); }
+      if (r.sohbetEklenen) {
+        const kayitlar = sohbetKayitlari(), eski = kayitlar.find(x => x.ad === ad);
+        const yeni = eski ? { ad, adet: eski.adet + r.sohbetEklenen, ilk: [eski.ilk, r.ilk].filter(Boolean).sort()[0], son: [eski.son, r.son].filter(Boolean).sort().at(-1), gonderenler: [...new Set([...(eski.gonderenler || []), ...r.gonderenler])] }
+          : { ad, adet: r.sohbetEklenen, ilk: r.ilk, son: r.son, gonderenler: r.gonderenler };
+        await ayarYaz('sohbetler', [...kayitlar.filter(x => x.ad !== ad), yeni]);
+      }
+      return `"${ad}" sohbetine ${r.sohbetEklenen} yeni mesaj eklendi (Sohbetler sayfasında aranır); ${r.eklenen} kayıt onay için gelen kutusuna düştü; ${r.atlanan} mesaj daha önce alındığı için atlandı.`;
+    }, [el('label', {}, 'Sohbetin adı (Sohbetler sayfasında bu adla görünür)', adGir)]);
+    sohbetGir.value = '';
+  }) });
+  const excelGir = el('input', { type: 'file', accept: '.xlsx', onchange: () => calistir(async () => {
+    const d = excelGir.files[0]; if (!d) return;
+    excelOnizleme(excel, await H.sablonOku(await d.arrayBuffer(), veri), dekontGir); excelGir.value = '';
+  }) });
+  const liste = veri.gelen_kutusu.filter(k => !kutuFiltre || k.durum === kutuFiltre).sort((a, b) => String(b.olusturma).localeCompare(String(a.olusturma)));
+  const mesaj = aktarimMesaji; aktarimMesaji = null;
+  return [el('h1', {}, 'Aktarım ve gelen kutusu'), mesaj,
+    uyari('', 'Buradan gelen hiçbir şey kendiliğinden hareket olmaz: dosya ve metinler önce gelen kutusuna düşer, siz onaylayınca para hareketine dönüşür. Aynı dosya ikinci kez saklanmaz.'),
+    el('h2', {}, 'Okunan dekontlar: onay'), ...topluOnay(), adlarFormu(),
+    el('div', { class: 'satir' }, Object.entries(E.GELEN_DURUMLAR).map(([k, y]) => btn(`${y}: ${sayi[k]}`, () => { kutuFiltre = kutuFiltre === k ? '' : k; ciz(); }, kutuFiltre === k ? 'secili' : null)), btn('Tümü: ' + sayi.toplam, () => { kutuFiltre = ''; ciz(); })),
+    tablo(['Geldiği zaman', 'Yöntem', 'İçerik', 'Gönderen', 'Tutar', 'Durum', ''], liste.map(k => [zamanYazi(k.olusturma), k.yontem, (k.dosya_adi || (k.metin ? String(k.metin).slice(0, 80) : k.tur === 'metin' ? '(ilgisiz mesaj, içerik saklanmadı)' : '—')), k.gonderen || '—', k.tutar_ipucu ? tl(k.tutar_ipucu) : '—',
+      el('span', {}, rozet(E.GELEN_DURUMLAR[k.durum], DURUM_SINIF[k.durum]), k.neden ? el('div', { class: 'soluk' }, k.neden) : null, k.durum === 'islendi' && !k.hareket_id ? el('div', { class: 'soluk' }, '(hareket sonradan silindi)') : null),
+      el('div', { class: 'satir' }, belgeBtn(k.belge_id),
+        ['onay_bekliyor', 'mukerrer'].includes(k.durum) ? btn(k.durum === 'mukerrer' ? 'Yine de işle' : 'Hareket olarak işle', () => git('gelen', k.id), 'kucuk ana') : null,
+        ['onay_bekliyor', 'mukerrer'].includes(k.durum) ? btn('İlgisiz', async () => { await S.guncelle('gelen_kutusu', k.id, { durum: 'ilgisiz', metin: null, taslak: null, neden: null }); await yenile(); }, 'kucuk') : null,
+        k.durum === 'islenemedi' ? silBtn('gelen_kutusu', k.id) : null)]), { bos: kutuFiltre ? 'Bu durumda kayıt yok.' : 'Gelen kutusu boş.' }),
+    el('h2', {}, '1) Bilgisayardan: dosya seç veya yapıştır'),
+    kutu(el('p', {}, 'Dekont PDF veya ekran görüntüsü (PDF, JPG, PNG; en çok 15 MB). Birden çok dosya seçebilirsiniz. Telefonda da aynı düğme çalışır: dosyayı galeriden veya Dosyalar\'dan seçin.'),
+      el('label', {}, 'Dosyalar', dosyaGir1),
+      el('details', {}, el('summary', {}, 'Metin yapıştır'), yapistirma,
+        btn('Önizle', async () => mesajSecimi(yap, A.yapistirmaOnizle(yapistirma.value), 'Seçilenleri gelen kutusuna ekle', async m => { const r = await A.yapistirmaAl(ctx(), m); yapistirma.value = ''; return `${r.eklenen} kayıt eklendi, ${r.atlanan} mesaj daha önce alındığı için atlandı.`; })), yap)),
+    el('h2', {}, '2) Android ve iPhone'),
+    kutu(el('p', {}, 'Şimdilik 1) numaralı yöntem telefonda da çalışır: bu sayfayı telefonda açıp "Dosyalar" düğmesinden dekontu seçin. WhatsApp\'tan doğrudan "Paylaş → Ekstre Takip" seçeneği (Android) ayrı bir adımdır ve henüz eklenmedi. iPhone Safari bu paylaşma özelliğini desteklemez; iPhone için Kısayollar uygulaması ayrı bir güvenlik kararı gerektirir.')),
+    el('h2', {}, '3) Excel şablonu ve toplu dekont'),
+    kutu(el('p', {}, 'Şablonu indirin, hareketleri doldurun. Dekont dosya adlarını şablondaki sütuna yazın; dekont dosyalarını aşağıdan seçin. Hatalı satır varsa hiçbir şey yüklenmez.'),
+      el('div', { class: 'satir' }, btn('Boş şablonu indir', () => H.sablonUret(veri.hesaplar)), el('label', {}, 'Dekont dosyaları (isteğe bağlı)', dekontGir), el('label', {}, 'Doldurulmuş şablon', excelGir)), excel),
+    el('h2', {}, '4) WhatsApp sohbet dışa aktarması'),
+    kutu(el('p', {}, 'WhatsApp\'ta sohbeti "Dışa aktar" ile alın (Android .txt veya .zip, iPhone .zip). Sohbetin tamamı Sohbetler sayfasına kaydedilir (arama ve gezinme için); tutarı veya eki olan mesajlar ayrıca onay için gelen kutusuna düşer. Aynı sohbeti sonradan yeniden dışa aktarırsanız yalnız yeni mesajlar eklenir.'),
+      el('label', {}, 'Sohbet dosyası (.txt veya .zip)', sohbetGir), sohbet),
+    el('h2', {}, '5) Telegram'), kutu(el('p', { class: 'soluk' }, 'Planlandı; sonraki adımda eklenecek.'))];
+}
+
+function gelenIsle(id) {
+  const k = veri.gelen_kutusu.find(x => x.id === id);
+  if (!k) return aktarim();
+  const on = A.hareketOnDegeri(k, bugun);
+  return [el('h1', {}, 'Gelen kaydı hareket olarak işle'), btn('← Gelen kutusu', () => git('aktarim')),
+    kutu(el('p', {}, el('b', {}, 'Geldiği zaman: '), zamanYazi(k.olusturma), ' · ', el('b', {}, 'Yöntem: '), k.yontem, k.gonderen ? ` · Gönderen: ${k.gonderen}` : '', k.mesaj_zamani ? ` · Mesaj zamanı: ${k.mesaj_zamani}` : ''),
+      k.dosya_adi ? el('p', {}, 'Dosya: ', k.dosya_adi, ' ', belgeBtn(k.belge_id)) : null, k.metin ? el('p', { class: 'ham' }, k.metin) : null,
+      k.neden ? uyari('s_', k.neden) : null, k.taslak?.uyarilar?.length ? uyari('s_', k.taslak.uyarilar.join(' ')) : null, uyari('', 'Aşağıdaki değerler yalnız ipucudur; tutar, tarih ve taraflar sizin onayınızla kaydedilir.')),
+    hareketFormu(on, k)];
+}
+
+
+/* --- Sohbetler: saklanan WhatsApp geçmişinde arama ve gezinme --- */
+const sohbetKayitlari = () => veri.ayarlar.find(a => a.anahtar === 'sohbetler')?.deger || [];
+let sohbetFiltre = { sohbet: '', kelime: '', gonderen: '', bas: '', bit: '', tutarli: false, ekli: false, eskiOnce: false, sayfa: 0 };
+let sohbetSonuc = { satirlar: [], toplam: 0, hazir: false, hata: null };
+const SOHBET_BOYUT = 50;
+
+async function sohbetAra() {
+  const kayit = sohbetKayitlari();
+  if (!kayit.length) { sohbetSonuc = { satirlar: [], toplam: 0, hazir: true, hata: null }; return ciz(); }
+  if (!kayit.some(x => x.ad === sohbetFiltre.sohbet)) sohbetFiltre.sohbet = kayit[0].ad;
+  try { sohbetSonuc = { ...(await S.sohbetSorgu({ ...sohbetFiltre, boyut: SOHBET_BOYUT })), hazir: true, hata: null }; }
+  catch (e) { sohbetSonuc = { satirlar: [], toplam: 0, hazir: true, hata: /PGRST205|42P01|does not exist|schema cache/.test(e.message) ? 'guncelleme' : e.message }; }
+  ciz();
+}
+
+function sohbetler() {
+  if (veri.v2Yok) return [el('h1', {}, 'Sohbetler'), guncellemeUyarisi()];
+  const kayit = sohbetKayitlari(), f = sohbetFiltre;
+  if (!sohbetSonuc.hazir) { sohbetSonuc.hazir = true; sohbetAra(); }
+  if (!kayit.length) return [el('h1', {}, 'Sohbetler'), kutu(el('p', {}, 'Henüz kaydedilmiş sohbet yok. WhatsApp\'ta sohbeti dışa aktarıp Aktarım sayfasındaki "4) WhatsApp sohbet dışa aktarması" bölümünden yükleyin; sohbetin tamamı burada aranabilir ve gezilebilir olur.'), btn('Aktarım sayfasına git', () => git('aktarim'), 'ana'))];
+  const aktif = kayit.find(x => x.ad === f.sohbet) || kayit[0], toplamSayfa = Math.max(1, Math.ceil(sohbetSonuc.toplam / SOHBET_BOYUT));
+  const a = adlariAl();
+  const filtre = form([
+    { ad: 'kelime', etiket: 'Kelime (aksan ve büyük/küçük harf fark etmez)', deger: f.kelime },
+    { ad: 'gonderen', etiket: 'Gönderen', tip: 'secim', secenek: [['', 'Hepsi'], ...(aktif.gonderenler || []).map(g => [g, g])], deger: f.gonderen },
+    { ad: 'bas', etiket: 'Başlangıç tarihi', tip: 'tarih', deger: f.bas }, { ad: 'bit', etiket: 'Bitiş tarihi', tip: 'tarih', deger: f.bit },
+    { ad: 'tutarli', etiket: 'Yalnız tutar geçenler', tip: 'onay', deger: f.tutarli }, { ad: 'ekli', etiket: 'Yalnız ek dosyalı', tip: 'onay', deger: f.ekli }, { ad: 'eskiOnce', etiket: 'Eskiden yeniye sırala', tip: 'onay', deger: f.eskiOnce },
+  ], 'Ara', async o => { sohbetFiltre = { ...f, ...o, bas: o.bas || '', bit: o.bit || '', kelime: o.kelime || '', gonderen: o.gonderen || '', sayfa: 0 }; await sohbetAra(); });
+  const sec = el('select', { onchange: e => { sohbetFiltre = { ...f, sohbet: e.target.value, gonderen: '', sayfa: 0 }; calistir(sohbetAra); } }, kayit.map(x => el('option', { value: x.ad, selected: x.ad === aktif.ad }, `${x.ad} (${x.adet.toLocaleString('tr-TR')} mesaj)`)));
+  const git2 = n => { sohbetFiltre = { ...f, sayfa: n }; calistir(sohbetAra); };
+  return [el('h1', {}, 'Sohbetler'),
+    el('div', { class: 'satir' }, el('label', {}, 'Sohbet', sec), btn('Bu sohbeti sil', async () => {
+      if (!confirm(`"${aktif.ad}" sohbetinin tüm mesajları silinecek (arşivlenmiş dekont dosyaları silinmez). Geri alınamaz. Devam?`)) return;
+      await S.sohbetSil(aktif.ad); await ayarYaz('sohbetler', kayit.filter(x => x.ad !== aktif.ad)); sohbetSonuc = { satirlar: [], toplam: 0, hazir: false, hata: null }; await yenile();
+    }, 'tehlike')),
+    el('p', { class: 'soluk' }, `${aktif.adet.toLocaleString('tr-TR')} mesaj · ${tr(aktif.ilk)} – ${tr(aktif.son)}. Yeni mesajlar için WhatsApp'tan sohbeti yeniden dışa aktarıp Aktarım sayfasından yükleyin; yalnız yeniler eklenir. Sohbet geçmişi JSON yedeğine girmez.`),
+    kutu(filtre),
+    sohbetSonuc.hata === 'guncelleme' ? uyari('k', el('b', {}, 'Sohbet geçmişi için veritabanı güncellemesi yapılmamış. '), 'supabase/migrations/003_sohbet.sql dosyasını SQL Editor\'de bir kez çalıştırın (KURULUM.md).')
+      : sohbetSonuc.hata ? uyari('k', sohbetSonuc.hata) : null,
+    el('p', {}, el('b', {}, `${sohbetSonuc.toplam.toLocaleString('tr-TR')} mesaj`), toplamSayfa > 1 ? ` · sayfa ${f.sayfa + 1}/${toplamSayfa}` : ''),
+    tablo(['Zaman', 'Gönderen', 'Mesaj', 'Tutar', 'Ek', ''], sohbetSonuc.satirlar.map(m => [`${tr(m.tarih)}${m.saat ? ' ' + m.saat : ''}`, m.gonderen, el('div', { class: 'ham' }, m.metin), m.tutar ? tl(m.tutar) : '—',
+      el('div', {}, m.ek_adi ? el('div', { class: 'soluk' }, m.ek_adi) : null, belgeBtn(m.belge_id)),
+      el('div', { class: 'satir' }, btn('Hareket yap', () => git('mesajHareket', m.id), 'kucuk'),
+        btn('O günü göster', () => { sohbetFiltre = { ...f, kelime: '', gonderen: '', tutarli: false, ekli: false, bas: m.tarih, bit: m.tarih, eskiOnce: true, sayfa: 0 }; return sohbetAra(); }, 'kucuk'),
+        btn('Sil', async () => { if (!confirm('Bu mesaj silinsin mi? Geri alınamaz.')) return; await S.sohbetMesajSil(m.id); sohbetSonuc.toplam--; const k = sohbetKayitlari().map(x => x.ad === aktif.ad ? { ...x, adet: Math.max(0, x.adet - 1) } : x); await ayarYaz('sohbetler', k); await yenile(); await sohbetAra(); }, 'kucuk tehlike'))]),
+      { bos: sohbetSonuc.hazir ? 'Bu süzgece uyan mesaj yok.' : 'Yükleniyor…' }),
+    toplamSayfa > 1 ? el('div', { class: 'satir' }, btn('← Önceki', () => git2(Math.max(0, f.sayfa - 1)), f.sayfa === 0 ? 'kucuk' : 'kucuk ana'), btn('Sonraki →', () => git2(Math.min(toplamSayfa - 1, f.sayfa + 1)), 'kucuk ana')) : null];
+}
+
+function mesajHareket(id) {
+  const m = sohbetSonuc.satirlar.find(x => x.id === id);
+  if (!m) return sohbetler();
+  const a = adlariAl(), kim = ['siz', 'sahip', 'germba'].find(k => D.adEslesir(m.gonderen, a[k])) || null;
+  return [el('h1', {}, 'Mesajdan para hareketi'), btn('← Sohbetler', () => git('sohbetler')),
+    kutu(el('p', {}, el('b', {}, `${tr(m.tarih)} ${m.saat || ''} · ${m.gonderen}`)), el('p', { class: 'ham' }, m.metin), m.belge_id ? belgeBtn(m.belge_id) : null, uyari('', 'Değerler mesajdan çıkarılan ipucudur; tutar, tarih ve taraflar sizin onayınızla kaydedilir.')),
+    hareketFormu({ tarih: m.tarih, saat: m.saat, tutar: m.tutar, aciklama: m.metin.slice(0, 300), belge_id: m.belge_id, yontem: 'sohbet', kim, nasil: /elden|nakit/i.test(m.metin) ? 'nakit' : null })];
+}
+
+/* --- Arşiv --- */
+function arsiv() {
+  if (veri.v2Yok) return [el('h1', {}, 'Arşiv'), guncellemeUyarisi()];
+  const baglanti = id => veri.para_hareketleri.filter(h => h.belge_id === id).length;
+  const gruplar = new Map();
+  for (const b of [...veri.belgeler].sort((a, c) => c.yol.localeCompare(a.yol))) { const [, y, a] = b.yol.split('/'); const k = `${y}-${a}`; if (!gruplar.has(k)) gruplar.set(k, []); gruplar.get(k).push(b); }
+  const toplam = veri.belgeler.reduce((t, b) => t + (b.boyut || 0), 0);
+  return [el('h1', {}, 'Belge arşivi'),
+    el('p', { class: 'soluk' }, `${veri.belgeler.length} belge, ${boyutYazi(toplam)}. Dosyalar yalnız bu hesabın özel alanında durur; JSON yedeğine girmez (yedek yalnız kayıtları içerir). Önemli belgeleri ayrıca kendiniz de yedekleyin.`),
+    ...(gruplar.size ? [...gruplar].map(([k, l], n) => el('details', { open: n === 0 }, el('summary', {}, `${k} (${l.length})`),
+      tablo(['Dosya', 'Tür', 'Boyut', 'Eklendi', 'Bağlı hareket', 'Kart / dönem', ''], l.map(b => [b.ad, b.belge_turu, boyutYazi(b.boyut || 0), zamanYazi(b.olusturma), baglanti(b.id) || '—',
+        [veri.hesaplar.find(h => h.id === b.hesap_id)?.ad, b.donem].filter(Boolean).join(' · ') || '—',
+        el('div', { class: 'satir' }, btn('İndir', () => belgeIndir(b.id), 'kucuk'), el('button', { type: 'button', class: 'kucuk tehlike', onclick: () => calistir(() => silOnayli('belgeler', b.id, baglanti(b.id) ? `Bu belge ${baglanti(b.id)} para hareketine bağlı; dosya silinir, hareketler kalır. Geri alınamaz. Devam?` : 'Dosya kalıcı olarak silinecek. Geri alınamaz. Devam?')) }, 'Sil'))]), { sayisal: [2] }))) : [kutu(el('span', { class: 'soluk' }, 'Arşivde belge yok.'))])];
+}
+
+function ekstreBelgeBolumu(h, ym) {
+  if (veri.v2Yok) return [];
+  const l = veri.belgeler.filter(b => b.hesap_id === h.id && b.donem === ym && b.belge_turu === 'ekstre');
+  const girdi = el('input', { type: 'file', accept: '.pdf,.jpg,.jpeg,.png', onchange: () => calistir(async () => {
+    const d = girdi.files[0]; if (!d) return;
+    await A.belgeKaydet(ctx(), { ad: d.name, mime: d.type, buffer: await d.arrayBuffer() }, { belge_turu: 'ekstre', donem: ym, hesap_id: h.id, tarih: `${ym}-01` });
+    await yenile();
+  }) });
+  return [el('h2', {}, 'Ekstre belgesi (PDF)'), kutu(l.length ? el('ul', {}, l.map(b => el('li', {}, b.ad, ' ', btn('İndir', () => belgeIndir(b.id), 'kucuk')))) : el('p', { class: 'soluk' }, 'Bu dönem için arşive eklenmiş ekstre yok.'),
+    el('label', {}, 'Ekstre PDF\'sini arşive ekle (rakamları siz girersiniz; dosya yalnız saklanır)', girdi))];
+}
+
+/* --- Ortak limit grupları --- */
+function limitler() {
+  if (veri.v2Yok) return [el('h1', {}, 'Ortak limit grupları'), guncellemeUyarisi()];
+  return [el('h1', {}, 'Ortak limit grupları'), btn('← Kartlar', () => git('hesaplar')),
+    el('p', { class: 'soluk' }, 'Aynı bankadaki kartlar tek limiti paylaşıyorsa grup açın. Limit değişince tarihli bir satır ekleyin; asgari tutar, ekstrenin kesim tarihindeki limite göre önerilir. Kartı gruba, kartın şablon sayfasından atarsınız.'),
+    ...veri.limit_gruplari.map(g => {
+      const gecmis = veri.limit_gecmisi.filter(x => x.grup_id === g.id).sort((a, b) => b.baslangic.localeCompare(a.baslangic));
+      const uyeler = veri.hesaplar.filter(h => h.grup_id === g.id);
+      return el('div', {}, el('h2', {}, `${g.banka} · ${g.ad}`), el('p', {}, 'Kartlar: ', uyeler.map(hesapAdi).join(', ') || 'henüz kart atanmadı'),
+        tablo(['Geçerli olduğu tarih', 'Limit', ''], gecmis.map(x => [tr(x.baslangic), tl(x.limit_tutari), silBtn('limit_gecmisi', x.id)]), { sayisal: [1], bos: 'Limit satırı yok.' }),
+        kutu(form([{ ad: 'baslangic', etiket: 'Geçerli olduğu tarih', tip: 'tarih', zorunlu: true, deger: bugun }, { ad: 'limit_tutari', etiket: 'Limit (₺)', tip: 'para', zorunlu: true }], 'Limit satırı ekle', async o => {
+          if (!(o.limit_tutari > 0)) throw new Error('Limit sıfırdan büyük olmalı.');
+          if (veri.limit_gecmisi.some(x => x.grup_id === g.id && x.baslangic === o.baslangic)) throw new Error('Bu tarih için zaten limit satırı var; önce onu silin.');
+          await S.ekle('limit_gecmisi', { ...o, grup_id: g.id }); await yenile();
+        }), el('div', { class: 'satir' }, btn('Grubu sil', () => silOnayli('limit_gruplari', g.id, 'Grup ve limit geçmişi silinecek; kartlar kendi limitine döner. Devam?'), 'tehlike'))));
+    }),
+    el('h2', {}, 'Yeni grup'), kutu(form([{ ad: 'banka', etiket: 'Banka', zorunlu: true, oneri: Object.values(BANKALAR).flat() }, { ad: 'ad', etiket: 'Grup adı', zorunlu: true, ipucu: 'Örn. VakıfBank ortak limit' }], 'Grup aç', async o => { await S.ekle('limit_gruplari', o); await yenile(); }))];
+}
+
 /* ---------- Çatı ---------- */
-const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar };
-const MENU = [['panel', 'Panel'], ['hesaplar', 'Kartlar ve hesaplar'], ['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']];
+const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler };
+const MENU = [['panel', 'Panel'], ['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv'], ['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']];
 function ciz() {
-  const aktif = ['hesap', 'donem', 'hesapForm'].includes(sayfa[0]) ? 'hesaplar' : sayfa[0];
+  const aktif = ['hesap', 'donem', 'hesapForm', 'limitler'].includes(sayfa[0]) ? 'hesaplar' : sayfa[0] === 'gelen' ? 'aktarim' : sayfa[0] === 'mesajHareket' ? 'sohbetler' : sayfa[0];
   document.getElementById('kok').replaceChildren(
     el('header', {}, el('b', {}, 'Ekstre Takip'), el('nav', {}, MENU.map(([k, ad]) => btn(ad, () => git(k), k === aktif ? 'secili' : null))), S.DENEME ? null : btn('Çıkış', cik)),
     el('main', {}, S.DENEME ? uyari('s_', 'DENEME MODU: Supabase bağlı değil. Şifre koruması yoktur; veriler yalnızca bu tarayıcıda durur ve bildirim gönderilmez.') : null,

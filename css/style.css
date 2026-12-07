@@ -23,3 +23,4 @@ tr.tikla{cursor:pointer}tr.tikla:hover{background:var(--zemin)}
 .uyari{padding:10px 12px;border-radius:8px;margin-bottom:12px}
 .giris{max-width:360px;margin:12vh auto}.giris label{margin-bottom:10px}
 details summary{cursor:pointer;font-weight:600;margin:8px 0}
+.ham{white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere}
