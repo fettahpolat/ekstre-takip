@@ -24,3 +24,6 @@ tr.tikla{cursor:pointer}tr.tikla:hover{background:var(--zemin)}
 .giris{max-width:360px;margin:12vh auto}.giris label{margin-bottom:10px}
 details summary{cursor:pointer;font-weight:600;margin:8px 0}
 .ham{white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere}
+/* Yazdırma / PDF: yalnız kümülatif hesap ve tablolar basılır */
+.yazdirma-baslik{display:none}
+@media print{header,nav,.uyari,.yazdirma-yok,form,button{display:none!important}.yazdirma-baslik{display:block}body,main{background:#fff;color:#000}.kutu,.tablo{border-color:#999;box-shadow:none}th,td{color:#000}}

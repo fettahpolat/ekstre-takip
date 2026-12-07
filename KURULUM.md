@@ -128,3 +128,11 @@ Bu sürümde WhatsApp sohbetinin **tamamı** saklanıp aranabilir ve PDF/resim d
 6. Sohbet geçmişi de dosyalar gibi **JSON yedeğine girmez**; WhatsApp dışa aktarma dosyalarınızı ayrıca saklayın.
 
 Güvenlik başlığı (CSP) bu sürümde `'wasm-unsafe-eval'` ve aynı siteden çalışan işçi (worker) komutlarına izin verir; dış siteden hiçbir şey yüklenmez.
+
+### Şantiye carileri (004 güncellemesi)
+Şantiye bazında kişi/firma carisi: yapılan iş veya alınan mal (borç), ödemeler ve kalan borç; cari ve şantiye bazında kümülatif hesap.
+1. Supabase > **SQL Editor** > yeni sorgu: `supabase/migrations/004_santiye.sql` dosyasının tamamını yapıştırıp **Run** (003'ten sonra). Yalnız yeni tablo ekler, mevcut veriye dokunmaz; ikinci kez çalıştırmak zararsızdır.
+2. Menüde **Şantiyeler** sayfası açılır. Önce şantiyeleri ekleyin, sonra her iş/mal ve ödeme için bir satır girin. Cari adı yazarken eski adlar önerilir; yeni ad yazarsanız sorulup eklenir.
+3. Ek sütun gerekirse (Fatura no, Miktar, Birim…) aynı sayfada **"Sütun ekle / çıkar"** bölümünden ekleyin; veritabanı değişikliği gerekmez.
+4. Kümülatif hesap için şantiyeye ve/veya cariye tıklayıp **"Yazdır / PDF olarak kaydet"** düğmesine basın; yazdırma penceresinde hedef olarak "PDF olarak kaydet"i seçin.
+5. Adım 1 yapılmadan sayfa açılırsa "veritabanı güncellemesi yapılmamış" uyarısı görünür; diğer bölümler çalışmaya devam eder.

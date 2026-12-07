@@ -45,3 +45,8 @@ Oran gün içinde geçerli olan satırdan alınır; ay ortasında değişirse he
 - **Dekont okuma:** PDF metni ve resim (OCR) tarayıcıda okunur; tutar, tarih, taraflar ve IBAN/kart son 4 hanesi önerilir. Yapay zekâ veya dış servis kullanılmaz. Öneriler toplu tabloda onaylanır; OCR sonuçları işaretli gelmez.
 - **Ekstre PDF'i:** Aktarım'a yüklediğiniz hesap özeti kendiliğinden ekstre olarak tanınır (şimdilik Yapı Kredi düzeniyle doğrulandı). Kart son 4 haneyle eşleşir (yoksa "Yeni kart oluştur"), dönem, kesim/son ödeme, borç, asgari, faiz ve taksitler okunur; alışveriş, ödeme ve iade satırları onay tablosunda gelir, satır toplamı dönem borcunu tutturmazsa uyarır. Aynı dönem ekstresi veya aynı işlem varsa mükerrer diye işaretlenir. Ad, adres ve tam kart numarası saklanmaz. Başka banka düzeni okunamazsa eksik alanlar yazılır, uydurulmaz.
 - Önceki ödemelerden öğrenme: aynı satıcı/gönderen adı için daha önce kaydettiğiniz "ne için / kime" seçimi öneri olarak getirilir.
+
+## Şantiye carileri (004)
+- Şantiyeler (örn. Belen Sarımazı, Mustafa Kemal), cariler (kişi/firma) ve cari hareketleri: iş/mal (borç) veya ödeme; tarih, tutar, açıklama ve kullanıcının eklediği serbest sütunlar.
+- Kalan borç ve kümülatif hesap hareketlerden kuruşu kuruşuna hesaplanır; cari ve şantiye bazında süzülür, yazdırılıp PDF olarak kaydedilir.
+- Hareketi olan şantiye veya cari silinemez.

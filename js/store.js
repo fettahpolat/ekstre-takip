@@ -1,8 +1,9 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { sadelestir } from './belge.js';
 // Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir
-export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar', 'belgeler', 'para_hareketleri', 'gelen_kutusu'];
-const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu']);   // bu tablolarda 'olusturma' sütunu var
+export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar', 'belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri'];
+const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri']);
+const V4 = new Set(['santiyeler', 'cariler', 'cari_hareketleri']);   // 004_santiye.sql ile gelen tablolar   // bu tablolarda 'olusturma' sütunu var
 const YENI = new Set(['limit_gruplari', 'limit_gecmisi', 'belgeler', 'para_hareketleri', 'gelen_kutusu']);
 export const DENEME = !(SUPABASE_URL && SUPABASE_KEY);
 
@@ -35,6 +36,7 @@ export async function hepsiniOku() {
     for (let i = 0; ; i += 1000) {   // sunucu sayfa başına en çok 1000 satır verir
       const r = await sb.from(t).select('*').order('id').range(i, i + 999);
       // 002 güncellemesi yapılmadıysa yeni tablolar yoktur; eski özellikler çalışmaya devam etsin, ekran uyarı göstersin
+      if (r.error && V4.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v4Yok = true; break; }
       if (r.error && YENI.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v2Yok = true; break; }
       const p = hata(r);
       v[t].push(...p);
@@ -73,6 +75,8 @@ export async function sil(tablo, id) {
       for (const g of v.gelen_kutusu) if (g.belge_id === id) g.belge_id = null;
       if (b) await dosyaSil(b.yol);
     }
+    if (tablo === 'santiyeler' && v.cari_hareketleri.some(x => x.santiye_id === id)) throw new Error('Bu şantiyede cari hareketi var; önce onları silin.');
+    if (tablo === 'cariler' && v.cari_hareketleri.some(x => x.cari_id === id)) throw new Error('Bu cariye ait hareket var; önce onları silin.');
     if (tablo === 'para_hareketleri') for (const g of v.gelen_kutusu) if (g.hareket_id === id) g.hareket_id = null;
     v[tablo] = v[tablo].filter(x => x.id !== id);
     yaz(); return;
