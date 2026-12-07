@@ -7,6 +7,7 @@ import * as H from './hareketexcel.js';
 import * as Z from './zip.js';
 import * as O from './okuma.js';
 import * as D from './dekont.js';
+import * as K from './ekstre.js';
 
 const BANKALAR = {
   kamu: ['VakıfBank', 'Ziraat Bankası', 'Halkbank'],
@@ -601,7 +602,7 @@ function excelOnizleme(kap, o, dekontGir) {
 let okuma = { calisiyor: false, yapilan: 0, toplam: 0 };
 let okunanMetin = null;   // son okunan ham metin yalnız bellekte durur ("Metni göster" için); veritabanına yazılmaz
 const adlariAl = () => veri.ayarlar.find(a => a.anahtar === 'adlar')?.deger || {};
-const okunacaklar = () => veri.gelen_kutusu.filter(k => k.tur === 'dosya' && k.durum === 'onay_bekliyor' && k.belge_id && !k.taslak?.oneri && !k.taslak?.okuma_hata);
+const okunacaklar = () => veri.gelen_kutusu.filter(k => k.tur === 'dosya' && k.durum === 'onay_bekliyor' && k.belge_id && !k.taslak?.oneri && !k.taslak?.ekstre && !k.taslak?.okuma_hata);
 
 async function belgeOku(k) {
   const b = veri.belgeler.find(x => x.id === k.belge_id);
@@ -618,17 +619,95 @@ async function okumaCalistir(liste = okunacaklar()) {
       try {
         const r = await belgeOku(k);
         okunanMetin = { id: k.id, ad: r.ad, metin: r.metin };
-        const s = D.oneriUret(D.dekontAyikla(r.metin, r.kaynak), { adlar: adlariAl(), hesaplar: veri.hesaplar, hareketler: veri.para_hareketleri });
-        taslak = { ...(k.taslak || {}), oneri: s.oneri, eksik: s.eksik, uyarilar: s.uyarilar, hazir: s.hazir, okuma: { kaynak: r.kaynak } };
+        if (K.ekstreMi(r.metin)) taslak = { ...(k.taslak || {}), ekstre: K.ekstreAyikla(r.metin), okuma: { kaynak: r.kaynak } };   // ham metin, ad ve adres saklanmaz; yalnız ayıklanan alanlar
+        else {
+          const s = D.oneriUret(D.dekontAyikla(r.metin, r.kaynak), { adlar: adlariAl(), hesaplar: veri.hesaplar, hareketler: veri.para_hareketleri });
+          taslak = { ...(k.taslak || {}), oneri: s.oneri, eksik: s.eksik, uyarilar: s.uyarilar, hazir: s.hazir, okuma: { kaynak: r.kaynak } };
+        }
       } catch (e) { taslak = { ...(k.taslak || {}), okuma_hata: e.message }; }
       const alan = { taslak };
       if (taslak.oneri?.tutar && !k.tutar_ipucu) alan.tutar_ipucu = taslak.oneri.tutar;
       if (taslak.oneri?.tarih && !k.tarih_ipucu) alan.tarih_ipucu = taslak.oneri.tarih;
+      if (taslak.ekstre?.donem_borcu != null && !k.tutar_ipucu) alan.tutar_ipucu = taslak.ekstre.donem_borcu;
+      if (taslak.ekstre?.kesim_tarihi && !k.tarih_ipucu) alan.tarih_ipucu = taslak.ekstre.kesim_tarihi;
       if (taslak.okuma_hata) alan.neden = 'Okunamadı: ' + taslak.okuma_hata + ' (elle işleyebilirsiniz)';
       await S.guncelle('gelen_kutusu', k.id, alan); Object.assign(k, alan);
       okuma.yapilan++; ciz();
     }
   } finally { okuma.calisiyor = false; await O.ocrKapat().catch(() => {}); ciz(); }
+}
+
+/* --- Ekstre (hesap özeti) PDF'i: yüklenince tanınır, kart ve dönem eşleştirilir; kayıtlar onayınızla yazılır --- */
+const ekstreSecim = {};   // gelen kutusu satırı → { hesapId, guncelle } (yalnız ekranda)
+const para2 = v => v == null ? '—' : Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const trTarih = t => t ? t.split('-').reverse().join('.') : '—';
+function ekstreOnay() {
+  const liste = veri.gelen_kutusu.filter(k => k.durum === 'onay_bekliyor' && k.taslak?.ekstre);
+  if (!liste.length) return [];
+  const kartlar_ = () => [['', '— kart seçin —'], ...kartlar().map(h => [h.id, hesapAdi(h)]), ['yeni', '+ Yeni kart oluştur']];
+  return [el('h2', {}, 'Okunan ekstreler: onay'),
+    uyari('', 'Yüklediğiniz PDF ekstre olarak tanındı. Aşağıdakiler kayıt önerisidir; işaretlediğiniz satırlar ve ekstre bilgileri onayınızla kaydedilir. Ekstredeki ad, adres ve tam kart numarası saklanmaz.'),
+    ...liste.map(k => {
+      const a = k.taslak.ekstre, sec = ekstreSecim[k.id] || (ekstreSecim[k.id] = { hesapId: '', guncelle: false });
+      const o = K.ekstreOneri(a, { hesapId: sec.hesapId || null, hesaplar: veri.hesaplar, ekstreler: veri.ekstreler, islemler: veri.islemler, odemeler: veri.odemeler, para_hareketleri: veri.para_hareketleri, oranlar: rapor.oranlar });
+      if (!sec.hesapId && o.hesap) sec.hesapId = o.hesap.id;   // tek aday varsa kendiliğinden seçilir
+      const kartSec = el('select', { onchange: e => { sec.hesapId = e.target.value; ciz(); } }, kartlar_().map(([v, t]) => el('option', { value: v, selected: v === (sec.hesapId || '') }, t)));
+      const guncelle = o.mevcutEkstre ? el('input', { type: 'checkbox', checked: !!sec.guncelle, onchange: e => { sec.guncelle = e.target.checked; } }) : null;
+      const limitKutu = o.limitFarki ? el('input', { type: 'checkbox' }) : null;
+      const sahipSel = v => el('select', {}, SAHIP_SECENEK.map(([x, t]) => el('option', { value: x, selected: (v || '') === x }, t)));
+      const satirIs = o.islemler.map(x => ({ x, sec: el('input', { type: 'checkbox', checked: !x.mukerrer }), sahip: sahipSel(x.sahip) }));
+      const satirIade = o.iadeler.map(x => ({ x, sec: el('input', { type: 'checkbox', checked: false }) }));
+      const satirOd = o.odemeler.map(x => ({ x, sec: el('input', { type: 'checkbox', checked: !x.mukerrer }) }));
+      const kaydet = async () => {
+        let hesap = o.hesap;
+        if (sec.hesapId === 'yeni') {
+          if (!o.yeniKart) throw new Error('Kartın son 4 hanesi okunamadı; kartı elle oluşturup seçin.');
+          const y = o.yeniKart;
+          [hesap] = await S.ekle('hesaplar', { banka: y.banka, banka_turu: 'ozel', tur: 'kart', segment: 'bireysel', ad: 'Kredi kartı', son4: y.son4, limit_tutari: y.limit, kesim_gunu: y.kesim_gunu, son_odeme_farki: y.son_odeme_farki, baslangic_donem: a.donem, aktif: true, ayarlar: {} });
+        }
+        if (!hesap) throw new Error('Önce kartı seçin.');
+        const hid = hesap.id, yaz = [];
+        const e = o.ekstre;
+        if (!o.mevcutEkstre || sec.guncelle) {
+          if (!e.kesim_tarihi || !e.son_odeme_tarihi || e.donem_borcu == null) throw new Error('Kesim tarihi, son ödeme tarihi ve dönem borcu okunamadı; ekstreyi dönem sayfasından elle girin.');
+          const kayit = { hesap_id: hid, donem: e.donem, kesim_tarihi: e.kesim_tarihi, son_odeme_tarihi: e.son_odeme_tarihi, donem_borcu: e.donem_borcu,
+            asgari_tutar: e.asgari_tutar ?? E.asgariOneri(hesap, e.donem_borcu, e.kesim_tarihi, E.etkinLimit(hesap, veri.limit_gecmisi || [], e.kesim_tarihi)),
+            nakit_tutar: e.nakit_tutar || 0, faizsiz_tutar: e.faizsiz_tutar || 0, gercek_faiz: e.gercek_faiz, gercek_kkdf: e.gercek_kkdf, gercek_bsmv: e.gercek_bsmv, gercek_ucret: e.gercek_ucret, ek: { ...(o.mevcutEkstre?.ek || {}), ...e.ek } };
+          if (o.mevcutEkstre) await S.guncelle('ekstreler', o.mevcutEkstre.id, kayit); else await S.ekle('ekstreler', kayit);
+          yaz.push('ekstre');
+        }
+        const islem = [...satirIs.filter(c => c.sec.checked).map(c => ({ hesap_id: hid, tarih: c.x.tarih, alici: c.x.alici, tutar: c.x.tutar, aciklama: c.x.aciklama, ...(c.sahip.value ? { sahip: c.sahip.value } : {}) })),
+          ...satirIade.filter(c => c.sec.checked).map(c => ({ hesap_id: hid, tarih: c.x.tarih, alici: c.x.alici, tutar: c.x.tutar, aciklama: c.x.aciklama }))];
+        if (islem.length) await S.ekle('islemler', islem);
+        const od = satirOd.filter(c => c.sec.checked).map(c => ({ hesap_id: hid, tarih: c.x.tarih, tutar: c.x.tutar, kaynak: 'Ekstre', aciklama: c.x.aciklama }));
+        if (od.length) await S.ekle('odemeler', od);
+        if (limitKutu?.checked) await S.guncelle('hesaplar', hid, { limit_tutari: o.limitFarki.ekstrede });
+        const b = veri.belgeler.find(x => x.id === k.belge_id);
+        if (b) { const al = { belge_turu: 'ekstre', donem: e.donem, hesap_id: hid }; await S.guncelle('belgeler', b.id, al); Object.assign(b, al); }
+        await S.guncelle('gelen_kutusu', k.id, { durum: 'islendi', taslak: null, neden: `Ekstre kaydedildi (${e.donem})` });
+        delete ekstreSecim[k.id];
+        aktarimMesaji = uyari('y', `${hesapAdi(hesap)} · ${e.donem}: ${yaz.length ? 'ekstre, ' : ''}${islem.length} işlem, ${od.length} ödeme kaydedildi.`);
+        await yenile();
+      };
+      const ozetSatir = [['Banka / kart', `${a.banka || '—'} •${a.kart_son4 || '—'}`], ['Dönem', a.donem || '—'], ['Kesim / son ödeme', `${trTarih(a.kesim_tarihi)} / ${trTarih(a.son_odeme_tarihi)}`],
+        ['Dönem borcu', para2(a.donem_borcu) + ' TL'], ['Asgari tutar', para2(a.asgari_tutar) + ' TL' + (a.asgari_oran ? ` (%${a.asgari_oran})` : '')], ['Önceki dönem borcu', para2(a.onceki_borc) + ' TL'],
+        ['Faiz / ücret (borçta)', para2(o.ekstre.faizsiz_tutar) + ' TL'], ['Kart limiti', para2(a.limit) + ' TL']];
+      const tum = [...satirIs.map(c => ['Alışveriş', c.x.tarih, c.x.alici + (c.x.aciklama ? ' · ' + c.x.aciklama : ''), c.x.tutar, c.sec, c.sahip, c.x.mukerrer ? 'Bu kayıt zaten var' : c.x.uyari || '']),
+        ...satirOd.map(c => ['Ödeme', c.x.tarih, c.x.aciklama, c.x.tutar, c.sec, null, c.x.mukerrer ? 'Bu ödeme zaten kayıtlı' : '']),
+        ...satirIade.map(c => ['İade / iptal', c.x.tarih, c.x.alici, c.x.tutar, c.sec, null, c.x.mukerrer ? 'Bu kayıt zaten var' : 'İsteğe bağlı: işaretlerseniz eksi işlem olarak yazılır'])];
+      return kutu(
+        el('div', { class: 'satir' }, el('b', {}, k.dosya_adi || 'Ekstre'), ' ', belgeBtn(k.belge_id)),
+        tablo(['Alan', 'Değer'], ozetSatir.map(([x, y]) => [x, y])),
+        el('label', {}, 'Kart: ', kartSec),
+        o.mevcutEkstre ? uyari('s_', `Bu kart için ${a.donem} ekstresi zaten kayıtlı. `, el('label', {}, guncelle, ' Mevcut ekstreyi bu bilgilerle güncelle')) : null,
+        o.limitFarki ? uyari('s_', `Kart limiti farklı: kayıtlı ${para2(o.limitFarki.kayitli)}, ekstrede ${para2(o.limitFarki.ekstrede)} TL. `, el('label', {}, limitKutu, ' Limiti güncelle')) : null,
+        ...o.uyarilar.map(u => uyari('s_', u)),
+        (a.eksik || []).length ? uyari('s_', 'Okunamayan alanlar: ' + a.eksik.join(', ') + '. Bu ekstreyi dönem sayfasından elle girmeniz gerekebilir.') : null,
+        tum.length ? tablo(['Tür', 'Tarih', 'Açıklama', 'Tutar', 'Kaydet', 'Sahip', 'Not'], tum.map(([t, d, ac, tu, c, sa, n]) => [t, trTarih(d), ac, para2(tu), c, sa || '', el('span', { class: 'soluk' }, n)])) : null,
+        el('div', { class: 'satir' },
+          btn('Onayla ve kaydet', kaydet, 'ana'),
+          btn('İlgisiz', async () => { await S.guncelle('gelen_kutusu', k.id, { durum: 'ilgisiz', metin: null, taslak: null, neden: null }); delete ekstreSecim[k.id]; await yenile(); }, 'kucuk')));
+    })];
 }
 
 function adlarFormu() {
@@ -726,10 +805,11 @@ function aktarim() {
   const mesaj = aktarimMesaji; aktarimMesaji = null;
   return [el('h1', {}, 'Aktarım ve gelen kutusu'), mesaj,
     uyari('', 'Buradan gelen hiçbir şey kendiliğinden hareket olmaz: dosya ve metinler önce gelen kutusuna düşer, siz onaylayınca para hareketine dönüşür. Aynı dosya ikinci kez saklanmaz.'),
+    ...ekstreOnay(),
     el('h2', {}, 'Okunan dekontlar: onay'), ...topluOnay(), adlarFormu(),
     el('div', { class: 'satir' }, Object.entries(E.GELEN_DURUMLAR).map(([k, y]) => btn(`${y}: ${sayi[k]}`, () => { kutuFiltre = kutuFiltre === k ? '' : k; ciz(); }, kutuFiltre === k ? 'secili' : null)), btn('Tümü: ' + sayi.toplam, () => { kutuFiltre = ''; ciz(); })),
     tablo(['Geldiği zaman', 'Yöntem', 'İçerik', 'Gönderen', 'Tutar', 'Durum', ''], liste.map(k => [zamanYazi(k.olusturma), k.yontem, (k.dosya_adi || (k.metin ? String(k.metin).slice(0, 80) : k.tur === 'metin' ? '(ilgisiz mesaj, içerik saklanmadı)' : '—')), k.gonderen || '—', k.tutar_ipucu ? tl(k.tutar_ipucu) : '—',
-      el('span', {}, rozet(E.GELEN_DURUMLAR[k.durum], DURUM_SINIF[k.durum]), k.neden ? el('div', { class: 'soluk' }, k.neden) : null, k.durum === 'islendi' && !k.hareket_id ? el('div', { class: 'soluk' }, '(hareket sonradan silindi)') : null),
+      el('span', {}, rozet(E.GELEN_DURUMLAR[k.durum], DURUM_SINIF[k.durum]), k.neden ? el('div', { class: 'soluk' }, k.neden) : null, k.durum === 'islendi' && !k.hareket_id && !/^Ekstre/.test(k.neden || '') ? el('div', { class: 'soluk' }, '(hareket sonradan silindi)') : null),
       el('div', { class: 'satir' }, belgeBtn(k.belge_id),
         ['onay_bekliyor', 'mukerrer'].includes(k.durum) ? btn(k.durum === 'mukerrer' ? 'Yine de işle' : 'Hareket olarak işle', () => git('gelen', k.id), 'kucuk ana') : null,
         ['onay_bekliyor', 'mukerrer'].includes(k.durum) ? btn('İlgisiz', async () => { await S.guncelle('gelen_kutusu', k.id, { durum: 'ilgisiz', metin: null, taslak: null, neden: null }); await yenile(); }, 'kucuk') : null,
