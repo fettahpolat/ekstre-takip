@@ -770,12 +770,14 @@ function aktarim() {
   if (veri.v2Yok) return [el('h1', {}, 'Aktarım'), guncellemeUyarisi()];
   const sayi = A.durumSayilari(veri.gelen_kutusu);
   const yap = el('div', {}), sohbet = el('div', {}), excel = el('div', {});
-  const dosyaGir1 = el('input', { type: 'file', multiple: true, accept: '.pdf,.jpg,.jpeg,.png', onchange: () => calistir(async () => {
-    const liste = await dosyaListesi(dosyaGir1); if (!liste.length) return;
+  const dosyaYukle = girdi => () => calistir(async () => {
+    const liste = await dosyaListesi(girdi); if (!liste.length) return;
     const r = await A.dosyalariAl(ctx(), liste, 'bilgisayar');
     aktarimMesaji = uyari(r.every(x => x.durum === 'onay_bekliyor') ? 'y' : 's_', el('ul', {}, r.map(x => el('li', {}, `${x.ad}: ${E.GELEN_DURUMLAR[x.durum]}${x.neden ? ' (' + x.neden + ')' : ''}`))));
-    dosyaGir1.value = ''; await yenile(); okumaCalistir();
-  }) });
+    girdi.value = ''; await yenile(); okumaCalistir();
+  });
+  const dosyaGir1 = el('input', { type: 'file', multiple: true, accept: '.pdf,.jpg,.jpeg,.png', onchange: () => dosyaYukle(dosyaGir1)() });
+  const ekstreGir = el('input', { type: 'file', multiple: true, accept: '.pdf,.jpg,.jpeg,.png', onchange: () => dosyaYukle(ekstreGir)() });
   const yapistirma = el('textarea', { placeholder: 'WhatsApp\'tan kopyaladığınız mesajları buraya yapıştırın', rows: 4 });
   const dekontGir = el('input', { type: 'file', multiple: true, accept: '.pdf,.jpg,.jpeg,.png' });
   const sohbetGir = el('input', { type: 'file', accept: '.txt,.zip', onchange: () => calistir(async () => {
@@ -805,6 +807,9 @@ function aktarim() {
   const mesaj = aktarimMesaji; aktarimMesaji = null;
   return [el('h1', {}, 'Aktarım ve gelen kutusu'), mesaj,
     uyari('', 'Buradan gelen hiçbir şey kendiliğinden hareket olmaz: dosya ve metinler önce gelen kutusuna düşer, siz onaylayınca para hareketine dönüşür. Aynı dosya ikinci kez saklanmaz.'),
+    el('h2', {}, 'Ekstre yükle (kredi kartı hesap özeti)'),
+    kutu(el('p', {}, 'Bankadan indirdiğiniz ekstre PDF\'ini seçin. Sistem ekstre olduğunu kendisi anlar, kartı ve dönemi bulur; alışveriş, ödeme ve faiz satırlarını aşağıda onayınıza sunar. Hiçbir şey siz onaylamadan kaydedilmez.'),
+      el('label', {}, 'Ekstre PDF dosyası', ekstreGir)),
     ...ekstreOnay(),
     el('h2', {}, 'Okunan dekontlar: onay'), ...topluOnay(), adlarFormu(),
     el('div', { class: 'satir' }, Object.entries(E.GELEN_DURUMLAR).map(([k, y]) => btn(`${y}: ${sayi[k]}`, () => { kutuFiltre = kutuFiltre === k ? '' : k; ciz(); }, kutuFiltre === k ? 'secili' : null)), btn('Tümü: ' + sayi.toplam, () => { kutuFiltre = ''; ciz(); })),
@@ -816,7 +821,7 @@ function aktarim() {
         k.durum === 'islenemedi' ? silBtn('gelen_kutusu', k.id) : null)]), { bos: kutuFiltre ? 'Bu durumda kayıt yok.' : 'Gelen kutusu boş.' }),
     el('h2', {}, '1) Bilgisayardan: dosya seç veya yapıştır'),
     kutu(el('p', {}, 'Dekont PDF veya ekran görüntüsü (PDF, JPG, PNG; en çok 15 MB). Birden çok dosya seçebilirsiniz. Telefonda da aynı düğme çalışır: dosyayı galeriden veya Dosyalar\'dan seçin.'),
-      el('label', {}, 'Dosyalar', dosyaGir1),
+      el('label', {}, 'Dekont dosyaları', dosyaGir1),
       el('details', {}, el('summary', {}, 'Metin yapıştır'), yapistirma,
         btn('Önizle', async () => mesajSecimi(yap, A.yapistirmaOnizle(yapistirma.value), 'Seçilenleri gelen kutusuna ekle', async m => { const r = await A.yapistirmaAl(ctx(), m); yapistirma.value = ''; return `${r.eklenen} kayıt eklendi, ${r.atlanan} mesaj daha önce alındığı için atlandı.`; })), yap)),
     el('h2', {}, '2) Android ve iPhone'),
