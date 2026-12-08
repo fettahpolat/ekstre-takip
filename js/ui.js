@@ -9,6 +9,7 @@ import * as O from './okuma.js';
 import * as D from './dekont.js';
 import * as K from './ekstre.js';
 import * as C from './cari.js';
+import * as PA from './posta-analiz.js';
 
 const BANKALAR = {
   kamu: ['VakıfBank', 'Ziraat Bankası', 'Halkbank'],
@@ -522,7 +523,7 @@ function ayarlar() {
         await yenile(); alert(`${n} kayıt yüklendi.`);
       })))),
     el('h2', {}, 'Yedek'), kutu(el('p', {}, 'Düzenli yedek alın; ücretsiz Supabase planında panelden indirilebilir yedek yoktur. Yedek yalnız kayıtları içerir; dekont ve ekstre dosyaları (Arşiv) ile sohbet geçmişi (Sohbetler) içinde değildir.'), el('div', { class: 'satir' },
-      btn('Yedek indir (.json)', () => { const { tatiller, tumOdemeler, v2Yok, v4Yok, v5Yok, ...y } = veri; return X.indir(`ekstre-yedek-${bugun}.json`, JSON.stringify(y), 'application/json'); }),
+      btn('Yedek indir (.json)', () => { const { tatiller, tumOdemeler, v2Yok, v4Yok, v5Yok, v6Yok, ...y } = veri; return X.indir(`ekstre-yedek-${bugun}.json`, JSON.stringify(y), 'application/json'); }),
       el('label', {}, 'Yedekten geri yükle', dosya('.json', async d => { const y = JSON.parse(await d.text()); if (!Array.isArray(y.hesaplar)) throw new Error('Bu bir yedek dosyası değil.'); const n = await S.geriYukle(y); await yenile(); alert(`${n} eksik kayıt geri yüklendi.`); })))),
     el('h2', {}, 'Ek tatil günleri'), kutu(form([{ ad: 't', etiket: 'Tarihler (GG.AA.YYYY, virgülle). Hafta sonu ve 2024–2027 resmî/dini tatiller tanımlı.', deger: veri.tatiller.map(tr).join(', ') }], 'Kaydet', async o => {
       await ayarYaz('tatiller', (o.t || '').split(',').map(x => x.trim()).filter(Boolean).map(X.tarihOku)); await yenile();
@@ -1152,9 +1153,122 @@ function santiyeler() {
 const santiyeCarileri = () => veri.ayarlar.find(a => a.anahtar === 'santiye_carileri')?.deger || {};   // şantiye → hareketi olmasa da listede görünen cariler
 const sadelestirAd = x => String(x || '').trim().toLocaleLowerCase('tr').replace(/\s+/g, ' ');
 
+/* ---------- Posta: Germba e-postası. Tarama Supabase'deki "posta" fonksiyonunda yapılır; panel sonucu gösterir.
+   İçerik düz metin olarak getirilir: HTML, betik ve uzak resimler hiçbir zaman çalıştırılmaz. ---------- */
+let postaSec = { klasor: 'gelen', seviye: '', ara: '', acik: null }, postaIcerik = {}, postaMesaj = null;
+const SEVIYE_SINIF = { temiz: 'y', supheli: 's_', tehlikeli: 'k', engelli: 'k' };
+const postaKurallari = () => veri.ayarlar.find(a => a.anahtar === 'posta_kurallari')?.deger || { engelli: [], guvenilir: [] };
+const karantinada = p => /karantina/i.test(p.klasor || '');
+const tarihSaat = t => t ? new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+async function postaCagir(govde) {
+  if (S.DENEME) return postaDeneme(govde);
+  return S.fonksiyon('posta', govde);
+}
+// Deneme modu: sunucu yokken ekranın nasıl çalıştığını göstermek için uydurma postalar (gerçek kişi ve kurum değildir)
+async function postaDeneme(g) {
+  const ornek = [
+    { gonderen: { ad: 'Örnek Banka', adres: 'ekstre@ornekbanka.com.tr' }, konu: 'Kredi kartı hesap özetiniz', metin: 'Sayın müşterimiz, hesap özetiniz ektedir.', basliklar: { 'Authentication-Results': 'spf=pass; dkim=pass; dmarc=pass', 'X-Spam-Status': 'No, score=0.2 required=5.0' }, ekler: [{ ad: 'hesap-ozeti.pdf', tur: 'application/pdf', boyut: 84000, ilkBaytlar: new TextEncoder().encode('%PDF-1.7') }] },
+    { gonderen: { ad: 'Fatura Merkezi', adres: 'fatura@ornek-kargo.xyz' }, konu: 'Ödenmemiş faturanız', metin: 'Ekteki faturayı hemen açınız.', basliklar: { 'Authentication-Results': 'spf=fail; dmarc=fail' }, ekler: [{ ad: 'fatura.pdf.exe', tur: 'application/octet-stream', boyut: 120000 }] },
+    { gonderen: { ad: 'Örnek Tedarikçi', adres: 'satis@ornektedarikci.com' }, konu: 'Hesap bilgimiz', metin: 'Yeni IBAN numaramız değişti, ödemeleri bu hesaba yapınız.', basliklar: { 'Authentication-Results': 'spf=pass; dkim=pass; dmarc=pass' }, ekler: [] },
+    { gonderen: { ad: 'Örnek Kamu Bankası', adres: 'guvenlik.banka@gmail.com' }, konu: 'Hesabınız askıya alındı', metin: 'Şifrenizi doğrulayın: http://bit.ly/ornek', basliklar: { 'X-Spam-Status': 'Yes, score=8.4 required=5.0' }, ekler: [] },
+  ];
+  if (g.islem === 'tara') {
+    let yeni = 0, karantina = 0;
+    for (const [i, o] of ornek.entries()) {
+      const ozet = 'deneme-' + i;
+      if (veri.postalar.some(p => p.ozet === ozet)) continue;
+      const a = PA.postaAnaliz(o, { ...postaKurallari(), kendiAlanlar: ['germbainsaat.com'] }), k = PA.karantinaMi(a);
+      await S.ekle('postalar', { hesap: 'info@germbainsaat.com', klasor: k ? 'INBOX.Karantina' : 'INBOX', uid: i + 1, ozet, tarih: new Date(Date.now() - i * 3600e3).toISOString(),
+        gonderen_ad: o.gonderen.ad, gonderen_adres: o.gonderen.adres, alici: 'info@germbainsaat.com', konu: o.konu, onizleme: o.metin, boyut: 2000,
+        ekler: a.ekler.map(e => ({ ad: e.ad, tur: e.tur, boyut: e.boyut, risk: e.risk, neden: e.neden, belge_id: null })), seviye: a.seviye,
+        guvenlik: { puan: a.puan, nedenler: a.nedenler, spf: a.spf, dkim: a.dkim, dmarc: a.dmarc, spam: a.spam, karantina: k }, okundu: false });
+      yeni++; if (k) karantina++;
+    }
+    await ayarYaz('posta_durum', { son_tarama: new Date().toISOString(), deneme: true });
+    return { yeni, karantina, belge: 0, atlanan: 0, hata: [] };
+  }
+  if (g.islem === 'getir') return { metin: veri.postalar.find(p => p.id === g.id)?.onizleme || '' };
+  if (g.islem === 'tasi') { const hedef = g.hedef === 'karantina' ? 'INBOX.Karantina' : 'INBOX'; const p = veri.postalar.find(x => x.id === g.id); await S.guncelle('postalar', g.id, { klasor: hedef, guvenlik: { ...p.guvenlik, karantina: hedef !== 'INBOX', elle: true } }); return { tamam: true }; }
+  if (g.islem === 'test') return { tamam: true, hesap: 'info@germbainsaat.com (deneme)', klasorler: ['INBOX', 'INBOX.Karantina'] };
+  return {};
+}
+async function kuralEkle(liste, deger) {
+  deger = String(deger || '').trim().toLowerCase(); if (!deger) return;
+  const k = postaKurallari(), digeri = liste === 'engelli' ? 'guvenilir' : 'engelli';
+  await ayarYaz('posta_kurallari', { ...k, [liste]: [...new Set([...(k[liste] || []), deger])], [digeri]: (k[digeri] || []).filter(x => x !== deger) });
+}
+function posta() {
+  if (veri.v6Yok) return [el('h1', {}, 'Posta'), uyari('k', el('b', {}, 'Veritabanı güncellemesi yapılmamış. '), 'Posta bölümü için Supabase SQL Editor\'de supabase/migrations/006_posta.sql bir kez çalıştırılmalı. Mevcut verilere dokunmaz.')];
+  const f = postaSec, durum = veri.ayarlar.find(a => a.anahtar === 'posta_durum')?.deger || {};
+  const tum = [...veri.postalar].sort((a, b) => String(b.tarih || b.olusturma).localeCompare(String(a.tarih || a.olusturma)));
+  const say = { gelen: tum.filter(p => !karantinada(p)).length, karantina: tum.filter(karantinada).length, okunmamis: tum.filter(p => !karantinada(p) && !p.okundu).length };
+  const ara = (f.ara || '').toLocaleLowerCase('tr');
+  const liste = tum.filter(p => (f.klasor === 'hepsi' || (f.klasor === 'karantina') === karantinada(p)) && (!f.seviye || (f.seviye === 'riskli' ? p.seviye !== 'temiz' : p.seviye === f.seviye))
+    && (!ara || `${p.gonderen_ad} ${p.gonderen_adres} ${p.konu} ${p.onizleme}`.toLocaleLowerCase('tr').includes(ara)));
+  const k = postaKurallari();
+  const tara = () => calistir(async () => {
+    postaMesaj = uyari('', 'Taranıyor…'); ciz();
+    const r = await postaCagir({ islem: 'tara' });
+    postaMesaj = uyari(r.hata?.length ? 's_' : 'y', `${r.yeni} yeni posta${r.karantina ? `, ${r.karantina} tanesi karantinaya alındı` : ''}${r.belge ? `, ${r.belge} muhasebe eki Aktarım'a onaya düştü` : ''}.${r.kalan ? ` ${r.kalan} posta sonraki taramaya kaldı.` : ''}${r.hata?.length ? ' Sorunlar: ' + r.hata.join(' | ') : ''}`);
+    await yenile();
+  });
+  const sekme = (anahtar, ad) => btn(ad, () => { f.klasor = anahtar; f.acik = null; ciz(); }, f.klasor === anahtar ? 'secili' : 'kucuk');
+
+  const ayrinti = p => {
+    const g = p.guvenlik || {}, ic = postaIcerik[p.id];
+    const dogrulama = ['spf', 'dkim', 'dmarc'].map(x => `${x.toUpperCase()}: ${g[x] || '—'}`).join(' · ') + (g.spam?.puan != null ? ` · Spam puanı: ${g.spam.puan}` : '');
+    return kutu(
+      el('div', { class: 'satir' }, rozet(PA.SEVIYELER[p.seviye] || p.seviye, SEVIYE_SINIF[p.seviye]), el('b', {}, p.konu || '(konusuz)')),
+      el('p', { class: 'soluk' }, `${p.gonderen_ad ? p.gonderen_ad + ' ' : ''}<${p.gonderen_adres || '?'}> · ${tarihSaat(p.tarih)} · ${dogrulama}`),
+      (g.nedenler || []).length ? el('ul', {}, g.nedenler.map(n => el('li', {}, n))) : el('p', { class: 'soluk' }, 'Güvenlik kontrolünde sorun bulunmadı.'),
+      (p.ekler || []).length ? tablo(['Ek', 'Boyut', 'Durum', ''], p.ekler.map(e => [e.ad, `${Math.max(1, Math.round((e.boyut || 0) / 1024))} KB`,
+        el('span', {}, rozet(e.risk === 'guvenli' ? 'Güvenli' : e.risk === 'supheli' ? 'Şüpheli' : 'Tehlikeli', e.risk === 'guvenli' ? 'y' : e.risk === 'supheli' ? 's_' : 'k'), e.neden ? ' ' + e.neden : ''),
+        e.belge_id && veri.belgeler.some(b => b.id === e.belge_id) ? btn('Arşivden indir', () => belgeIndir(e.belge_id), 'kucuk') : (e.risk === 'tehlikeli' ? el('span', { class: 'soluk' }, 'İndirilmez') : '')])) : null,
+      (p.ekler || []).some(e => e.belge_id) ? el('p', { class: 'soluk' }, 'Muhasebe ekleri belge arşivine kaydedildi ve Aktarım sayfasında okunup onayınıza sunulur.') : null,
+      ic ? el('pre', { class: 'posta-icerik' }, ic) : btn('İçeriği göster', () => calistir(async () => { const r = await postaCagir({ islem: 'getir', id: p.id }); postaIcerik[p.id] = r.metin + (r.kesildi ? '\n\n[… uzun içerik kısaltıldı]' : ''); if (!p.okundu && S.DENEME) await S.guncelle('postalar', p.id, { okundu: true }); await yenile(); }), 'ana'),
+      el('p', { class: 'soluk' }, 'İçerik düz metin olarak gösterilir: bağlantılar tıklanmaz, adresleri köşeli parantez içinde görünür; resimler ve izleyiciler yüklenmez.'),
+      el('div', { class: 'satir' },
+        karantinada(p) ? btn('Gelen kutusuna geri al', () => calistir(async () => { if (p.seviye === 'tehlikeli' && !confirm('Bu posta tehlikeli olarak işaretli. Yine de gelen kutusuna geri alınsın mı? Eklerini açmayın.')) return; await postaCagir({ islem: 'tasi', id: p.id, hedef: 'gelen' }); await yenile(); }))
+          : btn('Karantinaya al', () => calistir(async () => { await postaCagir({ islem: 'tasi', id: p.id, hedef: 'karantina' }); await yenile(); }), 'kucuk tehlike'),
+        p.gonderen_adres && !PA.kuralEslesir(k.engelli, p.gonderen_adres) ? btn('Göndereni engelle', () => calistir(async () => { const ne = prompt('Engellenecek adres veya alan adı:', p.gonderen_adres); if (!ne) return; await kuralEkle('engelli', ne); if (!karantinada(p)) await postaCagir({ islem: 'tasi', id: p.id, hedef: 'karantina' }); await yenile(); }), 'kucuk tehlike') : null,
+        p.gonderen_adres && !PA.kuralEslesir(k.guvenilir, p.gonderen_adres) ? btn('Güvenilir gönderen', () => calistir(async () => { await kuralEkle('guvenilir', p.gonderen_adres); await yenile(); }), 'kucuk') : null));
+  };
+
+  const tablom = tablo(['Tarih', 'Gönderen', 'Konu', 'Ek', 'Güvenlik'], liste.map(p => [tarihSaat(p.tarih), p.gonderen_ad || p.gonderen_adres || '?',
+    el(p.okundu ? 'span' : 'b', {}, (p.konu || '(konusuz)') + (p.id === f.acik ? ' ◀' : '')), (p.ekler || []).length ? `${p.ekler.length}${p.ekler.some(e => e.risk === 'tehlikeli') ? ' ⚠' : ''}` : '',
+    rozet(PA.SEVIYELER[p.seviye] || p.seviye, SEVIYE_SINIF[p.seviye])]),
+    { tikla: j => { f.acik = f.acik === liste[j].id ? null : liste[j].id; ciz(); }, bos: f.klasor === 'karantina' ? 'Karantinada posta yok.' : 'Posta yok. "Şimdi tara" ile yeni postaları getirin.' });
+  const acik = liste.find(p => p.id === f.acik);
+
+  const kuralKutusu = (liste_, ad, aciklama) => el('div', {}, el('b', {}, ad), el('p', { class: 'soluk' }, aciklama),
+    el('div', { class: 'satir' }, (k[liste_] || []).length ? k[liste_].map(x => btn(`${x} ✕`, async () => { await ayarYaz('posta_kurallari', { ...k, [liste_]: k[liste_].filter(y => y !== x) }); await yenile(); }, 'kucuk')) : el('span', { class: 'soluk' }, 'Boş')),
+    form([{ ad: 'd', etiket: 'Adres veya alan adı', ipucu: 'ornek@firma.com veya firma.com' }], 'Ekle', async o => { await kuralEkle(liste_, o.d); await yenile(); }));
+
+  return [el('h1', {}, 'Posta'),
+    el('p', { class: 'soluk' }, `Germba e-postası (info@germbainsaat.com). Sistem her 10 dakikada yeni postaları tarar; tehlikeli olanları sunucudaki "Karantina" klasörüne taşır (silmez), muhasebe eklerini Aktarım'a onaya gönderir. Son tarama: ${tarihSaat(durum.son_tarama)}.`),
+    S.DENEME ? uyari('s_', 'Deneme modu: "Şimdi tara" uydurma örnek postalar ekler; gerçek posta kutusuna bağlanmaz.') : null,
+    postaMesaj,
+    el('div', { class: 'satir' }, btn('Şimdi tara', tara, 'ana'), btn('Bağlantıyı dene', () => calistir(async () => { const r = await postaCagir({ islem: 'test' }); postaMesaj = uyari('y', `Bağlantı tamam: ${r.hesap}. Klasörler: ${(r.klasorler || []).join(', ')}`); ciz(); }), 'kucuk')),
+    el('div', { class: 'satir' }, sekme('gelen', `Gelen kutusu (${say.gelen}${say.okunmamis ? ', ' + say.okunmamis + ' okunmamış' : ''})`), sekme('karantina', `Karantina (${say.karantina})`), sekme('hepsi', 'Tümü'),
+      el('select', { onchange: e => { f.seviye = e.target.value; ciz(); } }, [['', 'Tüm seviyeler'], ['riskli', 'Yalnız riskli'], ['supheli', 'Şüpheli'], ['tehlikeli', 'Tehlikeli'], ['engelli', 'Engellendi']].map(([v, y]) => el('option', { value: v, selected: f.seviye === v }, y))),
+      el('input', { type: 'search', placeholder: 'Ara: gönderen, konu…', value: f.ara, onchange: e => { f.ara = e.target.value; ciz(); } })),
+    acik ? ayrinti(acik) : null,
+    tablom,
+    el('details', {}, el('summary', {}, 'Engelli ve güvenilir gönderenler'), kutu(
+      kuralKutusu('engelli', 'Engelli', 'Bu adreslerden gelen her posta doğrudan karantinaya gider.'),
+      kuralKutusu('guvenilir', 'Güvenilir', 'Bu adreslerin postaları istenmeyen posta sayılmaz. Program eki yine de tehlikeli sayılır.'))),
+    el('details', {}, el('summary', {}, 'Güvenlik nasıl çalışır?'), kutu(el('ul', {},
+      el('li', {}, 'Sunucu tarafında (cPanel): istenmeyen posta filtresi (Apache SpamAssassin) postaya puan verir; sistem bu puanı okur.'),
+      el('li', {}, 'Gönderen doğrulaması: SPF, DKIM ve DMARC sonuçları; başarısızsa adres taklit edilmiş olabilir.'),
+      el('li', {}, 'Sahte gönderen: germbainsaat.com\'a benzeyen alan adları, banka/kamu adıyla ücretsiz adresten gelen postalar.'),
+      el('li', {}, 'Ekler: program (.exe, .scr, .js…), çift uzantı (fatura.pdf.exe), makrolu Office, adı PDF olup içi program olan dosyalar tehlikeli; zip ve web sayfası ekleri şüpheli.'),
+      el('li', {}, 'Dolandırıcılık: "IBAN değişti" ve şifre isteyen postalar işaretlenir. IBAN değişikliğini mutlaka telefonla teyit edin.'),
+      el('li', {}, 'Postalar silinmez; tehlikeli olanlar karantina klasörüne taşınır ve oradan geri alınabilir.'))))];
+}
+
 /* ---------- Çatı ---------- */
-const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler };
-const MENU = [['panel', 'Panel'], ['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri'], ['santiyeler', 'Şantiyeler'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv'], ['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']];
+const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler, posta };
+const MENU = [['panel', 'Panel'], ['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri'], ['santiyeler', 'Şantiyeler'], ['posta', 'Posta'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv'], ['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']];
 function ciz() {
   const aktif = ['hesap', 'donem', 'hesapForm', 'limitler'].includes(sayfa[0]) ? 'hesaplar' : sayfa[0] === 'gelen' ? 'aktarim' : sayfa[0] === 'mesajHareket' ? 'sohbetler' : sayfa[0];
   document.getElementById('kok').replaceChildren(

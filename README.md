@@ -51,3 +51,9 @@ Oran gün içinde geçerli olan satırdan alınır; ay ortasında değişirse he
 - Kalan borç ve kümülatif hesap hareketlerden kuruşu kuruşuna hesaplanır; cari ve şantiye bazında süzülür, yazdırılıp PDF olarak kaydedilir.
 - Hareketi olan şantiye veya cari silinemez.
 - Kart harcaması şantiyedeki bir cariye bağlanabilir (ödeme veya peşin alım); ekstre faizi, gecikme faizi, KKDF/BSMV ve ücretler şantiyelere harcama payına göre kuruşu kuruşuna bölünüp "Faiz ve banka giderleri" carisinde görünür (005).
+
+## Posta (006)
+- Germba e-postası (IMAP) Supabase'deki `posta` fonksiyonu ile her 10 dakikada taranır. Güvenlik: SpamAssassin puanı, SPF/DKIM/DMARC, benzer alan adı ve kurum taklidi, IBAN değişikliği ve şifre isteyen dolandırıcılık kalıpları, tehlikeli ekler (program, çift uzantı, makrolu Office, adı PDF içi program).
+- Tehlikeli/engelli posta sunucuda Karantina klasörüne taşınır (silinmez, geri alınabilir). Muhasebe ekleri belge arşivine ve gelen kutusuna (onay için) girer.
+- Postanın tamamı saklanmaz: başlık, 300 karakter önizleme ve güvenlik sonucu tutulur; içerik okunurken düz metin olarak getirilir (HTML ve uzak resim çalıştırılmaz).
+- Kod: `js/posta-analiz.js` (kurallar), `js/posta-tarayici.js` (IMAP çekirdeği), `tools/posta-govde.ts` → `node tools/posta-uret.mjs` → `supabase/functions/posta/index.ts`.

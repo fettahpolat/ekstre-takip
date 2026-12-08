@@ -141,3 +141,17 @@ Güvenlik başlığı (CSP) bu sürümde `'wasm-unsafe-eval'` ve aynı siteden �
 1. Supabase > **SQL Editor**: `supabase/migrations/005_santiye_kart.sql` dosyasının tamamını yapıştırıp **Run** (004'ten sonra). Yalnız sütun ekler; mevcut veriye dokunmaz.
 2. Ekstre onayında veya kartın dönem sayfasında her harcamanın yanında **şantiye ve cari** seçilir; tür "Ödeme" (carinin borcundan düşer) veya "Peşin alım" (iş/mal ve ödeme birlikte).
 3. Her ekstrenin faiz, gecikme faizi, KKDF/BSMV ve ücretleri, o ekstredeki harcamaların şantiyelere düşen payı kadar her şantiyenin **"Faiz ve banka giderleri"** carisine kendiliğinden yazılır. Kişisel veya bağlanmamış harcamaların payı şantiyelere yazılmaz.
+
+### Posta (006 güncellemesi): Germba e-postası
+Gelen postalar her 10 dakikada taranır; tehlikeli olanlar sunucudaki **Karantina** klasörüne taşınır (silinmez), muhasebe ekleri (PDF/resim) Aktarım'a onaya düşer. Postanın tamamı veritabanına yazılmaz; içerik okunurken sunucudan getirilir ve düz metin gösterilir.
+1. **cPanel'de** (mars.hostingdunyam.net:2083 veya hosting paneli) **Spam Filters** bölümünde "Process New Emails and Mark them as Spam" açık olsun. Sistem SpamAssassin puanını okur.
+2. Supabase > **SQL Editor**: `supabase/migrations/006_posta.sql` dosyasının tamamını çalıştırın (005'ten sonra). Yalnız yeni tablo ekler.
+3. Supabase > **Edge Functions** > yeni fonksiyon **posta**: `supabase/functions/posta/index.ts` içeriğini yapıştırıp **Deploy**. Fonksiyon ayarlarında **Verify JWT kapalı** olsun (yetkiyi fonksiyon kendisi denetler: yalnız sistem sahibi ve zamanlayıcı).
+4. Supabase > **Edge Functions > Secrets** bölümüne şunları **siz** ekleyin: `POSTA_SUNUCU` = mail.germbainsaat.com, `POSTA_KULLANICI` = info@germbainsaat.com, `POSTA_SIFRE` = posta şifreniz. (Port 993 ve TLS varsayılandır.) Şifre sohbete, koda veya GitHub'a yazılmaz.
+5. Zamanlayıcı (SQL Editor, bir kez): mevcut bildirim görevinin gizli anahtarını kullanarak her 10 dakikada bir tarama kurar:
+   ```sql
+   select cron.schedule('posta-tara', '*/10 * * * *',
+     replace((select command from cron.job where jobname = 'ekstre-bildirim'), '/functions/v1/bildirim', '/functions/v1/posta'));
+   ```
+6. Panelde **Posta** sayfasında "Bağlantıyı dene", sonra "Şimdi tara". İlk taramada son 30 günün postaları incelenir (her taramada en çok 30 posta).
+7. Telegram ayarlıysa karantinaya posta alındığında kısa uyarı gelir.
