@@ -155,3 +155,16 @@ Gelen postalar her 10 dakikada taranır; tehlikeli olanlar sunucudaki **Karantin
    ```
 6. Panelde **Posta** sayfasında "Bağlantıyı dene", sonra "Şimdi tara". İlk taramada son 30 günün postaları incelenir (her taramada en çok 30 posta).
 7. Telegram ayarlıysa karantinaya posta alındığında kısa uyarı gelir.
+
+### Yapay zekâ asistanı (007 güncellemesi)
+Panelde **Asistan** sayfası: Claude sistemdeki kayıtlara bakarak soruları cevaplar, hataları bulur, düzeltme önerir. Kendi başına kayıt değiştirmez; öneriyi siz "Onayla" deyince panel yazar. Fark ettiği eksikleri "Geliştirme istekleri" listesine yazar; geliştirme Claude projesinde yapılır. Her sabah kurallı denetim raporu Telegram'a gelir.
+1. **Claude API anahtarı:** console.anthropic.com'da hesap açın, Billing'den bakiye yükleyin ve aylık harcama sınırı koyun, **API Keys**'ten anahtar oluşturun. Anahtarı kimseyle paylaşmayın.
+2. Supabase > **SQL Editor**: `supabase/migrations/007_asistan.sql` (006'dan sonra).
+3. Supabase > **Edge Functions** > yeni fonksiyon **asistan**: `supabase/functions/asistan/index.ts` içeriği, **Verify JWT kapalı**.
+4. **Secrets**: `ANTHROPIC_API_KEY` = anahtarınız (siz girin). İsteğe bağlı: `ASISTAN_MODEL` (varsayılan claude-sonnet-5-5), `ASISTAN_GUNLUK_SINIR` (varsayılan 150 soru/gün).
+5. Günlük denetim raporu (SQL Editor, bir kez; her gün 09:05):
+   ```sql
+   select cron.schedule('asistan-denetim', '5 6 * * *',
+     replace((select command from cron.job where jobname = 'ekstre-bildirim'), '/functions/v1/bildirim', '/functions/v1/asistan'));
+   ```
+6. Sorulan soruyla ilgili kayıtlar cevap üretmek için Anthropic'e gönderilir. Asistan postalardaki ve dosyalardaki talimatlara uymaz; para, ödeme, silme ve dışarıya mesaj işleri yetkisinde değildir.

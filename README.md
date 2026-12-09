@@ -57,3 +57,8 @@ Oran gün içinde geçerli olan satırdan alınır; ay ortasında değişirse he
 - Tehlikeli/engelli posta sunucuda Karantina klasörüne taşınır (silinmez, geri alınabilir). Muhasebe ekleri belge arşivine ve gelen kutusuna (onay için) girer.
 - Postanın tamamı saklanmaz: başlık, 300 karakter önizleme ve güvenlik sonucu tutulur; içerik okunurken düz metin olarak getirilir (HTML ve uzak resim çalıştırılmaz).
 - Kod: `js/posta-analiz.js` (kurallar), `js/posta-tarayici.js` (IMAP çekirdeği), `tools/posta-govde.ts` → `node tools/posta-uret.mjs` → `supabase/functions/posta/index.ts`.
+
+## Asistan (007)
+- Panelde Asistan sayfası: Claude (Anthropic API, Supabase `asistan` fonksiyonu) veriyi okuma araçlarıyla sorgular, kurallı denetimi çalıştırır, düzeltme önerisi ve geliştirme isteği yazar. Öneriler yalnız kullanıcı onayıyla panelden uygulanır; yazılabilir tablo/alanlar `js/asistan.js` içindeki YAZILIR listesindedir, silme yoktur.
+- Günlük denetim `js/denetim.js`: eksik ekstre, onay bekleyenler, tehlikeli ve IBAN değişikliği postaları, mükerrer harcama, şantiyeye bağlanmamış Germba harcaması, fazla ödenmiş cari, dekontsuz hareket. Panelde ve her sabah Telegram'da.
+- Kod: `js/denetim.js`, `js/asistan.js`, `tools/asistan-govde.ts` → `node tools/asistan-uret.mjs` → `supabase/functions/asistan/index.ts`.

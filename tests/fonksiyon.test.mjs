@@ -42,7 +42,7 @@ const gunEkle = (t, n) => new Date(Date.parse(t + 'T00:00:00Z') + n * 86400000).
 test('bildirim fonksiyonu: kart borcuna para hareketi ödeme sayılır, gecikme uyarısı gelmez', async () => {
   const kesim = gunEkle(bugun, -12), sonOdeme = gunEkle(bugun, -2);
   const e = { ...ekstre, donem: kesim.slice(0, 7), kesim_tarihi: kesim, son_odeme_tarihi: sonOdeme };
-  const temel = { hesaplar: [{ ...kart, baslangic_donem: kesim.slice(0, 7) }], ekstreler: [e], odemeler: [], ayarlar: [{ anahtar: 'bildirim', deger: { gunler: [0, 1, 3, 7], telegram: true, email: false } }] };
+  const temel = { hesaplar: [{ ...kart, kesim_gunu: Number(kesim.slice(8)), baslangic_donem: kesim.slice(0, 7) }], ekstreler: [e], odemeler: [], ayarlar: [{ anahtar: 'bildirim', deger: { gunler: [0, 1, 3, 7], telegram: true, email: false } }] };
   // ödeme yok: gecikme uyarısı gelmeli (testin uyarıyı yakalayabildiğini kanıtlar)
   let k = await kur({ ...temel, para_hareketleri: [] });
   await k.cagir();

@@ -1,9 +1,10 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { sadelestir } from './belge.js';
 // Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir
-export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar', 'belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar'];
-const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar']);
+export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar', 'belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
+const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri']);
 const V6 = new Set(['postalar']);   // 006_posta.sql
+const V7 = new Set(['asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri']);   // 007_asistan.sql
 const V4 = new Set(['santiyeler', 'cariler', 'cari_hareketleri']);   // 004_santiye.sql ile gelen tablolar   // bu tablolarda 'olusturma' sütunu var
 const YENI = new Set(['limit_gruplari', 'limit_gecmisi', 'belgeler', 'para_hareketleri', 'gelen_kutusu']);
 export const DENEME = !(SUPABASE_URL && SUPABASE_KEY);
@@ -37,6 +38,7 @@ export async function hepsiniOku() {
     for (let i = 0; ; i += 1000) {   // sunucu sayfa başına en çok 1000 satır verir
       const r = await sb.from(t).select('*').order('id').range(i, i + 999);
       // 002 güncellemesi yapılmadıysa yeni tablolar yoktur; eski özellikler çalışmaya devam etsin, ekran uyarı göstersin
+      if (r.error && V7.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v7Yok = true; break; }
       if (r.error && V6.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v6Yok = true; break; }
       if (r.error && V4.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v4Yok = true; break; }
       if (r.error && YENI.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v2Yok = true; break; }

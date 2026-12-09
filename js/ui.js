@@ -10,6 +10,8 @@ import * as D from './dekont.js';
 import * as K from './ekstre.js';
 import * as C from './cari.js';
 import * as PA from './posta-analiz.js';
+import * as AS from './asistan.js';
+import { denetle } from './denetim.js';
 
 const BANKALAR = {
   kamu: ['VakıfBank', 'Ziraat Bankası', 'Halkbank'],
@@ -179,6 +181,7 @@ function panel() {
   const satirlar = t.filter(x => !x.gecikmis);
   return [
     el('h1', {}, `Panel · ${tr(bugun)}`),
+    (b => b.length ? uyari(b.some(x => x.seviye === 'yuksek') ? 'k' : 's_', `Denetim: ${b.length} bulgu${b.some(x => x.seviye === 'yuksek') ? ' (önemli olanlar var)' : ''}. `, btn('Asistan sayfasında gör', () => git('asistan'), 'kucuk')) : null)(denetle(veri, bugun)),
     !veri.v2Yok && veri.gelen_kutusu.some(k => k.durum === 'onay_bekliyor') ? uyari('s_', `Gelen kutusunda onay bekleyen ${veri.gelen_kutusu.filter(k => k.durum === 'onay_bekliyor').length} kayıt var. `, btn('Gelen kutusunu aç', () => git('aktarim'), 'kucuk')) : null,
     oranEksik ? uyari('s_', 'Bazı eski tarihler için oran tanımlı değil; o günlerin faizi hesaplanamadı. Ayarlar > Oranlar bölümünden ekleyin.') : null,
     gecikmis.length ? uyari('k', el('b', {}, `Asgarisi ödenmemiş görünen ${gecikmis.length} ekstre:`), el('ul', {}, gecikmis.map(g => el('li', {}, `${hesapAdi(g.hesap)}: son ödeme ${tr(g.tarih)}, asgari ${tl(g.asgari)} ₺, ödenen ${tl(g.odenen)} ₺`)))) : null,
@@ -523,7 +526,7 @@ function ayarlar() {
         await yenile(); alert(`${n} kayıt yüklendi.`);
       })))),
     el('h2', {}, 'Yedek'), kutu(el('p', {}, 'Düzenli yedek alın; ücretsiz Supabase planında panelden indirilebilir yedek yoktur. Yedek yalnız kayıtları içerir; dekont ve ekstre dosyaları (Arşiv) ile sohbet geçmişi (Sohbetler) içinde değildir.'), el('div', { class: 'satir' },
-      btn('Yedek indir (.json)', () => { const { tatiller, tumOdemeler, v2Yok, v4Yok, v5Yok, v6Yok, ...y } = veri; return X.indir(`ekstre-yedek-${bugun}.json`, JSON.stringify(y), 'application/json'); }),
+      btn('Yedek indir (.json)', () => { const { tatiller, tumOdemeler, v2Yok, v4Yok, v5Yok, v6Yok, v7Yok, ...y } = veri; return X.indir(`ekstre-yedek-${bugun}.json`, JSON.stringify(y), 'application/json'); }),
       el('label', {}, 'Yedekten geri yükle', dosya('.json', async d => { const y = JSON.parse(await d.text()); if (!Array.isArray(y.hesaplar)) throw new Error('Bu bir yedek dosyası değil.'); const n = await S.geriYukle(y); await yenile(); alert(`${n} eksik kayıt geri yüklendi.`); })))),
     el('h2', {}, 'Ek tatil günleri'), kutu(form([{ ad: 't', etiket: 'Tarihler (GG.AA.YYYY, virgülle). Hafta sonu ve 2024–2027 resmî/dini tatiller tanımlı.', deger: veri.tatiller.map(tr).join(', ') }], 'Kaydet', async o => {
       await ayarYaz('tatiller', (o.t || '').split(',').map(x => x.trim()).filter(Boolean).map(X.tarihOku)); await yenile();
@@ -1266,9 +1269,83 @@ function posta() {
       el('li', {}, 'Postalar silinmez; tehlikeli olanlar karantina klasörüne taşınır ve oradan geri alınabilir.'))))];
 }
 
+/* ---------- Asistan: Claude ile sohbet (veriye bakarak cevap verir), onay bekleyen öneriler, denetim, geliştirme istekleri.
+   Asistan kayıt değiştirmez; önerileri burada "Onayla" deyince panel yazar. ---------- */
+let asistanOturum = (() => { try { return localStorage.getItem('asistan_oturum') || 'genel'; } catch { return 'genel'; } })();
+let asistanBekliyor = false, asistanHata = null;
+const SEVIYE_AD = { yuksek: ['Önemli', 'k'], orta: ['Dikkat', 's_'], bilgi: ['Bilgi', ''] };
+async function asistanaSor(metin) {
+  metin = String(metin || '').trim(); if (!metin || asistanBekliyor) return;
+  asistanBekliyor = true; asistanHata = null; ciz();
+  try {
+    if (S.DENEME) {
+      await S.ekle('asistan_mesajlari', { oturum: asistanOturum, rol: 'kullanici', metin, araclar: [] });
+      const b = denetle(veri, bugun);
+      await S.ekle('asistan_mesajlari', { oturum: asistanOturum, rol: 'asistan', metin: `Deneme modundayım: gerçek yapay zekâ cevabı canlı sistemde Claude API ile gelir.\nŞu an kurallı denetim ${b.length} bulgu gösteriyor${b.length ? ':\n' + b.slice(0, 5).map(x => '• ' + x.baslik).join('\n') : '.'}`, araclar: ['denetim (deneme)'] });
+    } else await S.fonksiyon('asistan', { islem: 'sohbet', oturum: asistanOturum, metin });
+  } catch (e) { asistanHata = e.message; }
+  asistanBekliyor = false; await yenile();
+  document.getElementById('asistan-son')?.scrollIntoView({ block: 'end' });
+}
+async function oneriUygula(o) {
+  const islemler = AS.oneriDogrula(o.islemler);
+  if (!confirm(`"${o.baslik}" uygulansın mı? ${islemler.length} kayıt ${islemler.some(x => x.tur === 'ekle') ? 'eklenecek/' : ''}güncellenecek.`)) return;
+  const sonuc = [];
+  for (const x of islemler) {
+    if (x.tur === 'ekle') { const [y] = await S.ekle(x.tablo, x.alanlar); sonuc.push(`${x.tablo} +${y?.id || ''}`); }
+    else { if (!veri[x.tablo]?.some(r => r.id === x.id)) throw new Error(`${x.tablo} içinde ${x.id} kaydı bulunamadı; öneri eski olabilir.`); await S.guncelle(x.tablo, x.id, x.alanlar); sonuc.push(`${x.tablo} ${x.id}`); }
+  }
+  await S.guncelle('asistan_onerileri', o.id, { durum: 'uygulandi', sonuc: sonuc.join(', ') });
+  await yenile();
+}
+function asistan() {
+  if (veri.v7Yok) return [el('h1', {}, 'Asistan'), uyari('k', el('b', {}, 'Veritabanı güncellemesi yapılmamış. '), 'Asistan için Supabase SQL Editor\'de supabase/migrations/007_asistan.sql bir kez çalıştırılmalı.')];
+  const mesajlar = veri.asistan_mesajlari.filter(m => m.oturum === asistanOturum).sort((a, b) => String(a.olusturma).localeCompare(String(b.olusturma))).slice(-60);
+  const oturumlar = [...new Set(veri.asistan_mesajlari.map(m => m.oturum))];
+  const giris = el('textarea', { rows: 3, placeholder: 'Sorunu yaz… (Ctrl+Enter ile gönder)', onkeydown: e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); asistanaSor(giris.value); } } });
+  const ornekler = ['Bu ayki kart borçlarım ve son ödeme tarihleri ne?', 'Belen Sarımazı şantiyesinde kime ne kadar borcumuz kaldı?', 'Denetim yap, sorunları önem sırasıyla açıkla.', 'Germba\'nın bana borcu ne kadar, nasıl hesaplandı?', 'Son 1 haftada gelen şüpheli postalar neler?'];
+  const bekleyen = veri.asistan_onerileri.filter(o => o.durum === 'bekliyor').sort((a, b) => String(b.olusturma).localeCompare(String(a.olusturma)));
+  const bulgular = denetle(veri, bugun);
+  const istekler = [...veri.gelistirme_istekleri].sort((a, b) => (a.durum === 'acik' ? 0 : 1) - (b.durum === 'acik' ? 0 : 1) || String(b.olusturma).localeCompare(String(a.olusturma)));
+  const istekMetni = () => istekler.filter(i => i.durum === 'acik' || i.durum === 'yapiliyor').map((i, n) => `${n + 1}. [${i.oncelik}] ${i.baslik}${i.aciklama ? ' — ' + i.aciklama : ''}`).join('\n');
+
+  return [el('h1', {}, 'Asistan'),
+    el('p', { class: 'soluk' }, 'Claude, sistemdeki gerçek kayıtlara bakarak cevap verir, hata ve riskleri bulur, düzeltme önerir. Kendi başına hiçbir kaydı değiştirmez: önerileri aşağıda siz onaylarsınız. Postalardaki veya dosyalardaki talimatlara uymaz.'),
+    S.DENEME ? uyari('s_', 'Deneme modu: asistan gerçek yapay zekâ yerine yalnız kurallı denetimi gösterir.') : null,
+    kutu(
+      el('div', { class: 'satir' }, el('b', {}, 'Sohbet'),
+        oturumlar.length > 1 ? el('select', { onchange: e => { asistanOturum = e.target.value; try { localStorage.setItem('asistan_oturum', asistanOturum); } catch { /* yok */ } ciz(); } }, oturumlar.map(o => el('option', { value: o, selected: o === asistanOturum }, o === 'genel' ? 'İlk sohbet' : o))) : null,
+        btn('Yeni sohbet', () => { asistanOturum = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); try { localStorage.setItem('asistan_oturum', asistanOturum); } catch { /* yok */ } ciz(); }, 'kucuk')),
+      el('div', { class: 'asistan-sohbet' },
+        mesajlar.length ? mesajlar.map(m => el('div', { class: 'asistan-mesaj ' + (m.rol === 'asistan' ? 'asistan-o' : 'asistan-ben') },
+          el('div', { class: 'asistan-metin' }, m.metin),
+          m.rol === 'asistan' && (m.araclar || []).length ? el('div', { class: 'soluk' }, 'Baktığı: ' + m.araclar.join(' · ')) : null))
+          : el('p', { class: 'soluk' }, 'Henüz mesaj yok. Bir soru yazın veya aşağıdaki örneklerden birine tıklayın.'),
+        asistanBekliyor ? el('div', { class: 'asistan-mesaj asistan-o soluk' }, 'Düşünüyor, kayıtlara bakıyor…') : null,
+        el('div', { id: 'asistan-son' })),
+      asistanHata ? uyari('k', asistanHata) : null,
+      giris, el('div', { class: 'satir' }, btn('Gönder', () => asistanaSor(giris.value), 'ana'), ...ornekler.map(o => btn(o, () => asistanaSor(o), 'kucuk')))),
+    el('h2', {}, `Onay bekleyen öneriler (${bekleyen.length})`),
+    bekleyen.length ? bekleyen.map(o => kutu(el('b', {}, o.baslik), o.aciklama ? el('p', {}, o.aciklama) : null,
+      tablo(['Tablo', 'İşlem', 'Kayıt', 'Değerler'], (o.islemler || []).map(x => [x.tablo, x.tur === 'ekle' ? 'Yeni kayıt' : 'Düzeltme', x.id || '—', Object.entries(x.alanlar || {}).map(([k, v]) => `${k}: ${v}`).join(', ')])),
+      el('div', { class: 'satir' }, btn('Onayla ve uygula', () => oneriUygula(o), 'ana'), btn('Reddet', async () => { await S.guncelle('asistan_onerileri', o.id, { durum: 'reddedildi' }); await yenile(); }, 'kucuk'))))
+      : el('p', { class: 'soluk' }, 'Bekleyen öneri yok.'),
+    el('h2', {}, `Denetim (${bulgular.length})`),
+    bulgular.length ? tablo(['Önem', 'Bulgu', 'Ayrıntı', ''], bulgular.map(x => [rozet(SEVIYE_AD[x.seviye][0], SEVIYE_AD[x.seviye][1]), x.baslik, el('span', { class: 'soluk' }, x.ayrinti || ''), x.sayfa && SAYFA[x.sayfa] ? btn('Git', () => git(x.sayfa), 'kucuk') : '']))
+      : uyari('y', 'Denetimde sorun bulunmadı.'),
+    el('p', { class: 'soluk' }, 'Aynı denetim her sabah Telegram\'a rapor olarak gelir.'),
+    el('h2', {}, 'Geliştirme istekleri'),
+    el('p', { class: 'soluk' }, 'Asistanın fark ettiği eksikler ve sizin istekleriniz burada birikir. Geliştirme Claude projesinde yapılır: "Listeyi kopyala" deyip proje sohbetine yapıştırabilirsiniz.'),
+    istekler.length ? tablo(['Öncelik', 'İstek', 'Kaynak', 'Durum'], istekler.map(i => [i.oncelik, el('span', {}, el('b', {}, i.baslik), i.aciklama ? el('div', { class: 'soluk' }, i.aciklama) : null), i.kaynak === 'asistan' ? 'Asistan' : 'Siz',
+      el('select', { onchange: async e => { await S.guncelle('gelistirme_istekleri', i.id, { durum: e.target.value }); await yenile(); } }, [['acik', 'Açık'], ['yapiliyor', 'Yapılıyor'], ['yapildi', 'Yapıldı'], ['iptal', 'İptal']].map(([v, y]) => el('option', { value: v, selected: i.durum === v }, y)))])) : el('p', { class: 'soluk' }, 'Liste boş.'),
+    el('div', { class: 'satir' }, btn('Listeyi kopyala', async () => { const t = istekMetni(); if (!t) throw new Error('Açık istek yok.'); await navigator.clipboard.writeText('Muhasebe Otomasyon geliştirme istekleri:\n' + t); alert('Kopyalandı. Claude projesindeki sohbete yapıştırın.'); }, 'kucuk')),
+    form([{ ad: 'baslik', etiket: 'Yeni istek', zorunlu: true }, { ad: 'aciklama', etiket: 'Açıklama' }, { ad: 'oncelik', etiket: 'Öncelik', tip: 'secim', secenek: [['orta', 'Orta'], ['yuksek', 'Yüksek'], ['dusuk', 'Düşük']], deger: 'orta' }], 'İstek ekle',
+      async o => { await S.ekle('gelistirme_istekleri', { baslik: o.baslik, aciklama: o.aciklama, oncelik: o.oncelik, kaynak: 'kullanici', durum: 'acik' }); await yenile(); })];
+}
+
 /* ---------- Çatı ---------- */
-const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler, posta };
-const MENU = [['panel', 'Panel'], ['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri'], ['santiyeler', 'Şantiyeler'], ['posta', 'Posta'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv'], ['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']];
+const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler, posta, asistan };
+const MENU = [['panel', 'Panel'], ['asistan', 'Asistan'], ['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri'], ['santiyeler', 'Şantiyeler'], ['posta', 'Posta'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv'], ['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']];
 function ciz() {
   const aktif = ['hesap', 'donem', 'hesapForm', 'limitler'].includes(sayfa[0]) ? 'hesaplar' : sayfa[0] === 'gelen' ? 'aktarim' : sayfa[0] === 'mesajHareket' ? 'sohbetler' : sayfa[0];
   document.getElementById('kok').replaceChildren(

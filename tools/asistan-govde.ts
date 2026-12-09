@@ -1,0 +1,102 @@
+
+/* ===== Asistan fonksiyonu (Supabase Edge Function: asistan) =====
+   Gizli anahtarlar (Supabase > Edge Functions > Secrets), değerleri Fettah girer:
+   ANTHROPIC_API_KEY (Claude API anahtarı), isteğe bağlı ASISTAN_MODEL (varsayılan claude-sonnet-5-5), ASISTAN_GUNLUK_SINIR (varsayılan 150 soru),
+   CRON_SECRET (bildirim ile aynı; her sabah denetim raporu), TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID. */
+const env = (a) => Deno.env.get(a) || '';
+const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default || env('SUPABASE_SERVICE_ROLE_KEY');
+const izinli = () => (env('PANEL_ADRESI') || 'https://fettahpolat.github.io').split(',').map(s => s.trim());
+const al = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
+const DENETIM_TABLOLARI = ['hesaplar', 'ekstreler', 'islemler', 'gelen_kutusu', 'postalar', 'santiyeler', 'cariler', 'cari_hareketleri', 'para_hareketleri', 'asistan_onerileri', 'gelistirme_istekleri'];
+
+function cors(istek) {
+  const o = istek.headers.get('origin') || '';
+  return { 'Access-Control-Allow-Origin': izinli().includes(o) ? o : izinli()[0], 'Vary': 'Origin',
+    'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info, x-cron-secret', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+}
+const bugunTR = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+
+function baglam(db, sahip) {
+  const oku = async (q) => {
+    let s = db.from(q.tablo).select(q.alanlar.length ? q.alanlar.join(',') : '*').eq('user_id', sahip);
+    for (const [a, op, d] of q.filtre) s = op === 'is' ? s.is(a, d) : s[op](a, d);
+    if (q.sirala) s = s.order(q.sirala.replace(/^-/, ''), { ascending: !q.sirala.startsWith('-') });
+    const r = al(await s.limit(q.sinir)) || [];
+    return r.map(({ user_id, ...x }) => x);
+  };
+  return {
+    bugun: bugunTR(), oku,
+    hepsi: async () => Object.fromEntries(await Promise.all(DENETIM_TABLOLARI.map(async t => {
+      const r = await db.from(t).select('*').eq('user_id', sahip).limit(5000); return [t, r.error ? [] : r.data]; }))),
+    oneriEkle: async (o) => al(await db.from('asistan_onerileri').insert({ ...o, user_id: sahip }).select('id').single()),
+    istekEkle: async (o) => al(await db.from('gelistirme_istekleri').insert({ ...o, user_id: sahip }).select('id').single()),
+  };
+}
+
+async function claude(istek) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
+    headers: { 'x-api-key': env('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify(istek) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const m = j?.error?.message || r.statusText;
+    if (r.status === 401) throw new Error('Claude API anahtarı geçersiz (ANTHROPIC_API_KEY).');
+    if (r.status === 429) throw new Error('Claude API kullanım sınırına ulaşıldı; biraz sonra tekrar deneyin.');
+    if (/credit|balance|billing/i.test(m)) throw new Error('Claude API hesabında bakiye yok veya harcama sınırı doldu (console.anthropic.com > Billing).');
+    throw new Error(`Claude API: ${m}`);
+  }
+  return j;
+}
+
+async function telegram(metin) {
+  if (!env('TELEGRAM_BOT_TOKEN') || !env('TELEGRAM_CHAT_ID')) return false;
+  for (let i = 0; i < metin.length; i += 3900) {
+    const r = await fetch(`https://api.telegram.org/bot${env('TELEGRAM_BOT_TOKEN')}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: env('TELEGRAM_CHAT_ID'), text: metin.slice(i, i + 3900) }) });
+    if (!r.ok) throw new Error(`Telegram ${r.status}`);
+  }
+  return true;
+}
+
+Deno.serve(async (istek) => {
+  const c = cors(istek);
+  const cevap = (o, durum = 200) => new Response(JSON.stringify(o), { status: durum, headers: { ...c, 'content-type': 'application/json; charset=utf-8' } });
+  if (istek.method === 'OPTIONS') return new Response(null, { status: 204, headers: c });
+  try {
+    const db = createClient(env('SUPABASE_URL'), gizliAnahtar(), { auth: { persistSession: false } });
+    const sahip = al(await db.from('sahip').select('user_id').single()).user_id;
+    const govde = await istek.json().catch(() => ({}));
+    const cron = env('CRON_SECRET').length >= 20 && istek.headers.get('x-cron-secret') === env('CRON_SECRET');
+    if (!cron) {
+      const jeton = (istek.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+      const u = jeton ? (await db.auth.getUser(jeton)).data?.user : null;
+      if (!u || u.id !== sahip) return cevap({ hata: 'yetkisiz' }, 401);
+    }
+    const ctx = baglam(db, sahip);
+    const islem = cron ? 'gunluk' : String(govde.islem || '');
+
+    if (islem === 'denetim' || islem === 'gunluk') {
+      const b = denetle(await ctx.hepsi(), ctx.bugun);
+      const gitti = islem === 'gunluk' ? await telegram(denetimMetni(b, ctx.bugun)) : false;
+      return cevap({ bulgular: b, telegram: gitti });
+    }
+    if (islem === 'sohbet') {
+      if (!env('ANTHROPIC_API_KEY')) return cevap({ hata: 'Claude API anahtarı girilmemiş: Supabase > Edge Functions > Secrets bölümüne ANTHROPIC_API_KEY ekleyin.' }, 400);
+      const metin = String(govde.metin || '').trim().slice(0, 8000), oturum = String(govde.oturum || 'genel').slice(0, 64);
+      if (!metin) return cevap({ hata: 'Boş mesaj.' }, 400);
+      // Günlük soru sınırı (beklenmedik harcamaya karşı)
+      const sinir = Number(env('ASISTAN_GUNLUK_SINIR') || 150);
+      const kul = (al(await db.from('ayarlar').select('deger').eq('user_id', sahip).eq('anahtar', 'asistan_kullanim').limit(1)) || [])[0]?.deger || {};
+      const sayi = kul.gun === ctx.bugun ? kul.sayi || 0 : 0;
+      if (sayi >= sinir) return cevap({ hata: `Bugünkü soru sınırına (${sinir}) ulaşıldı. Sınırı ASISTAN_GUNLUK_SINIR ile değiştirebilirsiniz.` }, 429);
+      al(await db.from('ayarlar').upsert({ user_id: sahip, anahtar: 'asistan_kullanim', deger: { gun: ctx.bugun, sayi: sayi + 1 } }, { onConflict: 'user_id,anahtar' }));
+      const gecmis = (al(await db.from('asistan_mesajlari').select('rol,metin').eq('user_id', sahip).eq('oturum', oturum).order('olusturma', { ascending: false }).limit(20)) || []).reverse();
+      al(await db.from('asistan_mesajlari').insert({ user_id: sahip, oturum, rol: 'kullanici', metin }));
+      const r = await sohbet({ gecmis, metin, ctx, api: claude, model: env('ASISTAN_MODEL') || 'claude-sonnet-5-5' });
+      al(await db.from('asistan_mesajlari').insert({ user_id: sahip, oturum, rol: 'asistan', metin: r.metin, araclar: r.araclar }));
+      return cevap(r);
+    }
+    return cevap({ hata: 'bilinmeyen işlem' }, 400);
+  } catch (e) {
+    return cevap({ hata: String(e?.message || e) }, 500);
+  }
+});
