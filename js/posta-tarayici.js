@@ -7,6 +7,11 @@ import { postaAnaliz, karantinaMi, htmldenMetin, uzanti } from './posta-analiz.j
 export const KARANTINA = 'Karantina';
 const TURLER = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };   // gelen kutusunda okunabilen türler
 const ENCOK_EK = 15 * 1024 * 1024, ENCOK_POSTA = 25 * 1024 * 1024;
+// Depolama anahtarı Türkçe harf, boşluk ve özel karakter kabul etmez; özgün ad tabloda ayrıca durur.
+const CEVIR = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', Ç: 'C', Ğ: 'G', İ: 'I', Ö: 'O', Ş: 'S', Ü: 'U' };
+export const anahtarAdi = ad => String(ad || '').normalize('NFC').replace(/[çğıöşüÇĞİÖŞÜ]/g, c => CEVIR[c])
+  .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/_+(\.[A-Za-z0-9]+)$/, '$1')
+  .replace(/^[._]+/, '').slice(-80) || 'dosya';
 
 async function sha256(veri) {
   const b = await crypto.subtle.digest('SHA-256', typeof veri === 'string' ? new TextEncoder().encode(veri) : veri);
@@ -49,7 +54,7 @@ export async function postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar
       let belge = await db.belgeBul(dOzet);
       if (!belge) {
         const tarih = (p.date ? new Date(p.date) : new Date()).toISOString();
-        const yol = `${kullanici}/${tarih.slice(0, 4)}/${tarih.slice(5, 7)}/${dOzet.slice(0, 16)}-${r.ad}`;
+        const yol = `${kullanici}/${tarih.slice(0, 4)}/${tarih.slice(5, 7)}/${dOzet.slice(0, 16)}-${anahtarAdi(r.ad)}`;
         const tur = TURLER[uz] || (uz === 'xml' ? 'application/xml' : r.tur || 'application/octet-stream');
         await db.dosyaYaz(yol, e.icerik, tur);
         belge = await db.belgeEkle({ user_id: kullanici, yol, ad: r.ad, tur, boyut: e.boyut, ozet: dOzet, belge_turu: TURLER[uz] ? 'dekont' : 'diger' });
@@ -114,6 +119,62 @@ export async function tara({ imap, ayristir, db, hesap, kullanici, kurallar = {}
     }
     if (!uidler.length) await db.ayarYaz('posta_durum', { uidvalidity, son_uid: son, son_tarama: new Date().toISOString() });
     ozet.kalan = Math.max(0, uidler.length - enCok);
+  } finally { kilit.release(); }
+  return ozet;
+}
+
+/* Geçmiş taraması için arama ölçütü: gönderen adresinde/adında veya konuda geçen sözcükler (IMAP SEARCH alt dize eşleşmesi).
+   Örnek: { gonderen: ['edm'], konu: ['e-Fatura', 'e-Arşiv'] }  →  FROM edm OR SUBJECT e-Fatura OR SUBJECT e-Arşiv */
+export function aramaOlcutu({ gonderen = [], konu = [] } = {}) {
+  const parcalar = [...gonderen.filter(Boolean).map(x => ({ from: String(x) })), ...konu.filter(Boolean).map(x => ({ subject: String(x) }))];
+  if (!parcalar.length) throw new Error('Arama için en az bir gönderen veya konu sözcüğü gerekli.');
+  return parcalar.length === 1 ? parcalar[0] : { or: parcalar };
+}
+
+/* Yalnız okur: ölçüte uyan postaların sayısı, tarih aralığı ve son örnekleri (hiçbir şey kaydetmez, taşımaz). */
+export async function ara({ imap, olcut, klasor = 'INBOX', ornek = 15 }) {
+  const kilit = await imap.getMailboxLock(klasor);
+  try {
+    const uidler = ((await imap.search(aramaOlcutu(olcut), { uid: true })) || []).map(Number).sort((x, y) => x - y);
+    const secilen = uidler.slice(-ornek);
+    const ornekler = [];
+    if (secilen.length) for await (const m of imap.fetch(secilen.join(','), { envelope: true, size: true }, { uid: true }))
+      ornekler.push({ uid: Number(m.uid), tarih: m.envelope?.date ? new Date(m.envelope.date).toISOString().slice(0, 10) : null,
+        gonderen: m.envelope?.from?.[0]?.address || '', konu: String(m.envelope?.subject || '').slice(0, 120), boyut: m.size });
+    return { klasor, sayi: uidler.length, en_eski_uid: uidler[0] ?? null, en_yeni_uid: uidler.at(-1) ?? null, ornekler: ornekler.sort((x, y) => y.uid - x.uid) };
+  } finally { kilit.release(); }
+}
+
+/* Geçmişe doğru tarama: ölçüte uyan postaları yeniden eskiye, her çağrıda en çok `enCok` tane işler.
+   Konum ayarlar 'posta_gecmis' içinde tutulur; aynı ölçütle yeniden çağrılınca kaldığı yerden devam eder.
+   Daha önce işlenmiş posta özetinden tanınır ve atlanır; hatalı posta kaydedilip geçilir (sırayı tıkamaz). */
+export async function gecmisTara({ imap, ayristir, db, hesap, kullanici, kurallar = {}, olcut, klasor = 'INBOX', enCok = 25, bastan = false }) {
+  const ozet = { yeni: 0, karantina: 0, belge: 0, atlanan: 0, hata: [] };
+  const karantinaYolu = await karantinaKlasoru(imap);
+  const kilit = await imap.getMailboxLock(klasor);
+  try {
+    const uidvalidity = Number(imap.mailbox.uidValidity), anahtar = JSON.stringify({ klasor, olcut });
+    const d = (await db.ayarOku('posta_gecmis')) || {};
+    const durum = !bastan && d.anahtar === anahtar && d.uidvalidity === uidvalidity ? d : { anahtar, uidvalidity, alt: null, hatali: [] };
+    const tum = ((await imap.search(aramaOlcutu(olcut), { uid: true })) || []).map(Number).sort((x, y) => y - x);
+    const sira = tum.filter(u => durum.alt == null || u < durum.alt);
+    let alt = durum.alt; const hatali = [...(durum.hatali || [])];
+    for (const uid of sira.slice(0, enCok)) {
+      try {
+        const m = await imap.fetchOne(String(uid), { size: true }, { uid: true });
+        if (m?.size > ENCOK_POSTA) { ozet.hata.push(`UID ${uid}: posta çok büyük, atlandı`); hatali.push(uid); }
+        else {
+          const dl = await imap.download(String(uid), undefined, { uid: true });
+          const parcalar = []; for await (const c of dl.content) parcalar.push(c);
+          const kaynak = new Uint8Array(parcalar.reduce((t, c) => t + c.length, 0)); let o = 0; for (const c of parcalar) { kaynak.set(c, o); o += c.length; }
+          const r = await postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar, klasor, uid, uidvalidity, kaynak, karantinaYolu });
+          if (r.atlandi) ozet.atlanan++; else { ozet.yeni++; ozet.belge += r.belgeler; if (r.karantina) ozet.karantina++; }
+        }
+      } catch (e) { ozet.hata.push(`UID ${uid}: ${e.message}`); hatali.push(uid); }
+      alt = uid;
+      await db.ayarYaz('posta_gecmis', { anahtar, uidvalidity, alt, hatali: hatali.slice(-200), son: new Date().toISOString() });
+    }
+    ozet.toplam = tum.length; ozet.kalan = Math.max(0, sira.length - enCok); ozet.bitti = ozet.kalan === 0;
   } finally { kilit.release(); }
   return ozet;
 }

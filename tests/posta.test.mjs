@@ -51,3 +51,12 @@ test('htmldenMetin: betik atılır, bağlantı adresi görünür', () => {
   const t = P.htmldenMetin('<style>x{}</style><p>Merhaba<script>alert(1)</script></p><a href="http://kotu.site/giris">Bankanız</a>&amp;');
   assert.doesNotMatch(t, /alert|<|style/); assert.match(t, /Bankanız \[http:\/\/kotu\.site\/giris\]/); assert.match(t, /&/);
 });
+
+test('depolama anahtarı: Türkçe harf, boşluk ve özel karakter temizlenir', async () => {
+  const { anahtarAdi } = await import('../js/posta-tarayici.js');
+  assert.equal(anahtarAdi('STANDARD BANK ONSANYAPI HESAP NO YAZISI PORTEKİZCE VE İNGİLİZCE .pdf'),
+    'STANDARD_BANK_ONSANYAPI_HESAP_NO_YAZISI_PORTEKIZCE_VE_INGILIZCE.pdf');
+  assert.equal(anahtarAdi('Dekont (1) çğış.PDF'), 'Dekont_1_cgis.PDF');
+  assert.match(anahtarAdi('é ñ ü.jpg'), /^[A-Za-z0-9._-]+$/);
+  assert.equal(anahtarAdi(''), 'dosya');
+});
