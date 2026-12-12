@@ -5,7 +5,9 @@
 const kurus = v => Math.round(Number(v) * 100);
 const tl = k => k / 100;
 
-export const TURLER = { borc: 'İş / mal (borç)', odeme: 'Ödeme', pesin: 'Peşin alım (iş/mal + ödeme)' };
+export const TURLER = { borc: 'İş / mal (borç)', odeme: 'Ödeme', pesin: 'Peşin alım (iş/mal + ödeme)', satis: 'Satış faturası (cari bize borçlanır)', tahsilat: 'Tahsilat (cariden gelen ödeme)' };
+// Kalan = bizim cariye borcumuz. Artıranlar: iş/mal, tahsilat; azaltanlar: ödeme, satış faturası. Peşin alım ikisine de yazılır (kalan değişmez).
+export const ARTIRAN = new Set(['borc', 'pesin', 'tahsilat']), AZALTAN = new Set(['odeme', 'pesin', 'satis']);
 export const KART_TURLERI = { odeme: 'Ödeme (borçtan düşer)', pesin: 'Peşin alım' };
 export const FAIZ_CARI = 'faiz';   // her şantiyede görünen sanal cari
 export const FAIZ_CARI_ADI = 'Faiz ve banka giderleri';
@@ -13,8 +15,8 @@ export const FAIZ_CARI_ADI = 'Faiz ve banka giderleri';
 export const suz = (hareketler, { santiyeId, cariId } = {}) =>
   hareketler.filter(h => (!santiyeId || h.santiye_id === santiyeId) && (!cariId || h.cari_id === cariId));
 
-const borcuVar = h => h.tur === 'borc' || h.tur === 'pesin';
-const odemesiVar = h => h.tur === 'odeme' || h.tur === 'pesin';
+const borcuVar = h => ARTIRAN.has(h.tur);
+const odemesiVar = h => AZALTAN.has(h.tur);
 
 export function toplam(hareketler) {
   let b = 0, o = 0;
@@ -31,7 +33,7 @@ export function grupla(hareketler, anahtar) {
 export function kumulatif(hareketler) {
   const l = [...hareketler].sort((a, c) => String(a.tarih).localeCompare(String(c.tarih)) || String(a.olusturma || '').localeCompare(String(c.olusturma || '')));
   let bakiye = 0;
-  return l.map(h => { if (h.tur === 'borc') bakiye += kurus(h.tutar); else if (h.tur === 'odeme') bakiye -= kurus(h.tutar); return { ...h, bakiye: tl(bakiye) }; });
+  return l.map(h => { if (ARTIRAN.has(h.tur) && !AZALTAN.has(h.tur)) bakiye += kurus(h.tutar); else if (AZALTAN.has(h.tur) && !ARTIRAN.has(h.tur)) bakiye -= kurus(h.tutar); return { ...h, bakiye: tl(bakiye) }; });
 }
 
 export function dogrula(h) {

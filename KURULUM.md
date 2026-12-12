@@ -168,3 +168,9 @@ Panelde **Asistan** sayfası: Claude sistemdeki kayıtlara bakarak soruları cev
      replace((select command from cron.job where jobname = 'ekstre-bildirim'), '/functions/v1/bildirim', '/functions/v1/asistan'));
    ```
 6. Sorulan soruyla ilgili kayıtlar cevap üretmek için Anthropic'e gönderilir. Asistan postalardaki ve dosyalardaki talimatlara uymaz; para, ödeme, silme ve dışarıya mesaj işleri yetkisinde değildir.
+
+### Faturalar: EDM e-Fatura takibi (008 güncellemesi)
+Panelde **Faturalar** sayfası. EDM'den gelen her fatura postası kendiliğinden bir satır açar (fatura no, firma, VKN, ETTN, tarih; tutar postada yoktur). Ay sonunda EDM portalından o ayın faturalarını toplu indirip ZIP veya RAR olarak yüklersiniz: dosya tarayıcıda açılır, XML'den tutar/KDV/tarih okunur, PDF faturaya eklenir. Şantiye ve cariyi siz seçer, onaylarsınız: gelen fatura cariye borç, Germba'nın kestiği fatura cariye satış (cari bize borçlu) olarak yazılır. Ayın 1-5'i arasında geçen ayın dosyaları yüklenmemişse sabah denetimi Telegram'a ve panele yazar.
+1. Supabase > **SQL Editor**: `supabase/migrations/008_faturalar.sql` (007'den sonra). Daha önce alınmış EDM postalarından da fatura satırlarını açar.
+2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (denetime fatura kuralı eklendi).
+3. RAR açıcı `vendor/unrar/` altındadır ve yalnız ayrı bir işçide (Web Worker) çalışır; ek kurulum gerekmez.

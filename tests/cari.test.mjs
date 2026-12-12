@@ -55,3 +55,12 @@ test('turet: kart harcaması cariye, faiz harcama payına göre şantiyelere', (
   const s1 = C.toplam(C.suz(r, { santiyeId: 'S1' }));
   assert.deepEqual(s1, { borc: 600, odeme: 7599, kalan: -6999, adet: 3 });
 });
+
+test('satış faturası ve tahsilat: kalan eksiye düşer (cari bize borçlu), tahsilatla kapanır', () => {
+  const h = [
+    { tarih: '2026-11-01', tur: 'borc', tutar: 1000 }, { tarih: '2026-11-02', tur: 'satis', tutar: 1500.50 },
+    { tarih: '2026-11-03', tur: 'tahsilat', tutar: 500.50 }, { tarih: '2026-11-04', tur: 'pesin', tutar: 70 },
+  ];
+  assert.deepEqual(C.toplam(h), { borc: 1570.5, odeme: 1570.5, kalan: 0, adet: 4 });
+  assert.deepEqual(C.kumulatif(h).map(x => x.bakiye), [1000, -500.5, 0, 0]);
+});

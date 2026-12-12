@@ -33,3 +33,4 @@ details summary{cursor:pointer;font-weight:600;margin:8px 0}
 .asistan-ben{align-self:flex-end;background:var(--ybg)}
 .asistan-o{align-self:flex-start;background:#fff}
 .asistan-metin{white-space:pre-wrap;word-break:break-word}
+.filtre select, .filtre input { width: auto; min-width: 10rem; flex: 0 1 auto; }

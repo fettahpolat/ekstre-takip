@@ -7,7 +7,7 @@ const env = (a) => Deno.env.get(a) || '';
 const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default || env('SUPABASE_SERVICE_ROLE_KEY');
 const izinli = () => (env('PANEL_ADRESI') || 'https://fettahpolat.github.io').split(',').map(s => s.trim());
 const al = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
-const DENETIM_TABLOLARI = ['hesaplar', 'ekstreler', 'islemler', 'gelen_kutusu', 'postalar', 'santiyeler', 'cariler', 'cari_hareketleri', 'para_hareketleri', 'asistan_onerileri', 'gelistirme_istekleri'];
+const DENETIM_TABLOLARI = ['hesaplar', 'ekstreler', 'islemler', 'gelen_kutusu', 'postalar', 'santiyeler', 'cariler', 'cari_hareketleri', 'faturalar', 'para_hareketleri', 'asistan_onerileri', 'gelistirme_istekleri'];
 
 function cors(istek) {
   const o = istek.headers.get('origin') || '';

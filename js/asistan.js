@@ -4,7 +4,7 @@
 import { denetle } from './denetim.js';
 
 export const OKUNUR = ['hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'belgeler',
-  'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'limit_gruplari', 'oranlar', 'sohbet_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
+  'santiyeler', 'cariler', 'cari_hareketleri', 'faturalar', 'postalar', 'limit_gruplari', 'oranlar', 'sohbet_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
 
 // Önerilerde yazılabilecek tablo ve alanlar (silme yok)
 export const YAZILIR = {
@@ -57,7 +57,8 @@ VERİ YAPISI (tablolar)
 - odemeler: karta yapılan ödemeler (hesap_id, tarih, tutar, kaynak)
 - para_hareketleri: tüm para hareketleri (kim: siz/sahip/germba/diger; nasil; kime: satici/kart/siz/diger; ne_icin; taraf; hesap_id; belge_id). Germba–Fettah carisi buradan ve sahip=germba kart harcamalarından çıkar.
 - kmh_hareketleri: ek hesap (tip kullanim/yatan/faiz)
-- santiyeler, cariler, cari_hareketleri (santiye_id, cari_id, tarih, tur borc/odeme/pesin, tutar, aciklama, ek): kalan = borç − ödeme; peşin hem borç hem ödemedir. Karta bağlı ödemeler islemler tablosundadır (cari_tur).
+- santiyeler, cariler (ad, vkn), cari_hareketleri (santiye_id, cari_id, tarih, tur borc/odeme/pesin/satis/tahsilat, tutar, aciklama, fatura_id, ek): kalan = (borç + tahsilat) − (ödeme + satış faturası); peşin hem borç hem ödemedir; eksi kalan cari bize borçlu demektir. Karta bağlı ödemeler islemler tablosundadır (cari_tur).
+- faturalar (EDM e-Fatura): yon gelen/giden, fatura_no, ettn, bildirim_tarihi, tarih, karsi_vkn, karsi_unvan, tip, matrah, kdv, toplam, odenecek, durum bildirim (yalnız posta bildirimi, tutar yok) / dosya (XML yüklendi) / islendi (cariye yazıldı), santiye_id, cari_id. Faturayı cariye işlemek Fettah'ın Faturalar sayfasındaki onayıyla olur; sen öneri yapma.
 - gelen_kutusu: aktarılan dosya ve mesajlar (durum onay_bekliyor/islendi/...); belgeler: arşivdeki dosyalar (yalnız bilgi)
 - postalar: Germba e-postası (gonderen_adres, konu, onizleme, seviye temiz/supheli/tehlikeli/engelli, guvenlik.nedenler, klasor)
 - sohbet_mesajlari: WhatsApp sohbet kayıtları (sohbet, tarih, gonderen, metin) — mutlaka filtreyle sorgula

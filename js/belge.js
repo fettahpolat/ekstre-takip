@@ -1,6 +1,6 @@
 // Dosya yardımcıları: özet (SHA-256), güvenli ad ve arşiv yolu, tür denetimi.
 export const ENCOK = 15 * 1024 * 1024;   // Supabase kovasındaki sınırla aynı
-const TURLER = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', txt: 'text/plain', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+const TURLER = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', txt: 'text/plain', xml: 'application/xml', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
 export const uzanti = ad => (/\.([A-Za-z0-9]{1,5})$/.exec(ad) || [])[1]?.toLowerCase() || '';
 export const turBul = (ad, mime = '') => (TURLER[uzanti(ad)] && (mime === '' || mime === 'application/octet-stream' || mime === TURLER[uzanti(ad)] || mime.split('/')[0] === TURLER[uzanti(ad)].split('/')[0]) ? TURLER[uzanti(ad)] : null);
 

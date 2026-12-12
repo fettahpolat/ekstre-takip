@@ -68,7 +68,24 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   // 7) Belgesiz para hareketleri (son 30 gün)
   const belgesiz = (v.para_hareketleri || []).filter(h => !h.belge_id && h.nasil !== 'nakit' && bg - gun(h.tarih) <= 30);
   if (belgesiz.length) ekle('bilgi', 'belge', `${belgesiz.length} banka hareketinin dekontu yok`, 'Son 30 gün. Dekont eklenirse mutabakat ve itirazda kanıt olur.', 'hareketler');
-  // 8) Asistanın bekleyen önerileri ve açık geliştirme istekleri
+  // 8) EDM fatura bildirimi gelmiş ama toplu indirme dosyası yüklenmemiş aylar. Ayın 1-5'i arasında geçen ay için yüksek öncelik.
+  const ayBekleyen = new Map(), buAy = bugun.slice(0, 7);
+  for (const f of (v.faturalar || []).filter(f => f.durum === 'bildirim')) {
+    const ay = String(f.bildirim_tarihi || f.tarih || '').slice(0, 7);
+    if (ay && ay < buAy) ayBekleyen.set(ay, (ayBekleyen.get(ay) || 0) + 1);
+  }
+  const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  const ayAdi = a => `${AYLAR[Number(a.slice(5, 7)) - 1]} ${a.slice(0, 4)}`;
+  const gecenAy = (([y, m]) => m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`)(bugun.split('-').map(Number));
+  if (ayBekleyen.has(gecenAy))
+    ekle(Number(bugun.slice(8, 10)) <= 5 ? 'yuksek' : 'orta', 'fatura', `${ayAdi(gecenAy)} faturalarını yükleyin (${ayBekleyen.get(gecenAy)} fatura)`,
+      `EDM'den ${ayAdi(gecenAy)} ayının faturalarını toplu indirip (ZIP veya RAR) Faturalar sayfasından yükleyin; tutarlar okunup carilere işlensin.`, 'faturalar');
+  const eski = [...ayBekleyen].filter(([a]) => a < gecenAy).sort((x, y) => y[0].localeCompare(x[0]));
+  if (eski.length) ekle('bilgi', 'fatura', `${eski.reduce((t, [, n]) => t + n, 0)} eski faturanın dosyası yüklenmedi (${eski.length} ay)`,
+    eski.slice(0, 6).map(([a, n]) => `${ayAdi(a)}: ${n}`).join(', ') + (eski.length > 6 ? ' …' : ''), 'faturalar');
+  const islenmedi = (v.faturalar || []).filter(f => f.durum === 'dosya');
+  if (islenmedi.length) ekle('bilgi', 'fatura', `${islenmedi.length} faturanın dosyası yüklendi, cariye işlenmedi`, 'Faturalar sayfasında şantiye ve cariyi seçip onaylayın.', 'faturalar');
+  // 9) Asistanın bekleyen önerileri ve açık geliştirme istekleri
   const oneri = (v.asistan_onerileri || []).filter(o => o.durum === 'bekliyor');
   if (oneri.length) ekle('bilgi', 'asistan', `${oneri.length} asistan önerisi onay bekliyor`, oneri.slice(0, 3).map(o => o.baslik).join(' | '), 'asistan');
   const istek = (v.gelistirme_istekleri || []).filter(o => o.durum === 'acik');

@@ -32,3 +32,16 @@ test('denetle: bulgular ve sıralama', () => {
   assert.match(m, /^🧾 Günlük denetim \(09\.12\.2026\): 10 bulgu/);
   assert.match(denetimMetni([], '2026-12-09'), /sorun bulunmadı/);
 });
+
+test('fatura: geçen ayın dosyası yüklenmemişse ayın 1-5i yüksek, sonra orta; eski aylar bilgi', () => {
+  const v = { faturalar: [
+    { durum: 'bildirim', yon: 'gelen', bildirim_tarihi: '2026-11-03' }, { durum: 'bildirim', yon: 'giden', bildirim_tarihi: '2026-11-28' },
+    { durum: 'bildirim', yon: 'gelen', bildirim_tarihi: '2026-12-01' }, { durum: 'islendi', yon: 'gelen', bildirim_tarihi: '2026-11-04' },
+    { durum: 'bildirim', yon: 'gelen', bildirim_tarihi: '2026-09-09' }, { durum: 'dosya', yon: 'gelen', bildirim_tarihi: '2026-10-09' } ] };
+  const b = denetle(v, '2026-12-02').filter(x => x.konu === 'fatura');
+  assert.equal(b[0].seviye, 'yuksek'); assert.equal(b[0].baslik, 'Kasım 2026 faturalarını yükleyin (2 fatura)'); assert.equal(b[0].sayfa, 'faturalar');
+  assert.ok(b.some(x => x.seviye === 'bilgi' && /1 eski faturanın/.test(x.baslik) && /Eylül 2026: 1/.test(x.ayrinti)));
+  assert.ok(b.some(x => /1 faturanın dosyası yüklendi/.test(x.baslik)));
+  assert.equal(denetle(v, '2026-12-09').find(x => x.konu === 'fatura').seviye, 'orta');
+  assert.equal(denetle({ faturalar: [] }, '2026-12-02').filter(x => x.konu === 'fatura').length, 0);
+});

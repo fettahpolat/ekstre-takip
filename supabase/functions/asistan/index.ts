@@ -73,7 +73,24 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   // 7) Belgesiz para hareketleri (son 30 gün)
   const belgesiz = (v.para_hareketleri || []).filter(h => !h.belge_id && h.nasil !== 'nakit' && bg - gun(h.tarih) <= 30);
   if (belgesiz.length) ekle('bilgi', 'belge', `${belgesiz.length} banka hareketinin dekontu yok`, 'Son 30 gün. Dekont eklenirse mutabakat ve itirazda kanıt olur.', 'hareketler');
-  // 8) Asistanın bekleyen önerileri ve açık geliştirme istekleri
+  // 8) EDM fatura bildirimi gelmiş ama toplu indirme dosyası yüklenmemiş aylar. Ayın 1-5'i arasında geçen ay için yüksek öncelik.
+  const ayBekleyen = new Map(), buAy = bugun.slice(0, 7);
+  for (const f of (v.faturalar || []).filter(f => f.durum === 'bildirim')) {
+    const ay = String(f.bildirim_tarihi || f.tarih || '').slice(0, 7);
+    if (ay && ay < buAy) ayBekleyen.set(ay, (ayBekleyen.get(ay) || 0) + 1);
+  }
+  const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  const ayAdi = a => `${AYLAR[Number(a.slice(5, 7)) - 1]} ${a.slice(0, 4)}`;
+  const gecenAy = (([y, m]) => m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`)(bugun.split('-').map(Number));
+  if (ayBekleyen.has(gecenAy))
+    ekle(Number(bugun.slice(8, 10)) <= 5 ? 'yuksek' : 'orta', 'fatura', `${ayAdi(gecenAy)} faturalarını yükleyin (${ayBekleyen.get(gecenAy)} fatura)`,
+      `EDM'den ${ayAdi(gecenAy)} ayının faturalarını toplu indirip (ZIP veya RAR) Faturalar sayfasından yükleyin; tutarlar okunup carilere işlensin.`, 'faturalar');
+  const eski = [...ayBekleyen].filter(([a]) => a < gecenAy).sort((x, y) => y[0].localeCompare(x[0]));
+  if (eski.length) ekle('bilgi', 'fatura', `${eski.reduce((t, [, n]) => t + n, 0)} eski faturanın dosyası yüklenmedi (${eski.length} ay)`,
+    eski.slice(0, 6).map(([a, n]) => `${ayAdi(a)}: ${n}`).join(', ') + (eski.length > 6 ? ' …' : ''), 'faturalar');
+  const islenmedi = (v.faturalar || []).filter(f => f.durum === 'dosya');
+  if (islenmedi.length) ekle('bilgi', 'fatura', `${islenmedi.length} faturanın dosyası yüklendi, cariye işlenmedi`, 'Faturalar sayfasında şantiye ve cariyi seçip onaylayın.', 'faturalar');
+  // 9) Asistanın bekleyen önerileri ve açık geliştirme istekleri
   const oneri = (v.asistan_onerileri || []).filter(o => o.durum === 'bekliyor');
   if (oneri.length) ekle('bilgi', 'asistan', `${oneri.length} asistan önerisi onay bekliyor`, oneri.slice(0, 3).map(o => o.baslik).join(' | '), 'asistan');
   const istek = (v.gelistirme_istekleri || []).filter(o => o.durum === 'acik');
@@ -98,7 +115,7 @@ export function denetimMetni(bulgular, bugun) {
 
 
 export const OKUNUR = ['hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'belgeler',
-  'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'limit_gruplari', 'oranlar', 'sohbet_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
+  'santiyeler', 'cariler', 'cari_hareketleri', 'faturalar', 'postalar', 'limit_gruplari', 'oranlar', 'sohbet_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
 
 // Önerilerde yazılabilecek tablo ve alanlar (silme yok)
 export const YAZILIR = {
@@ -151,7 +168,8 @@ VERİ YAPISI (tablolar)
 - odemeler: karta yapılan ödemeler (hesap_id, tarih, tutar, kaynak)
 - para_hareketleri: tüm para hareketleri (kim: siz/sahip/germba/diger; nasil; kime: satici/kart/siz/diger; ne_icin; taraf; hesap_id; belge_id). Germba–Fettah carisi buradan ve sahip=germba kart harcamalarından çıkar.
 - kmh_hareketleri: ek hesap (tip kullanim/yatan/faiz)
-- santiyeler, cariler, cari_hareketleri (santiye_id, cari_id, tarih, tur borc/odeme/pesin, tutar, aciklama, ek): kalan = borç − ödeme; peşin hem borç hem ödemedir. Karta bağlı ödemeler islemler tablosundadır (cari_tur).
+- santiyeler, cariler (ad, vkn), cari_hareketleri (santiye_id, cari_id, tarih, tur borc/odeme/pesin/satis/tahsilat, tutar, aciklama, fatura_id, ek): kalan = (borç + tahsilat) − (ödeme + satış faturası); peşin hem borç hem ödemedir; eksi kalan cari bize borçlu demektir. Karta bağlı ödemeler islemler tablosundadır (cari_tur).
+- faturalar (EDM e-Fatura): yon gelen/giden, fatura_no, ettn, bildirim_tarihi, tarih, karsi_vkn, karsi_unvan, tip, matrah, kdv, toplam, odenecek, durum bildirim (yalnız posta bildirimi, tutar yok) / dosya (XML yüklendi) / islendi (cariye yazıldı), santiye_id, cari_id. Faturayı cariye işlemek Fettah'ın Faturalar sayfasındaki onayıyla olur; sen öneri yapma.
 - gelen_kutusu: aktarılan dosya ve mesajlar (durum onay_bekliyor/islendi/...); belgeler: arşivdeki dosyalar (yalnız bilgi)
 - postalar: Germba e-postası (gonderen_adres, konu, onizleme, seviye temiz/supheli/tehlikeli/engelli, guvenlik.nedenler, klasor)
 - sohbet_mesajlari: WhatsApp sohbet kayıtları (sohbet, tarih, gonderen, metin) — mutlaka filtreyle sorgula
@@ -235,7 +253,7 @@ const env = (a) => Deno.env.get(a) || '';
 const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default || env('SUPABASE_SERVICE_ROLE_KEY');
 const izinli = () => (env('PANEL_ADRESI') || 'https://fettahpolat.github.io').split(',').map(s => s.trim());
 const al = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
-const DENETIM_TABLOLARI = ['hesaplar', 'ekstreler', 'islemler', 'gelen_kutusu', 'postalar', 'santiyeler', 'cariler', 'cari_hareketleri', 'para_hareketleri', 'asistan_onerileri', 'gelistirme_istekleri'];
+const DENETIM_TABLOLARI = ['hesaplar', 'ekstreler', 'islemler', 'gelen_kutusu', 'postalar', 'santiyeler', 'cariler', 'cari_hareketleri', 'faturalar', 'para_hareketleri', 'asistan_onerileri', 'gelistirme_istekleri'];
 
 function cors(istek) {
   const o = istek.headers.get('origin') || '';

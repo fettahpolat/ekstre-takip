@@ -62,3 +62,8 @@ Oran gün içinde geçerli olan satırdan alınır; ay ortasında değişirse he
 - Panelde Asistan sayfası: Claude (Anthropic API, Supabase `asistan` fonksiyonu) veriyi okuma araçlarıyla sorgular, kurallı denetimi çalıştırır, düzeltme önerisi ve geliştirme isteği yazar. Öneriler yalnız kullanıcı onayıyla panelden uygulanır; yazılabilir tablo/alanlar `js/asistan.js` içindeki YAZILIR listesindedir, silme yoktur.
 - Günlük denetim `js/denetim.js`: eksik ekstre, onay bekleyenler, tehlikeli ve IBAN değişikliği postaları, mükerrer harcama, şantiyeye bağlanmamış Germba harcaması, fazla ödenmiş cari, dekontsuz hareket. Panelde ve her sabah Telegram'da.
 - Kod: `js/denetim.js`, `js/asistan.js`, `tools/asistan-govde.ts` → `node tools/asistan-uret.mjs` → `supabase/functions/asistan/index.ts`.
+
+## Faturalar (008)
+- EDM'den gelen "e-Faturanız var" / "e-Fatura" postası kaydedilince veritabanı tetikleyicisi (`edm_fatura_ac`) `faturalar` tablosuna satır açar (durum `bildirim`).
+- Aylık toplu indirme (ZIP/RAR) panelde açılır: `js/fatura.js` (UBL-TR okuma, PDF eşleştirme, cari/şantiye önerisi), RAR için `vendor/unrar/isci.mjs` (node-unrar-js, ayrı Web Worker). Onaylanan fatura `cari_hareketleri`ne yazılır (gelen: `borc`, giden: `satis`) ve `islendi` olur; hareket silinirse fatura `dosya` durumuna döner.
+- Günlük denetim: geçen ayın dosyası yüklenmemiş fatura bildirimleri (ayın 1-5'i yüksek öncelik).
