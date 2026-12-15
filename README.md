@@ -31,7 +31,7 @@ Oran gün içinde geçerli olan satırdan alınır; ay ortasında değişirse he
 - Döviz hesapları ve borç yapılandırması desteklenmez.
 
 ## Geliştirme
-`npm test` (veya `node --test tests/*.test.mjs`) · motor değişirse `node tools/fonksiyon-uret.mjs` · veritabanı kuralları için `tests/rls_002_test.sql` ve `tests/rls_003_test.sql` (yerel PostgreSQL'de)
+`npm test` (veya `node --test tests/*.test.mjs`) · motor değişirse `node tools/fonksiyon-uret.mjs` · veritabanı kuralları için `tests/rls_*_test.sql` (yerel PostgreSQL'de, örn. `psql -f tests/rls_009_test.sql`)
 
 ## Para hareketleri, cari ve gelen kutusu (v2, 1. aşama)
 - **Para hareketleri:** kim, nasıl, kime, ne için; nakit dahil. Kart borcuna yapılan hareket kartın ödemesi sayılır (faiz, asgari ve hatırlatmalar buna göre). Aynı ödeme iki kez sayılmaz.
@@ -67,3 +67,9 @@ Oran gün içinde geçerli olan satırdan alınır; ay ortasında değişirse he
 - EDM'den gelen "e-Faturanız var" / "e-Fatura" postası kaydedilince veritabanı tetikleyicisi (`edm_fatura_ac`) `faturalar` tablosuna satır açar (durum `bildirim`).
 - Aylık toplu indirme (ZIP/RAR) panelde açılır: `js/fatura.js` (UBL-TR okuma, PDF eşleştirme, cari/şantiye önerisi), RAR için `vendor/unrar/isci.mjs` (node-unrar-js, ayrı Web Worker). Onaylanan fatura `cari_hareketleri`ne yazılır (gelen: `borc`, giden: `satis`) ve `islendi` olur; hareket silinirse fatura `dosya` durumuna döner.
 - Günlük denetim: geçen ayın dosyası yüklenmemiş fatura bildirimleri (ayın 1-5'i yüksek öncelik).
+
+## Puantaj ve yemek (009)
+- Kâğıt formların karşılığı: GI-PNT-01 puantaj → `isciler` + `puantaj` (işçi başına günlük satır: giriş/çıkış, saat, fazla mesai, yevmiye, yapılan iş); GRM-YMK-01 yemek → `yemek_kayitlari` (şantiye, gün ve öğün başına sayı).
+- Panelde **Puantaj ve yemek** sayfası: günlük giriş (işaretle, kaydet), aylık çizelge (gün gün yevmiye, gün/saat/mesai/tutar toplamı, yazdır/PDF), yemek dökümü (puantajdaki işçi sayısıyla yan yana), işçi listesi.
+- Hesaplar `js/puantaj.js` (saf, kuruşla). Tutar = yevmiye × günlük ücret + mesai saati × saat ücreti; ücret gün girilirken satıra kopyalanır, sonradan değişse eski aylar bozulmaz.
+- Günlük denetim: son 7 günde işçi çalışmış ama yemek sayısı girilmemiş günler; ayın 1-5'i geçen ayın döküm hatırlatması.

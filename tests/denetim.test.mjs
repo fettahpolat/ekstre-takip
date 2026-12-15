@@ -45,3 +45,17 @@ test('fatura: geçen ayın dosyası yüklenmemişse ayın 1-5i yüksek, sonra or
   assert.equal(denetle(v, '2026-12-09').find(x => x.konu === 'fatura').seviye, 'orta');
   assert.equal(denetle({ faturalar: [] }, '2026-12-02').filter(x => x.konu === 'fatura').length, 0);
 });
+
+test('denetle: puantaj ve yemek hatırlatmaları', () => {
+  const v = {
+    puantaj: [{ santiye_id: 'S', isci_id: 'A', tarih: '2026-12-01', yevmiye: 1 }, { santiye_id: 'S', isci_id: 'A', tarih: '2026-12-02', yevmiye: 1 },
+      { santiye_id: 'S', isci_id: 'A', tarih: '2026-11-28', yevmiye: 0.5 }, { santiye_id: 'S', isci_id: 'B', tarih: '2026-12-03', yevmiye: 0 }],
+    yemek_kayitlari: [{ santiye_id: 'S', tarih: '2026-12-01', adet: 12 }, { santiye_id: 'S', tarih: '2026-11-28', adet: 8 }],
+  };
+  const b = denetle(v, '2026-12-04');
+  const y = b.find(x => x.konu === 'yemek');
+  assert.match(y.baslik, /^1 iş gününde yemek sayısı girilmemiş/); assert.equal(y.ayrinti, '02.12.2026'); assert.equal(y.sayfa, 'puantaj');
+  assert.match(b.find(x => x.konu === 'puantaj').ayrinti, /^0,5 yevmiye, 8 öğün yemek/);
+  assert.equal(denetle(v, '2026-12-12').filter(x => x.konu === 'puantaj' || x.konu === 'yemek').length, 0);
+  assert.equal(denetle({ puantaj: v.puantaj }, '2026-12-04').some(x => x.konu === 'yemek'), false);   // yemek takibi kullanılmıyorsa uyarmaz
+});

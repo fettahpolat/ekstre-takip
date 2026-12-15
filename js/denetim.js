@@ -91,6 +91,20 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   const istek = (v.gelistirme_istekleri || []).filter(o => o.durum === 'acik');
   if (istek.length) ekle('bilgi', 'gelistirme', `${istek.length} açık geliştirme isteği`, istek.slice(0, 3).map(o => o.baslik).join(' | '), 'asistan');
 
+  // 10) Puantaj ve yemek: son 7 günde işçi çalışmış ama yemek sayısı girilmemiş günler (yemek takibi kullanılıyorsa).
+  //     Ayın ilk 5 gününde geçen ayın döküm hatırlatması.
+  const puantaj = (v.puantaj || []).filter(p => Number(p.yevmiye || 0) > 0), yemek = v.yemek_kayitlari || [];
+  if (yemek.length) {
+    const eksik = [...new Set(puantaj.filter(p => bg - gun(p.tarih) >= 1 && bg - gun(p.tarih) <= 7 && !yemek.some(y => y.santiye_id === p.santiye_id && y.tarih === p.tarih)).map(p => p.tarih))].sort();
+    if (eksik.length) ekle('bilgi', 'yemek', `${eksik.length} iş gününde yemek sayısı girilmemiş`, eksik.map(t => t.split('-').reverse().join('.')).join(', '), 'puantaj');
+  }
+  if (Number(bugun.slice(8, 10)) <= 5) {
+    const pGun = puantaj.filter(p => String(p.tarih).startsWith(gecenAy)).reduce((t, p) => t + Number(p.yevmiye), 0);
+    const yAdet = yemek.filter(y => String(y.tarih).startsWith(gecenAy)).reduce((t, y) => t + Number(y.adet || 0), 0);
+    if (pGun || yAdet) ekle('bilgi', 'puantaj', `${ayAdi(gecenAy)} puantaj ve yemek dökümü hazır`,
+      [pGun ? `${String(pGun).replace('.', ',')} yevmiye` : null, yAdet ? `${yAdet} öğün yemek` : null].filter(Boolean).join(', ') + '. Puantaj ve yemek sayfasından yazdırabilirsiniz.', 'puantaj');
+  }
+
   const sira = { yuksek: 0, orta: 1, bilgi: 2 };
   return b.sort((x, y) => sira[x.seviye] - sira[y.seviye]);
 }

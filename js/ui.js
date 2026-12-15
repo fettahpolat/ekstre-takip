@@ -12,6 +12,7 @@ import * as C from './cari.js';
 import * as F from './fatura.js';
 import * as PA from './posta-analiz.js';
 import * as AS from './asistan.js';
+import * as P from './puantaj.js';
 import { denetle } from './denetim.js';
 
 const BANKALAR = {
@@ -1497,8 +1498,201 @@ function faturalar() {
     kutu(el('h2', {}, `Fatura listesi (${liste.length})`), filtreler, listeTablo, liste.length > GOSTER ? el('p', { class: 'soluk' }, `İlk ${GOSTER} fatura gösteriliyor; filtreyle daraltın.`) : null)];
 }
 
-const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler, faturalar, posta, asistan };
-const MENU = [['panel', 'Panel'], ['asistan', 'Asistan'], ['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri'], ['santiyeler', 'Şantiyeler'], ['faturalar', 'Faturalar'], ['posta', 'Posta'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv'], ['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']];
+/* ---------- Puantaj ve yemek: kâğıt formların (GI-PNT-01 puantaj, GRM-YMK-01 yemek) karşılığı.
+   Hesaplar js/puantaj.js'te; burada yalnız giriş ve gösterim var. Aylık toplamlar saklanmaz, satırlardan hesaplanır. ---------- */
+let puantajSec = { sekme: 'gun', ay: '', santiyeId: '', tarih: '', isciDuzen: null, tumu: false };
+const yevmiyeYazi = n => (!n ? '' : n === 0.5 ? '½' : String(n).replace('.', ','));
+const saatKisa = v => (v ? String(v).slice(0, 5) : '');
+const sayiYazi = n => Number(n || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+
+function puantajSayfasi() {
+  const bas = el('h1', {}, 'Puantaj ve yemek');
+  if (veri.v2Yok) return [bas, guncellemeUyarisi()];
+  if (veri.v4Yok || veri.v9Yok) return [bas, uyari('k', el('b', {}, 'Veritabanı güncellemesi yapılmamış. '), "Bu bölüm için Supabase SQL Editor'de supabase/migrations/009_puantaj_yemek.sql bir kez çalıştırılmalı. Mevcut verilere dokunmaz.")];
+  const s = puantajSec;
+  s.ay ||= bugun.slice(0, 7); s.tarih ||= bugun;
+  if (s.santiyeId && !veri.santiyeler.some(x => x.id === s.santiyeId)) s.santiyeId = '';
+  if (!s.santiyeId && veri.santiyeler.length === 1) s.santiyeId = veri.santiyeler[0].id;
+  const sekmeler = el('div', { class: 'satir yazdirma-yok' }, [['gun', 'Günlük puantaj'], ['ay', 'Aylık çizelge'], ['yemek', 'Yemek'], ['isci', 'İşçiler']]
+    .map(([k, ad]) => btn(ad, () => { s.sekme = k; ciz(); }, s.sekme === k ? 'secili' : null)));
+  const santiyeSec = (bosYazi) => el('select', { onchange: e => { s.santiyeId = e.target.value; ciz(); } },
+    [['', bosYazi], ...veri.santiyeler.map(x => [x.id, x.ad])].map(([v, y]) => el('option', { value: v, selected: s.santiyeId === v }, y)));
+  const govde = { gun: puantajGunluk, ay: puantajAylik, yemek: yemekSayfasi, isci: isciSayfasi }[s.sekme](santiyeSec);
+  return [bas,
+    el('p', { class: 'soluk yazdirma-yok' }, 'Puantaj formundaki gibi her gün şantiyede kimin çalıştığını, saatini, fazla mesaisini ve yevmiyesini girin; ay sonunda çizelge ve tutar kendiliğinden çıkar. Yemek sayısı da şantiye ve gün başına girilir, ay toplamı hesaplanır.'),
+    veri.santiyeler.length ? null : uyari('s_', 'Önce Şantiyeler sayfasından bir şantiye ekleyin.', ' ', btn('Şantiyelere git', () => git('santiyeler'), 'kucuk')),
+    sekmeler, ...[].concat(govde)];
+}
+
+function puantajGunluk(santiyeSec) {
+  const s = puantajSec;
+  const tarihGir = el('input', { type: 'date', value: s.tarih, onchange: e => { if (e.target.value) { s.tarih = e.target.value; ciz(); } } });
+  const ust = el('div', { class: 'satir filtre' }, santiyeSec('Şantiye seçin'), tarihGir);
+  if (!s.santiyeId) return [ust, kutu(el('span', { class: 'soluk' }, 'Puantaj girmek için şantiye seçin.'))];
+  const bugunku = veri.puantaj.filter(p => p.santiye_id === s.santiyeId && p.tarih === s.tarih);
+  const isciler = veri.isciler.filter(i => (i.aktif !== false && (s.tumu || !i.santiye_id || i.santiye_id === s.santiyeId)) || bugunku.some(p => p.isci_id === i.id))
+    .sort((a, b) => (a.santiye_id === s.santiyeId ? 0 : 1) - (b.santiye_id === s.santiyeId ? 0 : 1) || a.ad.localeCompare(b.ad, 'tr'));
+  if (!veri.isciler.length) return [ust, kutu(el('span', { class: 'soluk' }, 'Henüz işçi yok. '), btn('İşçi ekle', () => { s.sekme = 'isci'; ciz(); }, 'kucuk ana'))];
+
+  // İşçinin son girilen saatleri yeni satıra öneri olur
+  const son = id => veri.puantaj.filter(p => p.isci_id === id && p.tarih < s.tarih).sort((a, b) => b.tarih.localeCompare(a.tarih))[0];
+  const satirlar = isciler.map(i => {
+    const p = bugunku.find(x => x.isci_id === i.id), o = p || son(i.id) || {};
+    const g = {
+      geldi: el('input', { type: 'checkbox', checked: !!p }),
+      giris: el('input', { type: 'time', value: saatKisa(o.giris) }),
+      cikis: el('input', { type: 'time', value: saatKisa(o.cikis) }),
+      saat: el('input', { type: 'number', step: '0.25', min: '0', max: '24', value: p?.saat ?? '', placeholder: 'oto', size: 4 }),
+      fazla_mesai: el('input', { type: 'number', step: '0.5', min: '0', max: '24', value: p ? sayiYazi(p.fazla_mesai).replace(',', '.') : '', placeholder: '0', size: 4 }),
+      yevmiye: el('select', {}, [['1', '1 (tam gün)'], ['0.5', '½ (yarım gün)'], ['1.5', '1,5'], ['2', '2'], ['0', '0 (gelmedi, ücretsiz)']].map(([v, y]) => el('option', { value: v, selected: String(Number(p?.yevmiye ?? 1)) === v }, y))),
+      yapilan_is: el('input', { type: 'text', value: p?.yapilan_is || '', placeholder: 'Örn. iç sıva', size: 16 }),
+    };
+    for (const k of ['giris', 'cikis', 'saat', 'fazla_mesai', 'yapilan_is']) g[k].addEventListener('input', () => (g.geldi.checked = true));
+    g.yevmiye.addEventListener('change', () => (g.geldi.checked = true));
+    return { i, g };
+  });
+  const oku = () => satirlar.map(({ i, g }) => ({ isci_id: i.id, geldi: g.geldi.checked, giris: g.giris.value, cikis: g.cikis.value, saat: g.saat.value, fazla_mesai: g.fazla_mesai.value, yevmiye: g.yevmiye.value, yapilan_is: g.yapilan_is.value.trim(), gunluk_ucret: i.gunluk_ucret ?? null, mesai_ucret: i.mesai_ucret ?? null }));
+  const kaydet = async () => {
+    const girdi = oku();
+    for (const x of girdi.filter(x => x.geldi)) {
+      const h = P.dogrulaPuantaj({ ...x, santiye_id: s.santiyeId, tarih: s.tarih, saat: x.saat === '' ? null : x.saat });
+      if (h.length) throw new Error(`${veri.isciler.find(i => i.id === x.isci_id)?.ad}: ${h.join(' ')}`);
+    }
+    const f = P.gunFarki(veri.puantaj, girdi, s.santiyeId, s.tarih);
+    if (!f.ekle.length && !f.guncelle.length && !f.sil.length) throw new Error('Değişiklik yok.');
+    if (f.sil.length && !confirm(`${f.sil.length} işçinin bu günkü puantajı silinecek (işaret kaldırıldı). Devam edilsin mi?`)) return;
+    await S.ekle('puantaj', f.ekle);
+    for (const { id, ...y } of f.guncelle) await S.guncelle('puantaj', id, y);
+    for (const id of f.sil) await S.sil('puantaj', id);
+    await yenile();
+  };
+  const oz = P.gunOzeti(veri.puantaj, s.tarih, s.santiyeId);
+  const gunGit = n => { const d = new Date(s.tarih + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); s.tarih = d.toISOString().slice(0, 10); ciz(); };
+  return [ust,
+    el('div', { class: 'satir yazdirma-yok' }, btn('‹ Önceki gün', () => gunGit(-1), 'kucuk'), btn('Bugün', () => { s.tarih = bugun; ciz(); }, 'kucuk'), btn('Sonraki gün ›', () => gunGit(1), 'kucuk'),
+      el('label', { class: 'onay' }, el('input', { type: 'checkbox', checked: s.tumu, onchange: e => { s.tumu = e.target.checked; ciz(); } }), 'Başka şantiyenin işçilerini de göster')),
+    el('h2', {}, `${santiyeAdi(s.santiyeId)} · ${tr(s.tarih)}`),
+    el('p', { class: 'soluk' }, 'Çalışanların kutusunu işaretleyin. Saat boş kalırsa giriş ve çıkıştan hesaplanır (mola düşülmez, gerekirse saati elle yazın). Saatler işçinin son girilen gününden önerilir.'),
+    el('div', { class: 'tablo puantaj-giris' }, el('table', {},
+      el('thead', {}, el('tr', {}, ['Çalıştı', 'Ad soyad', 'Giriş', 'Çıkış', 'Saat', 'Fazla mesai', 'Yevmiye', 'Yapılan iş'].map(b => el('th', {}, b)))),
+      el('tbody', {}, satirlar.map(({ i, g }) => el('tr', {}, el('td', {}, g.geldi), el('td', {}, el('b', {}, i.ad), i.kategori ? el('div', { class: 'soluk' }, i.kategori) : null, i.aktif === false ? rozet('Pasif') : null),
+        el('td', {}, g.giris), el('td', {}, g.cikis), el('td', {}, g.saat), el('td', {}, g.fazla_mesai), el('td', {}, g.yevmiye), el('td', {}, g.yapilan_is)))))),
+    el('div', { class: 'satir' }, btn('Günü kaydet', kaydet, 'ana'), btn('Hepsini işaretle', () => satirlar.forEach(({ g }) => (g.geldi.checked = true)))),
+    kutu(el('b', {}, 'Kayıtlı gün özeti: '), `${oz.isci} işçi · ${sayiYazi(oz.saat)} saat · ${sayiYazi(oz.mesai)} saat fazla mesai · ${sayiYazi(oz.yevmiye)} yevmiye`, oz.tutar ? ` · ${tl(oz.tutar / 100)} TL` : '')];
+}
+
+function puantajAylik(santiyeSec) {
+  const s = puantajSec;
+  const ayGir = el('input', { type: 'month', value: s.ay, onchange: e => { if (e.target.value) { s.ay = e.target.value; ciz(); } } });
+  const r = P.aylikPuantaj(veri.puantaj, veri.isciler, s.ay, s.santiyeId), gunler = P.ayGunleri(s.ay);
+  const ucretsiz = r.satirlar.filter(x => x.ucretsiz);
+  const gunToplam = gunler.map((_, j) => r.satirlar.reduce((t, x) => t + (x.gunler[j + 1] || 0), 0));
+  const baslik = `${ayYazi(s.ay)} puantajı · ${s.santiyeId ? santiyeAdi(s.santiyeId) : 'tüm şantiyeler'}`;
+  return [el('div', { class: 'satir filtre yazdirma-yok' }, santiyeSec('Tüm şantiyeler'), ayGir, btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana')),
+    el('div', { class: 'yazdirma-baslik' }, el('h2', {}, baslik), el('p', { class: 'soluk' }, `Hazırlanma tarihi ${tr(bugun)}`)),
+    el('h2', { class: 'yazdirma-yok' }, baslik),
+    el('div', { class: 'izgara' }, [['İşçi', String(r.toplam.isci)], ['Yevmiye (gün)', sayiYazi(r.toplam.yevmiye)], ['Fazla mesai (saat)', sayiYazi(r.toplam.mesai)], ['Tutar (TL)', tl(r.toplam.tutar / 100)]]
+      .map(([a, n]) => kutu(el('div', { class: 'soluk' }, a), el('div', { class: 'sayi' }, n)))),
+    ucretsiz.length ? uyari('s_', `Ücreti girilmemiş günler var: ${ucretsiz.map(x => `${x.ad} (${x.ucretsiz} gün)`).join(', ')}. Tutar bu günler için eksik; İşçiler sekmesinden ücreti girin.`) : null,
+    r.satirlar.length ? el('div', { class: 'tablo cizelge' }, el('table', {},
+      el('thead', {}, el('tr', {}, el('th', {}, 'Ad soyad'), gunler.map(g => el('th', { class: [0, 6].includes(new Date(g + 'T12:00:00Z').getUTCDay()) ? 's hafta-sonu' : 's' }, String(Number(g.slice(8))))),
+        ['Gün', 'Saat', 'Mesai', 'Tutar'].map(b => el('th', { class: 's' }, b)))),
+      el('tbody', {}, r.satirlar.map(x => el('tr', {}, el('td', {}, el('b', {}, x.ad), x.kategori ? el('div', { class: 'soluk' }, x.kategori) : null),
+        gunler.map((_, j) => el('td', { class: 's' }, yevmiyeYazi(x.gunler[j + 1]))),
+        el('td', { class: 's' }, el('b', {}, sayiYazi(x.yevmiye))), el('td', { class: 's' }, sayiYazi(x.saat)), el('td', { class: 's' }, sayiYazi(x.mesai)), el('td', { class: 's' }, tl(x.tutar / 100))))),
+      el('tfoot', {}, el('tr', {}, el('td', {}, 'Toplam'), gunToplam.map(n => el('td', { class: 's' }, n ? sayiYazi(n) : '')),
+        el('td', { class: 's' }, sayiYazi(r.toplam.yevmiye)), el('td', { class: 's' }, sayiYazi(r.toplam.saat)), el('td', { class: 's' }, sayiYazi(r.toplam.mesai)), el('td', { class: 's' }, tl(r.toplam.tutar / 100))))))
+      : kutu(el('span', { class: 'soluk' }, 'Bu ay için puantaj yok.')),
+    el('p', { class: 'soluk' }, 'Tutar = yevmiye × günlük ücret + fazla mesai saati × mesai saat ücreti. Ücret, gün girildiği andaki işçi ücretinden alınır; sonradan ücret değişse eski aylar bozulmaz. Bu çizelge bordronun yerine geçmez.')];
+}
+
+function yemekSayfasi(santiyeSec) {
+  const s = puantajSec;
+  const ayGir = el('input', { type: 'month', value: s.ay, onchange: e => { if (e.target.value) { s.ay = e.target.value; ciz(); } } });
+  const r = P.aylikYemek(veri.yemek_kayitlari, veri.puantaj, s.ay, s.santiyeId);
+  const son = [...veri.yemek_kayitlari].sort((a, b) => String(b.olusturma || '').localeCompare(String(a.olusturma || '')))[0];
+  const girenler = [...new Set(veri.yemek_kayitlari.map(y => y.giren).filter(Boolean))];
+  const yemekForm = form([
+    { ad: 'santiye_id', etiket: 'Şantiye', tip: 'secim', zorunlu: true, secenek: [['', 'Seçin'], ...veri.santiyeler.map(x => [x.id, x.ad])], deger: s.santiyeId || son?.santiye_id || '' },
+    { ad: 'tarih', etiket: 'Tarih', tip: 'tarih', zorunlu: true, deger: bugun },
+    { ad: 'ogun', etiket: 'Öğün', tip: 'secim', secenek: Object.entries(P.OGUNLER), deger: 'ogle' },
+    { ad: 'adet', etiket: 'Yemek sayısı', tip: 'sayi', zorunlu: true },
+    { ad: 'birim_fiyat', etiket: 'Birim fiyat (TL, isteğe bağlı)', tip: 'para', deger: son?.birim_fiyat },
+    { ad: 'yemekci', etiket: 'Yemekçi (cari, isteğe bağlı)', oneri: veri.cariler.map(c => c.ad), deger: son?.cari_id ? cariAdi(son.cari_id) : '' },
+    { ad: 'giren', etiket: 'Sayıyı veren', oneri: girenler, deger: son?.giren || '' },
+    { ad: 'aciklama', etiket: 'Açıklama' },
+  ], 'Yemek sayısını kaydet', async o => {
+    const h = P.dogrulaYemek(o); if (h.length) throw new Error(h.join(' '));
+    let cari_id = null;
+    if (o.yemekci) { const c = veri.cariler.find(x => sadelestirAd(x.ad) === sadelestirAd(o.yemekci)); if (!c) throw new Error(`"${o.yemekci}" adında cari yok. Şantiyeler sayfasından ekleyin veya boş bırakın.`); cari_id = c.id; }
+    const y = { santiye_id: o.santiye_id, tarih: o.tarih, ogun: o.ogun || 'ogle', adet: o.adet, birim_fiyat: o.birim_fiyat, cari_id, giren: o.giren, aciklama: o.aciklama };
+    const var_ = veri.yemek_kayitlari.find(x => x.santiye_id === y.santiye_id && x.tarih === y.tarih && x.ogun === y.ogun);
+    if (var_) { if (!confirm(`${tr(y.tarih)} ${P.OGUNLER[y.ogun]} için ${var_.adet} kayıtlı. ${y.adet} ile değiştirilsin mi?`)) return; await S.guncelle('yemek_kayitlari', var_.id, y); }
+    else await S.ekle('yemek_kayitlari', y);
+    s.ay = y.tarih.slice(0, 7); await yenile();
+  });
+  const baslik = `${ayYazi(s.ay)} yemek dökümü · ${s.santiyeId ? santiyeAdi(s.santiyeId) : 'tüm şantiyeler'}`;
+  const ogunVar = k => r.toplam[k] > 0;
+  const sutun = ['kahvalti', 'ogle', 'aksam'].filter(k => ogunVar(k) || k === 'ogle');
+  const dokum = tablo(['Tarih', ...sutun.map(k => P.OGUNLER[k]), 'Toplam', 'Puantajdaki işçi', 'Tutar (TL)', 'Sayıyı veren', ''],
+    r.gunler.map(g => [tr(g.tarih), ...sutun.map(k => g[k] || ''), el('b', {}, String(g.adet)),
+      g.isci ? (g.kayit.length && g.adet !== g.isci ? el('span', {}, String(g.isci), ' ', rozet(g.adet > g.isci ? 'fazla' : 'eksik', 's_')) : String(g.isci)) : '',
+      g.tutar ? tl(g.tutar / 100) : '', [...new Set(g.kayit.map(k => k.giren).filter(Boolean))].join(', '),
+      g.kayit.length ? el('div', { class: 'satir yazdirma-yok' }, g.kayit.map(k => el('button', { type: 'button', class: 'kucuk tehlike', onclick: () => calistir(() => silOnayli('yemek_kayitlari', k.id, `${tr(k.tarih)} ${P.OGUNLER[k.ogun]} yemek kaydı (${k.adet}) silinsin mi?`)) }, `${P.OGUNLER[k.ogun]} sil`)))
+        : rozet('Girilmedi', 's_')]),
+    { sayisal: [...sutun.map((_, i) => i + 1), sutun.length + 1, sutun.length + 2, sutun.length + 3], bos: 'Bu ay için yemek kaydı yok.',
+      alt: ['Toplam', ...sutun.map(k => String(r.toplam[k])), String(r.toplam.adet), '', r.toplam.tutar ? tl(r.toplam.tutar / 100) : '', '', ''] });
+  return [el('div', { class: 'satir filtre yazdirma-yok' }, santiyeSec('Tüm şantiyeler'), ayGir, btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana')),
+    el('details', { class: 'yazdirma-yok', open: true }, el('summary', {}, 'Günün yemek sayısını gir'), kutu(
+      el('p', { class: 'soluk' }, 'Aynı gün ve öğün için tekrar girerseniz eski sayının yerine geçer. Birim fiyat girilirse ay sonu tutarı da hesaplanır.'), yemekForm)),
+    el('div', { class: 'yazdirma-baslik' }, el('h2', {}, baslik), el('p', { class: 'soluk' }, `Hazırlanma tarihi ${tr(bugun)}`)),
+    el('h2', { class: 'yazdirma-yok' }, baslik),
+    el('div', { class: 'izgara' }, [['Toplam öğün', String(r.toplam.adet)], ['Tutar (TL)', r.toplam.tutar ? tl(r.toplam.tutar / 100) : '—'], ['Yemek girilmemiş iş günü', String(r.toplam.eksikGun)]]
+      .map(([a, n]) => kutu(el('div', { class: 'soluk' }, a), el('div', { class: 'sayi' }, n)))),
+    r.toplam.eksikGun ? uyari('s_', `${r.toplam.eksikGun} gün puantajda işçi var ama yemek sayısı girilmemiş. Listede "Girilmedi" yazan günler.`) : null,
+    dokum,
+    el('p', { class: 'soluk' }, '"Puantajdaki işçi" o gün puantajı girilmiş işçi sayısıdır. Taşeron işçileri puantajda olmayabilir; fark yalnız kontrol içindir.')];
+}
+
+function isciSayfasi() {
+  const s = puantajSec;
+  const d = s.isciDuzen ? veri.isciler.find(x => x.id === s.isciDuzen) : null;
+  if (s.isciDuzen && !d) s.isciDuzen = null;
+  const kategoriler = [...new Set(['Usta', 'Kalfa', 'Düz işçi', ...veri.isciler.map(i => i.kategori).filter(Boolean)])];
+  const isciForm = form([
+    { ad: 'ad', etiket: 'Ad soyad', zorunlu: true, deger: d?.ad },
+    { ad: 'kategori', etiket: 'Kategori', oneri: kategoriler, deger: d?.kategori },
+    { ad: 'gunluk_ucret', etiket: 'Günlük ücret / yevmiye (TL)', tip: 'para', deger: d?.gunluk_ucret },
+    { ad: 'mesai_ucret', etiket: 'Fazla mesai saat ücreti (TL)', tip: 'para', deger: d?.mesai_ucret },
+    { ad: 'santiye_id', etiket: 'Genelde çalıştığı şantiye', tip: 'secim', secenek: [['', 'Belirtilmedi'], ...veri.santiyeler.map(x => [x.id, x.ad])], deger: d?.santiye_id || s.santiyeId || '' },
+    { ad: 'aciklama', etiket: 'Not', deger: d?.aciklama },
+  ], d ? 'Değişikliği kaydet' : 'İşçi ekle', async o => {
+    if (veri.isciler.some(x => x.id !== d?.id && sadelestirAd(x.ad) === sadelestirAd(o.ad))) throw new Error('Bu adla işçi zaten var.');
+    if ((o.gunluk_ucret != null && o.gunluk_ucret < 0) || (o.mesai_ucret != null && o.mesai_ucret < 0)) throw new Error('Ücret eksi olamaz.');
+    const y = { ad: o.ad, kategori: o.kategori, gunluk_ucret: o.gunluk_ucret, mesai_ucret: o.mesai_ucret, santiye_id: o.santiye_id, aciklama: o.aciklama };
+    if (d) {
+      await S.guncelle('isciler', d.id, y);
+      const bos = veri.puantaj.filter(p => p.isci_id === d.id && p.gunluk_ucret == null && sayiOrSifir(p.yevmiye) > 0);
+      if (o.gunluk_ucret != null && bos.length && confirm(`${d.ad} için ücreti boş ${bos.length} puantaj günü var. Yeni ücret bu günlere de yazılsın mı?`))
+        for (const p of bos) await S.guncelle('puantaj', p.id, { gunluk_ucret: o.gunluk_ucret, mesai_ucret: p.mesai_ucret ?? o.mesai_ucret });
+    } else await S.ekle('isciler', { ...y, aktif: true });
+    s.isciDuzen = null; await yenile();
+  }, d ? btn('Vazgeç', () => { s.isciDuzen = null; ciz(); }) : null);
+  const liste = [...veri.isciler].sort((a, b) => (a.aktif === false) - (b.aktif === false) || a.ad.localeCompare(b.ad, 'tr'));
+  return [el('h2', {}, d ? `İşçiyi düzenle: ${d.ad}` : 'Yeni işçi'), kutu(isciForm),
+    el('h2', {}, `İşçiler (${veri.isciler.filter(i => i.aktif !== false).length} aktif)`),
+    tablo(['Ad soyad', 'Kategori', 'Günlük ücret', 'Mesai saat ücreti', 'Şantiye', 'Durum', ''], liste.map(i => [el('b', {}, i.ad), i.kategori || '—', tl(i.gunluk_ucret), tl(i.mesai_ucret), i.santiye_id ? santiyeAdi(i.santiye_id) : '—',
+      i.aktif === false ? rozet('Pasif') : rozet('Aktif', 'y'),
+      el('div', { class: 'satir' }, btn('Düzenle', () => { s.isciDuzen = i.id; ciz(); window.scrollTo(0, 0); }, 'kucuk'),
+        btn(i.aktif === false ? 'Aktif yap' : 'Pasif yap', async () => { await S.guncelle('isciler', i.id, { aktif: i.aktif === false }); await yenile(); }, 'kucuk'),
+        veri.puantaj.some(p => p.isci_id === i.id) ? null : silBtn('isciler', i.id))]),
+      { sayisal: [2, 3], bos: 'Henüz işçi yok. Yukarıdan ekleyin.' }),
+    el('p', { class: 'soluk' }, 'İşten ayrılan işçiyi silmeyin, pasif yapın; geçmiş puantajı korunur. Puantajı olan işçi silinemez.')];
+}
+const sayiOrSifir = v => Number(v || 0);
+
+const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler, faturalar, posta, asistan, puantaj: puantajSayfasi };
+const MENU = [['panel', 'Panel'], ['asistan', 'Asistan'], ['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri'], ['santiyeler', 'Şantiyeler'], ['puantaj', 'Puantaj ve yemek'], ['faturalar', 'Faturalar'], ['posta', 'Posta'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv'], ['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']];
 function ciz() {
   const aktif = ['hesap', 'donem', 'hesapForm', 'limitler'].includes(sayfa[0]) ? 'hesaplar' : sayfa[0] === 'gelen' ? 'aktarim' : sayfa[0] === 'mesajHareket' ? 'sohbetler' : sayfa[0];
   document.getElementById('kok').replaceChildren(

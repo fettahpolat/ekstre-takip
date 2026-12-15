@@ -174,3 +174,8 @@ Panelde **Faturalar** sayfası. EDM'den gelen her fatura postası kendiliğinden
 1. Supabase > **SQL Editor**: `supabase/migrations/008_faturalar.sql` (007'den sonra). Daha önce alınmış EDM postalarından da fatura satırlarını açar.
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (denetime fatura kuralı eklendi).
 3. RAR açıcı `vendor/unrar/` altındadır ve yalnız ayrı bir işçide (Web Worker) çalışır; ek kurulum gerekmez.
+
+### Puantaj ve yemek (009 güncellemesi)
+Panelde **Puantaj ve yemek** sayfası. İşçileri bir kez eklersiniz (ad, kategori, günlük ücret, mesai saat ücreti). Her gün şantiyeyi ve tarihi seçip çalışanları işaretlersiniz; saat boş kalırsa giriş-çıkıştan hesaplanır. Ay sonunda çizelge, toplam yevmiye ve tutar kendiliğinden çıkar, yazdırılabilir. Yemek sayısı şantiye, gün ve öğün başına girilir; aylık toplam ve tutar hesaplanır, puantajdaki işçi sayısıyla karşılaştırılır.
+1. Supabase > **SQL Editor**: `supabase/migrations/009_puantaj_yemek.sql` (008'den sonra). Yalnız yeni tablo ekler.
+2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (sabah denetimine yemek hatırlatması eklendi). Güncellenmezse hatırlatma yalnız panelde görünür.
