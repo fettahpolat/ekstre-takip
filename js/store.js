@@ -15,7 +15,10 @@ if (/^sb_secret_/.test(SUPABASE_KEY) || rol(SUPABASE_KEY) === 'service_role')
   { document.body.textContent = 'GÜVENLİK: config.js içine gizli anahtar yazılmış. Hemen silin ve Supabase panelinden anahtarı yenileyin.'; throw new Error('gizli anahtar'); }
 function rol(k) { try { return JSON.parse(atob(k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role; } catch { return null; } }
 
+// Şifre sıfırlama bağlantısından gelindiyse adres #...type=recovery taşır; kütüphane adresi temizlemeden önce okunur
+let kurtarmaVar = !DENEME && /type=recovery/.test(location.hash);
 const sb = DENEME ? null : window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storage: window.sessionStorage } }) /* sekme kapanınca şifre tekrar istenir */;
+if (sb) sb.auth.onAuthStateChange(olay => { if (olay === 'PASSWORD_RECOVERY') kurtarmaVar = true; });
 const hata = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 
 const LS = 'ekstre-takip-deneme';
@@ -31,6 +34,9 @@ function yaz() { try { localStorage.setItem(LS, JSON.stringify(bellek)); } catch
 export async function oturum() { return DENEME ? { deneme: true } : (await sb.auth.getSession()).data.session; }
 export async function giris(email, password) { hata(await sb.auth.signInWithPassword({ email, password })); }
 export async function cikis() { if (!DENEME) await sb.auth.signOut(); }
+export const kurtarma = () => kurtarmaVar;
+export async function sifreSifirla(email) { hata(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); }
+export async function sifreDegistir(yeni) { hata(await sb.auth.updateUser({ password: yeni })); kurtarmaVar = false; }
 
 export async function hepsiniOku() {
   if (DENEME) return structuredClone(yerel());

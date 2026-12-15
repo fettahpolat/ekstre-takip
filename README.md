@@ -30,6 +30,9 @@ Oran gün içinde geçerli olan satırdan alınır; ay ortasında değişirse he
 - Vergi varsayılanı: bireysel KKDF %15 + BSMV %15; ticari KKDF %0 + BSMV %5. Temmuz 2023 öncesi farklıdır.
 - Döviz hesapları ve borç yapılandırması desteklenmez.
 
+## Şifremi unuttum
+Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir yenileme bağlantısı gönderir. Bağlantı siteyi açar ve "Yeni şifre belirle" ekranı gelir (en az 8 karakter, iki kez). Bağlantı yanlış adrese giderse Supabase > Authentication > URL Configuration'da Site URL ve Redirect URLs site adresini içermelidir.
+
 ## Geliştirme
 `npm test` (veya `node --test tests/*.test.mjs`) · motor değişirse `node tools/fonksiyon-uret.mjs` · veritabanı kuralları için `tests/rls_*_test.sql` (yerel PostgreSQL'de, örn. `psql -f tests/rls_009_test.sql`)
 

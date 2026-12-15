@@ -1703,8 +1703,28 @@ function ciz() {
 async function cik() { await S.cikis(); location.reload(); }
 
 function girisEkrani() {
-  document.getElementById('kok').replaceChildren(el('div', { class: 'kutu giris' }, el('h1', {}, 'Muhasebe Otomasyon'),
-    form([{ ad: 'e', etiket: 'E-posta', zorunlu: true }, { ad: 's', etiket: 'Şifre', tip: 'sifre', zorunlu: true }], 'Giriş yap', async o => { await S.giris(o.e, o.s); await basla(); })));
+  const bilgi = el('p', { class: 'ipucu' });
+  const unuttum = el('button', { type: 'button', onclick: () => calistir(async () => {
+    const e = f.gir.e.value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(e)) throw new Error('Önce e-posta adresini yaz, sonra "Şifremi unuttum"a bas.');
+    unuttum.disabled = true;
+    try { await S.sifreSifirla(e); } finally { unuttum.disabled = false; }
+    bilgi.textContent = 'Bu e-posta kayıtlıysa şifre yenileme bağlantısı gönderildi. Gelen kutunu ve spam klasörünü kontrol et.';
+  }) }, 'Şifremi unuttum');
+  const f = form([{ ad: 'e', etiket: 'E-posta', zorunlu: true }, { ad: 's', etiket: 'Şifre', tip: 'sifre', zorunlu: true }], 'Giriş yap', async o => { await S.giris(o.e, o.s); await basla(); }, unuttum);
+  document.getElementById('kok').replaceChildren(el('div', { class: 'kutu giris' }, el('h1', {}, 'Muhasebe Otomasyon'), f, bilgi));
+}
+// E-postadaki bağlantıyla gelindiğinde yeni şifre belirlenir; şifre yalnızca Supabase'e gider, hiçbir yerde saklanmaz
+function yeniSifreEkrani() {
+  document.getElementById('kok').replaceChildren(el('div', { class: 'kutu giris' }, el('h1', {}, 'Yeni şifre belirle'),
+    form([{ ad: 's1', etiket: 'Yeni şifre (en az 8 karakter)', tip: 'sifre', zorunlu: true }, { ad: 's2', etiket: 'Yeni şifre (tekrar)', tip: 'sifre', zorunlu: true }], 'Şifreyi kaydet', async o => {
+      if (o.s1.length < 8) throw new Error('Şifre en az 8 karakter olmalı.');
+      if (o.s1 !== o.s2) throw new Error('İki şifre aynı değil.');
+      await S.sifreDegistir(o.s1);
+      history.replaceState(null, '', location.pathname);
+      alert('Şifren değişti. Bundan sonra yeni şifrenle giriş yapacaksın.');
+      await basla();
+    })));
 }
 // 30 dakika işlem yapılmazsa oturum kapanır
 let sonHareket = Date.now();
@@ -1712,7 +1732,9 @@ let sonHareket = Date.now();
 if (!S.DENEME) setInterval(async () => { if (Date.now() - sonHareket > 30 * 60000 && await S.oturum()) cik(); }, 60000);
 
 async function basla() {
-  if (!(await S.oturum())) return girisEkrani();
+  const o = await S.oturum();
+  if (!o) return girisEkrani();
+  if (S.kurtarma()) return yeniSifreEkrani();
   await yukle(); ciz();
 }
 basla().catch(e => (document.getElementById('kok').textContent = 'Başlatılamadı: ' + e.message));
