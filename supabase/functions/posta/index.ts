@@ -71,24 +71,137 @@ function icerikTuru(b) {
   return null;
 }
 
+/* ---------- İçerik taraması (virüs kontrolü): dosyanın içine bakar ----------
+   Gerçek bir antivirüs motoru değildir; e-postayla gelen zararlı yazılımların bilinen taşıma yollarını yakalar:
+   arşiv içine gizlenmiş program, şifreli arşiv, makrolu belge, PDF içinde komut/gömülü dosya, RTF içinde nesne, sahte giriş sayfası. */
+const latin1 = (b, bas = 0, son = b.length) => { let s = ''; for (let i = bas; i < Math.min(son, b.length); i += 8192) s += String.fromCharCode(...b.subarray(i, Math.min(i + 8192, son, b.length))); return s; };
+/* ZIP (docx/xlsx dahil) içindeki dosya adları ve şifreli mi? Merkezi dizinden okunur, dosya açılmaz. */
+export function zipIcerik(b) {
+  if (!b || b.length < 22) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let son = -1;
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { son = i; break; }
+  if (son < 0) return null;
+  const adet = v.getUint16(son + 10, true); let o = v.getUint32(son + 16, true);
+  const adlar = []; let sifreli = false;
+  for (let k = 0; k < adet && o + 46 <= b.length && v.getUint32(o, true) === 0x02014b50; k++) {
+    if (v.getUint16(o + 8, true) & 1) sifreli = true;
+    const n = v.getUint16(o + 28, true), e = v.getUint16(o + 30, true), c = v.getUint16(o + 32, true);
+    adlar.push(new TextDecoder().decode(b.subarray(o + 46, o + 46 + n)));
+    o += 46 + n + e + c;
+  }
+  return { adlar, sifreli };
+}
+export function icerikTara(ad, b) {
+  if (!b || !b.length) return null;
+  const uz = uzanti(ad), ic = icerikTuru(b);
+  if (ic === 'zip') {
+    const z = zipIcerik(b);
+    if (z) {
+      if (z.sifreli) return ['tehlikeli', 'Şifreli arşiv: virüs taramasından kaçmak için kullanılır, göndereni arayıp teyit etmeden açmayın'];
+      const prog = z.adlar.find(x => CALISTIRILABILIR.has(uzanti(x)) || MAKROLU.has(uzanti(x)));
+      if (prog) return ['tehlikeli', `Arşivin içinde program veya makrolu dosya var: ${prog.split('/').pop()}`];
+      if (z.adlar.some(x => /vbaProject\.bin$/i.test(x))) return ['tehlikeli', 'Belgenin içinde gizli makro var'];
+      if (z.adlar.some(x => /oleObject|activeX/i.test(x)) && !ARSIV.has(uz)) return ['supheli', 'Belgenin içinde gömülü nesne var'];
+      if (ARSIV.has(uz) && z.adlar.length && z.adlar.every(x => /\.(pdf|jpe?g|png|xml|xlsx|docx|txt|csv)$/i.test(x) || x.endsWith('/'))) return ['temiz_arsiv', null];
+      const ic2 = z.adlar.find(x => ARSIV.has(uzanti(x)) || SAYFA.has(uzanti(x)));
+      if (ic2) return ['supheli', `Arşivin içinde başka arşiv veya web sayfası var: ${ic2.split('/').pop()}`];
+    }
+  }
+  if (ic === 'pdf') {
+    const t = latin1(b, 0, 4 * 1024 * 1024);
+    if (/\/Launch\b/.test(t)) return ['tehlikeli', 'PDF açılınca program çalıştırmaya çalışıyor (/Launch)'];
+    if (/\/EmbeddedFile\b/.test(t) && /\.(exe|scr|js|vbs|bat|cmd|hta|ps1|jar|lnk)\b/i.test(t)) return ['tehlikeli', 'PDF içine program gömülmüş'];
+    if (/\/(JavaScript|JS)\b/.test(t)) return ['supheli', 'PDF içinde komut (JavaScript) var'];
+    if (/\/EmbeddedFile\b/.test(t)) return ['supheli', 'PDF içinde gömülü dosya var'];
+  }
+  if (ic === 'ole') {
+    const t = latin1(b, 0, 8 * 1024 * 1024);
+    if (/_VBA_PROJECT|VBA[\s\S]{0,40}dir|Attribute VB_/.test(t)) return ['tehlikeli', 'Eski Office belgesinde makro var'];
+  }
+  const bas = latin1(b, 0, 2 * 1024 * 1024);
+  if (/^\s*\{\\rt/.test(bas) && /\\objdata|\\object\b/.test(bas)) return ['tehlikeli', 'RTF belgesinde gömülü nesne var (bilinen saldırı yolu)'];
+  if ((SAYFA.has(uz) || ic === 'html') && /<input[^>]+type\s*=\s*["']?password|<form[^>]+action\s*=\s*["']?https?:/i.test(bas)) return ['tehlikeli', 'Ek, şifre isteyen sahte bir giriş sayfası'];
+  return null;
+}
+
 /* Tek ekin riski */
-export function ekRiski({ ad, tur = '', boyut = 0, ilkBaytlar } = {}) {
+export function ekRiski({ ad, tur = '', boyut = 0, ilkBaytlar, icerik, virus } = {}) {
   const adTemiz = String(ad || 'adsız').replace(/[‎‏‪-‮⁦-⁩]/g, '');   // yönü ters çeviren gizli karakterler
   const uz = uzanti(adTemiz), ic = icerikTuru(ilkBaytlar);
   const r = (risk, neden) => ({ ad: adTemiz, tur, boyut, uzanti: uz, risk, neden, muhasebe: risk === 'guvenli' && MUHASEBE.has(uz) });
   if (adTemiz !== String(ad || 'adsız')) return r('tehlikeli', 'Dosya adında uzantıyı gizleyen yön karakteri var');
+  if (virus?.zararli > 0) return r('tehlikeli', `Virüs veritabanında zararlı olarak kayıtlı (${virus.zararli} antivirüs)`);
   if (ic === 'exe') return r('tehlikeli', 'Dosyanın içi bir program (adı ne olursa olsun açmayın)');
   if (CALISTIRILABILIR.has(uz)) return r('tehlikeli', `.${uz} dosyası açılınca program çalıştırır`);
   const parcalar = adTemiz.toLowerCase().split('.').slice(1);
   if (parcalar.length >= 2 && CALISTIRILABILIR.has(parcalar.at(-1))) return r('tehlikeli', 'Çift uzantı: belge gibi görünen program');
   if (MAKROLU.has(uz)) return r('tehlikeli', 'Makro içeren Office dosyası');
+  const tarama = icerik ? icerikTara(adTemiz, icerik) : null;
+  if (tarama && tarama[0] !== 'temiz_arsiv') return r(tarama[0], tarama[1]);
   if (SAYFA.has(uz) || ic === 'html') return r('supheli', 'Web sayfası eki: sahte giriş sayfası olabilir');
+  if (ARSIV.has(uz) && tarama?.[0] === 'temiz_arsiv') return r('guvenli', null);
   if (ARSIV.has(uz)) return r('supheli', 'Sıkıştırılmış dosya: içi kontrol edilemedi, açmadan önce göndereni teyit edin');
   if (ESKI_OFIS.has(uz) || ic === 'ole') return r('supheli', 'Eski Office biçimi makro taşıyabilir');
   if (uz === 'pdf' && ic && ic !== 'pdf') return r('supheli', 'Adı PDF ama içi PDF değil');
   if ((uz === 'jpg' || uz === 'jpeg') && ic && ic !== 'jpg') return r('supheli', 'Adı resim ama içi farklı');
   if (uz === 'png' && ic && ic !== 'png') return r('supheli', 'Adı resim ama içi farklı');
   return r('guvenli', null);
+}
+
+/* Bankaların ve kamu kurumlarının gerçek alan adları: bunlara benzeyen ama aynı olmayan adresler sahte sayılır */
+export const RESMI_ALANLAR = ['ziraatbank.com.tr', 'ziraatkatilim.com.tr', 'garantibbva.com.tr', 'garanti.com.tr', 'yapikredi.com.tr', 'vakifbank.com.tr', 'vakifkatilim.com.tr', 'isbank.com.tr',
+  'akbank.com', 'halkbank.com.tr', 'qnb.com.tr', 'qnbfinansbank.com', 'denizbank.com', 'enpara.com', 'teb.com.tr', 'ing.com.tr', 'kuveytturk.com.tr', 'albaraka.com.tr', 'turkiyefinans.com.tr',
+  'sekerbank.com.tr', 'odeabank.com.tr', 'fibabanka.com.tr', 'gib.gov.tr', 'sgk.gov.tr', 'turkiye.gov.tr', 'ptt.gov.tr', 'hmb.gov.tr', 'edm.com.tr', 'edmbilisim.com.tr', 'hepsiburada.com', 'trendyol.com'];
+const RISKLI_UZANTI = new Set(['zip', 'mov', 'top', 'xyz', 'click', 'loan', 'work', 'rest', 'gq', 'tk', 'ml', 'cf', 'ga', 'cam', 'quest', 'sbs', 'cfd', 'icu', 'buzz', 'monster']);
+const kok = d => { const p = String(d || '').split('.'); const i = p.length >= 3 && /^(com|net|org|gov|edu|k12|bel|av|gen|biz|info|web|tv)$/.test(p.at(-2)) ? -3 : -2; return p.slice(i)[0] || ''; };
+const resmiMi = d => RESMI_ALANLAR.some(r => d === r || d.endsWith('.' + r));
+/* Alan adı sahte mi? Türkçe dışı benzer harfler (Kiril "а" gibi), punycode, resmi bir alana çok benzeyen ad */
+export function sahteAlan(d, kendiAlanlar = []) {
+  d = String(d || '').toLowerCase().trim();
+  if (!d) return null;
+  if (/[^\x00-\x7f]/.test(d) || d.split('.').some(x => x.startsWith('xn--'))) return 'Alan adında Latin harfine benzeyen yabancı harfler var (punycode / Kiril): taklit adres';
+  if (resmiMi(d) || kendiAlanlar.some(k => d === k || d.endsWith('.' + k))) return null;
+  const k = kok(d);
+  for (const r of [...RESMI_ALANLAR, ...kendiAlanlar]) {
+    const rk = kok(r);
+    if (rk.length < 4) continue;
+    const u = uzaklik(k, rk);
+    if (k !== rk && u > 0 && u <= (rk.length >= 8 ? 2 : 1)) return `Alan adı ${r} adresine çok benziyor ama aynı değil (${d})`;
+    if (k === rk && d !== r) return `Alan adı ${r} ile aynı adı taşıyor ama uzantısı farklı (${d})`;
+    if (k !== rk && rk.length >= 6 && k.includes(rk)) return `Alan adı ${r} markasını taşıyor ama resmi adresi değil (${d})`;
+  }
+  return null;
+}
+/* HTML içindeki bağlantılar: görünen yazı bir adres gösterip başka yere gidiyor mu, sahte alana gidiyor mu? */
+export function baglantiKontrol(html = '', kendiAlanlar = []) {
+  const sorun = [];
+  const re = /<a\b[^>]*href\s*=\s*["']?([^"' >]+)[^>]*>([\s\S]*?)<\/a>/gi; let m, sayi = 0;
+  while ((m = re.exec(String(html))) && sayi++ < 300) {
+    const hedef = (/^https?:\/\/([^/:?#]+)/i.exec(m[1]) || [])[1]?.toLowerCase();
+    if (!hedef) continue;
+    const yazi = m[2].replace(/<[^>]+>/g, '').trim().toLowerCase();
+    const gorunen = (/(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})/.exec(yazi) || [])[1];
+    if (gorunen && gorunen.replace(/^www\./, '') !== hedef.replace(/^www\./, '') && !hedef.endsWith('.' + gorunen.replace(/^www\./, '')))
+      sorun.push(`Bağlantı "${gorunen}" gösteriyor ama ${hedef} adresine gidiyor`);
+    const s = sahteAlan(hedef, kendiAlanlar);
+    if (s) sorun.push('Bağlantı: ' + s);
+    if (RISKLI_UZANTI.has(hedef.split('.').pop())) sorun.push(`Bağlantı riskli uzantılı bir alana gidiyor (${hedef})`);
+  }
+  return [...new Set(sorun)].slice(0, 5);
+}
+
+/* Gmail'deki gibi kategori: kural tabanlı, kullanıcı elle değiştirebilir */
+export const KATEGORILER = { birincil: 'Birincil', fatura: 'Faturalar', banka: 'Banka', resmi: 'Resmi kurum', santiye: 'Şantiye ve tedarikçi', bildirim: 'Bildirim ve reklam' };
+export function kategoriBul(p = {}) {
+  const adres = String(p.gonderen_adres || p.gonderen?.adres || '').toLowerCase(), d = alanAdi(adres);
+  const t = n(`${p.gonderen_ad || p.gonderen?.ad || ''} ${p.konu || ''} ${p.onizleme || ''}`);
+  if (/e-?fatura|e-?arsiv|fatura(niz)?\b|invoice|irsaliye|edm|uyumsoft|logo e|izibiz|foriba|qnb e-?solutions/.test(t) || /edm|efatura|earsiv|uyumsoft|izibiz/.test(d)) return 'fatura';
+  if (/\.gov\.tr$|\.bel\.tr$|\.k12\.tr$/.test(d) || /\b(sgk|gelir idaresi|vergi dairesi|belediye|noter|tebligat|e-?devlet|icra|mahkeme|uyap|tapu|kep)\b/.test(t)) return 'resmi';
+  if (RESMI_ALANLAR.slice(0, 22).some(r => d === r || d.endsWith('.' + r)) || /\b(banka|bankasi|hesap ozeti|ekstre|dekont|kredi karti|eft|havale|fast)\b/.test(t)) return 'banka';
+  if (/\b(beton|demir|celik|nalbur|insaat|yapi denetim|hakedis|irsaliye|teklif|siparis|metraj|santiye|tesisat|elektrik malzeme|hirdavat|kereste|cimento)\b/.test(t)) return 'santiye';
+  if (/^(no-?reply|noreply|bilgi|info|bulten|newsletter|kampanya|news|marketing|notification|bildirim)/.test(adres.split('@')[0]) || /\b(kampanya|indirim|firsat|abonelik|bulten|unsubscribe|abonelikten cik)\b/.test(t)) return 'bildirim';
+  return 'birincil';
 }
 
 const ENGEL = 100;
@@ -118,15 +231,22 @@ export function postaAnaliz(p = {}, kurallar = {}) {
     else if (b.spam.puan != null && b.spam.puan >= 3) puan += ekle(15, `İstenmeyen posta puanı yüksekçe (${b.spam.puan})`);
     if (/^\s*\*{3}spam\*{3}/i.test(p.konu || '')) puan += ekle(30, 'Konu "***SPAM***" ile işaretli');
 
-    // Kendi alan adımıza benzeyen sahte alan (germbainsaat.com yerine germba1nsaat.com gibi)
-    for (const k of (kurallar.kendiAlanlar || []).filter(Boolean)) {
-      const d = uzaklik(alan, k.toLowerCase());
-      if (alan && alan !== k.toLowerCase() && d > 0 && d <= 2) puan += ekle(50, `Alan adı ${k} adresine çok benziyor ama aynı değil (${alan})`);
-    }
+    // Sahte alan adı: kendi alanımıza veya bir banka/kurum alanına benzeyen, yabancı harfli, riskli uzantılı adresler
+    const kendi = (kurallar.kendiAlanlar || []).filter(Boolean).map(x => x.toLowerCase());
+    const sahte = sahteAlan(alan, kendi);
+    if (sahte) puan += ekle(50, sahte);
+    if (alan && RISKLI_UZANTI.has(alan.split('.').pop())) puan += ekle(15, `Gönderen riskli uzantılı bir alan adı kullanıyor (.${alan.split('.').pop()})`);
     // Banka / kamu kurumu adıyla ücretsiz veya alakasız adresten gelen posta
-    // (kurumsal alan adlarında taklidi DMARC/SPF yakalar; burada yalnız ücretsiz posta adresleri)
     if (KURUM.test(ad) && UCRETSIZ.has(alan))
       puan += ekle(35, `Gönderen adı "${p.gonderen?.ad}" bir kurum gibi görünüyor ama adres ${alan || 'belirsiz'}`);
+    else if (KURUM.test(ad) && alan && b.dmarc !== 'pass' && !resmiMi(alan) && !sahte && /\b(banka|bankasi|gelir idaresi|sgk|e-?devlet)\b/.test(ad))
+      puan += ekle(20, `Gönderen adı bir banka veya kurum adı taşıyor ama adres kurumun resmi alanı değil (${alan})`);
+    // Kendi şirketimizin adıyla dışarıdan gelen posta (CEO / muhasebe taklidi)
+    if (kendi.length && alan && !kendi.includes(alan) && kendi.some(k => kok(k).length >= 4 && ad.replace(/[^a-z0-9]/g, '').includes(kok(k))))
+      puan += ekle(30, `Gönderen adı şirketimizin adını taşıyor ama adres dışarıdan (${alan})`);
+    // Görünen adda Kiril / Yunan harfi (taklit)
+    if (/[Ͱ-ϿЀ-ӿ]/.test(p.gonderen?.ad || '')) puan += ekle(20, 'Gönderen adında Latin harfine benzeyen yabancı harfler var');
+    for (const b_ of baglantiKontrol(p.html, kendi)) puan += ekle(/gidiyor$|gidiyor \(/.test(b_) && !/sahte|benziyor|markasını|yabancı/.test(b_) ? 20 : 30, b_);
     // Ad kısmına başka bir e-posta adresi yazılmış
     const adAdres = /[\w.+-]+@([\w-]+\.[\w.-]+)/.exec(p.gonderen?.ad || '');
     if (adAdres && adAdres[1].toLowerCase() !== alan) puan += ekle(25, `Görünen ad başka bir adres taşıyor (${adAdres[0]})`);
@@ -138,12 +258,14 @@ export function postaAnaliz(p = {}, kurallar = {}) {
       puan += ekle(30, 'IBAN / hesap değişikliği bildiriyor: ödeme yapmadan önce kişiyi telefonla arayıp teyit edin');
     if (/(sifre|parola|password|hesabiniz (askiya|kapatil|bloke)|dogrulayin|verify your|confirm your account|giris yapin)/.test(govde))
       puan += ekle(15, 'Şifre veya hesap doğrulama istiyor');
+    if (/(acil|bugun|hemen|derhal|urgent)[^.]{0,60}(odeme|havale|eft|transfer)|(odeme|havale|eft)[^.]{0,60}(acil|bugun|hemen|derhal)/.test(govde))
+      puan += ekle(10, 'Acele ödeme istiyor: dolandırıcıların sık kullandığı bir baskı yöntemi');
     if (/https?:\/\/(\d{1,3}\.){3}\d{1,3}|https?:\/\/(bit\.ly|tinyurl\.com|t\.co|goo\.gl|cutt\.ly|is\.gd|shorturl\.at)\//.test(govde))
       puan += ekle(10, 'Kısaltılmış veya IP adresli bağlantı içeriyor');
   }
   puan = Math.min(puan, 99);
   const seviye = tehlikeliEk.length || puan >= 60 ? 'tehlikeli' : supheliEk.length || puan >= 30 ? 'supheli' : 'temiz';
-  return { seviye, puan, guvenilir, nedenler, ekler, ...b };
+  return { seviye, puan, guvenilir, nedenler: [...new Set(nedenler)], ekler, ...b, kategori: kategoriBul({ gonderen: p.gonderen, konu: p.konu, onizleme: String(p.metin || '').slice(0, 300) }) };
 }
 
 /* Karantinaya alınacak mı? Tehlikeli ve engelli postalar gelen kutusundan karantina klasörüne taşınır (silinmez). */
@@ -196,23 +318,28 @@ export async function karantinaKlasoru(imap) {
 }
 
 /* Tek postayı inceler ve kaydeder. Döner: { satir, belgeler: n, karantina: bool } */
-export async function postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar, klasor, uid, uidvalidity, kaynak, karantinaYolu }) {
+export async function postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar, klasor, uid, uidvalidity, kaynak, karantinaYolu, virusSorgu }) {
   const ozet = await sha256(kaynak);
   if (await db.postaVar(hesap, ozet)) return { atlandi: true };
   const p = await ayristir(kaynak);
   const ekler = (p.attachments || []).map(a => ({ ad: temizAd(a.filename), tur: a.mimeType || '', boyut: baytlar(a.content).byteLength, ilkBaytlar: baytlar(a.content).slice(0, 64), icerik: baytlar(a.content) }));
   const metin = p.text || htmldenMetin(p.html || '');
-  const a = postaAnaliz({ gonderen: { ad: p.from?.name, adres: p.from?.address }, yanitla: p.replyTo?.[0]?.address, konu: p.subject, metin, basliklar: basliklar(p),
-    ekler: ekler.map(({ icerik, ...e }) => e) }, kurallar);
+  // İsteğe bağlı virüs veritabanı sorgusu: yalnız dosyanın SHA-256 özeti gönderilir, dosyanın kendisi gönderilmez
+  for (const e of ekler) {
+    e.sha256 = await sha256(e.icerik);
+    if (virusSorgu && e.boyut > 0) { try { e.virus = await virusSorgu(e.sha256); } catch { e.virus = null; } }
+  }
+  const a = postaAnaliz({ gonderen: { ad: p.from?.name, adres: p.from?.address }, yanitla: p.replyTo?.[0]?.address, konu: p.subject, metin, html: p.html || '', basliklar: basliklar(p),
+    ekler: ekler.map(e => ({ ...e, icerik: e.boyut <= ENCOK_EK ? e.icerik : undefined })) }, kurallar);
 
   // Muhasebe ekleri: yalnız posta tehlikeli/engelli değilse ve ek güvenliyse arşive girer
   const ekKayit = [];
   let belgeSayisi = 0;
   for (let i = 0; i < ekler.length; i++) {
-    const e = ekler[i], r = a.ekler[i], kayit = { ad: r.ad, tur: r.tur, boyut: r.boyut, risk: r.risk, neden: r.neden, belge_id: null };
+    const e = ekler[i], r = a.ekler[i], kayit = { ad: r.ad, tur: r.tur, boyut: r.boyut, risk: r.risk, neden: r.neden, belge_id: null, virus: e.virus ? { zararli: e.virus.zararli || 0, toplam: e.virus.toplam || 0 } : undefined };
     const uz = uzanti(r.ad);
     if (r.muhasebe && !karantinaMi(a) && e.boyut > 0 && e.boyut <= ENCOK_EK) {
-      const dOzet = await sha256(e.icerik);
+      const dOzet = e.sha256;
       let belge = await db.belgeBul(dOzet);
       if (!belge) {
         const tarih = (p.date ? new Date(p.date) : new Date()).toISOString();
@@ -240,7 +367,7 @@ export async function postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar
     mesaj_kimligi: p.messageId || null, tarih: p.date ? new Date(p.date).toISOString() : null,
     gonderen_ad: p.from?.name || null, gonderen_adres: p.from?.address || null, alici: (p.to || []).map(x => x.address).filter(Boolean).join(', ').slice(0, 500) || null,
     konu: String(p.subject || '').slice(0, 500), onizleme: metin.replace(/\s+/g, ' ').trim().slice(0, 300), boyut: kaynak.byteLength ?? kaynak.length,
-    ekler: ekKayit, seviye: a.seviye,
+    ekler: ekKayit, seviye: a.seviye, kategori: a.kategori,
     guvenlik: { puan: a.puan, nedenler: a.nedenler, spf: a.spf, dkim: a.dkim, dmarc: a.dmarc, spam: a.spam, guvenilir: !!a.guvenilir, karantina: karantina || klasor === karantinaYolu },
   };
   await db.postaEkle(satir);
@@ -248,7 +375,7 @@ export async function postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar
 }
 
 /* Yeni postaları tarar. durum: { uidvalidity, son_uid } (ayarlar tablosunda saklanır). enCok: bir çalışmada işlenecek posta sayısı. */
-export async function tara({ imap, ayristir, db, hesap, kullanici, kurallar = {}, enCok = 30, ilkGun = 30 }) {
+export async function tara({ imap, ayristir, db, hesap, kullanici, kurallar = {}, enCok = 30, ilkGun = 30, virusSorgu }) {
   const ozet = { yeni: 0, karantina: 0, belge: 0, atlanan: 0, hata: [] };
   const karantinaYolu = await karantinaKlasoru(imap);
   const kilit = await imap.getMailboxLock('INBOX');
@@ -268,7 +395,7 @@ export async function tara({ imap, ayristir, db, hesap, kullanici, kurallar = {}
         const d = await imap.download(String(uid), undefined, { uid: true });
         const parcalar = []; for await (const c of d.content) parcalar.push(c);
         const kaynak = new Uint8Array(parcalar.reduce((t, c) => t + c.length, 0)); let o = 0; for (const c of parcalar) { kaynak.set(c, o); o += c.length; }
-        const r = await postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar, klasor: 'INBOX', uid, uidvalidity, kaynak, karantinaYolu });
+        const r = await postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar, klasor: 'INBOX', uid, uidvalidity, kaynak, karantinaYolu, virusSorgu });
         if (r.atlandi) ozet.atlanan++; else { ozet.yeni++; ozet.belge += r.belgeler; if (r.karantina) ozet.karantina++; }
       } catch (e) {
         // Hatalı posta bir sonraki taramada yeniden denenir; 3 kez olmazsa atlanır (kuyruğu tıkamasın diye)
@@ -365,10 +492,27 @@ export async function tasi({ imap, klasor, uid, hedef }) {
   } finally { kilit.release(); }
 }
 
+/* Çöp kutusu klasörü: sunucunun işaretlediği \Trash klasörü, yoksa "INBOX.Trash" (gerekirse oluşturulur) */
+export async function copKlasoru(imap) {
+  const liste = await imap.list();
+  const var_ = liste.find(k => k.specialUse === '\\Trash') || liste.find(k => /(^|[./])(trash|çöp|cop|deleted items|deleted messages)$/i.test(k.path));
+  if (var_) return var_.path;
+  const ayrac = liste.find(k => k.path.toUpperCase() === 'INBOX')?.delimiter || '.';
+  const yol = ayrac === '.' || liste.some(k => k.path.toUpperCase().startsWith('INBOX' + ayrac)) ? `INBOX${ayrac}Trash` : 'Trash';
+  try { await imap.mailboxCreate(yol); } catch (e) { if (!/exist/i.test(e.message || '')) throw e; }
+  return yol;
+}
+/* Postayı sunucudan kalıcı siler (yalnız çöp kutusundaki posta için çağrılır) */
+export async function kaliciSil({ imap, klasor, uid }) {
+  const kilit = await imap.getMailboxLock(klasor);
+  try { await imap.messageDelete(String(uid), { uid: true }); } finally { kilit.release(); }
+}
+
 /* ===== Posta fonksiyonu (Supabase Edge Function: posta) =====
    Gizli anahtarlar (Supabase > Edge Functions > Secrets), değerlerini yalnız Fettah girer:
    POSTA_SUNUCU (mail.germbainsaat.com), POSTA_KULLANICI (info@germbainsaat.com), POSTA_SIFRE, isteğe bağlı POSTA_PORT (993),
-   CRON_SECRET (bildirim ile aynı), isteğe bağlı TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID (karantina uyarısı), PANEL_ADRESI. */
+   CRON_SECRET (bildirim ile aynı), isteğe bağlı TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID (karantina uyarısı), PANEL_ADRESI,
+   isteğe bağlı VIRUSTOTAL_KEY (eklerin yalnız SHA-256 özeti sorulur; dosyanın kendisi gönderilmez). */
 const env = (a) => Deno.env.get(a) || '';
 const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default || env('SUPABASE_SERVICE_ROLE_KEY');
 const izinli = () => (env('PANEL_ADRESI') || 'https://fettahpolat.github.io').split(',').map(s => s.trim());
@@ -390,6 +534,21 @@ function vtBagdastir(db, kullanici) {
     kutuEkle: async (s) => { al(await db.from('gelen_kutusu').insert(s)); },
     ayarOku: async (k) => (al(await db.from('ayarlar').select('deger').eq('user_id', kullanici).eq('anahtar', k).limit(1)) || [])[0]?.deger,
     ayarYaz: async (k, v) => { al(await db.from('ayarlar').upsert({ user_id: kullanici, anahtar: k, deger: v }, { onConflict: 'user_id,anahtar' })); },
+  };
+}
+
+/* Virüs veritabanı: yalnız özet (hash) sorulur. Anahtar yoksa sorgu yapılmaz, yerel içerik taraması yine çalışır. */
+function virusSorgusu() {
+  const k = env('VIRUSTOTAL_KEY');
+  if (!k) return undefined;
+  let kalan = 4;   // ücretsiz anahtar dakikada 4 sorguya izin verir
+  return async (ozet) => {
+    if (kalan-- <= 0) return null;
+    const r = await fetch(`https://www.virustotal.com/api/v3/files/${ozet}`, { headers: { 'x-apikey': k } });
+    if (r.status === 404) return { zararli: 0, toplam: 0, bilinmiyor: true };
+    if (!r.ok) return null;
+    const st = (await r.json())?.data?.attributes?.last_analysis_stats || {};
+    return { zararli: (st.malicious || 0) + (st.suspicious || 0), toplam: Object.values(st).reduce((a, b) => a + (Number(b) || 0), 0) };
   };
 }
 
@@ -430,7 +589,7 @@ Deno.serve(async (istek) => {
     if (islem === 'tara') {
       const k = (await vt.ayarOku('posta_kurallari')) || {};
       const kurallar = { engelli: k.engelli || [], guvenilir: k.guvenilir || [], kendiAlanlar: [hesap.split('@')[1], ...(k.kendiAlanlar || [])] };
-      const r = await tara({ imap, ayristir, db: vt, hesap, kullanici: sahip, kurallar, enCok: Number(govde.enCok) || 30 });
+      const r = await tara({ imap, ayristir, db: vt, hesap, kullanici: sahip, kurallar, enCok: Number(govde.enCok) || 30, virusSorgu: virusSorgusu() });
       if (r.karantina) await telegramUyar(`🛡️ Posta güvenliği: ${r.karantina} tehlikeli/engelli posta karantinaya alındı (${hesap}). Muhasebe Otomasyon > Posta > Karantina bölümünden bakabilirsiniz.`);
       return cevap(r);
     }
@@ -456,6 +615,31 @@ Deno.serve(async (istek) => {
       const yeniUid = await tasi({ imap, klasor: s.klasor, uid: s.uid, hedef });
       al(await db.from('postalar').update({ klasor: hedef, uid: yeniUid, guvenlik: { ...s.guvenlik, karantina: hedef !== 'INBOX', elle: true } }).eq('id', s.id));
       return cevap({ tamam: true, klasor: hedef, uid: yeniUid });
+    }
+    // Çöp kutusu, geri alma ve kalıcı silme: tek posta (id) ya da toplu (ids, en çok 100)
+    if (['cop', 'geri', 'kalici_sil'].includes(islem)) {
+      const idler = (Array.isArray(govde.ids) ? govde.ids : [govde.id]).filter(Boolean).slice(0, 100);
+      const satirlar = al(await db.from('postalar').select('*').eq('user_id', sahip).in('id', idler)) || [];
+      const cop = islem === 'geri' ? null : await copKlasoru(imap);
+      let tamam = 0; const hatalar = [];
+      for (const s of satirlar) {
+        try {
+          if (islem === 'cop') {
+            const yeniUid = s.uid && s.klasor !== cop ? await tasi({ imap, klasor: s.klasor, uid: s.uid, hedef: cop }) : s.uid;
+            al(await db.from('postalar').update({ klasor: cop, uid: yeniUid, cop: new Date().toISOString(), arsiv: false, guvenlik: { ...s.guvenlik, onceki_klasor: s.klasor } }).eq('id', s.id));
+          } else if (islem === 'geri') {
+            const hedef = s.guvenlik?.onceki_klasor || 'INBOX';
+            const yeniUid = s.uid && s.klasor !== hedef ? await tasi({ imap, klasor: s.klasor, uid: s.uid, hedef }) : s.uid;
+            al(await db.from('postalar').update({ klasor: hedef, uid: yeniUid, cop: null }).eq('id', s.id));
+          } else {
+            if (!s.cop) throw new Error('Kalıcı silme yalnız çöp kutusundaki posta için yapılır');
+            if (s.uid) await kaliciSil({ imap, klasor: s.klasor, uid: s.uid });
+            al(await db.from('postalar').delete().eq('id', s.id));
+          }
+          tamam++;
+        } catch (e) { hatalar.push(String(e?.message || e)); }
+      }
+      return cevap({ tamam, hatalar });
     }
     return cevap({ hata: 'bilinmeyen işlem' }, 400);
   } catch (e) {

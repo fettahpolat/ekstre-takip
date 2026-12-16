@@ -33,7 +33,7 @@ function el(tag, ozellik = {}, ...cocuk) {
     else if (k === 'class') n.className = v;
     else if (k in n && k !== 'list') n[k] = v; else n.setAttribute(k, v);
   }
-  n.append(...cocuk.flat().filter(c => c !== null && c !== undefined && c !== false));
+  n.append(...cocuk.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false));
   return n;
 }
 const tl = x => (x === null || x === undefined ? '—' : Number(x).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -1160,7 +1160,7 @@ const sadelestirAd = x => String(x || '').trim().toLocaleLowerCase('tr').replace
 
 /* ---------- Posta: Germba e-postası. Tarama Supabase'deki "posta" fonksiyonunda yapılır; panel sonucu gösterir.
    İçerik düz metin olarak getirilir: HTML, betik ve uzak resimler hiçbir zaman çalıştırılmaz. ---------- */
-let postaSec = { klasor: 'gelen', seviye: '', ara: '', acik: null }, postaIcerik = {}, postaMesaj = null;
+let postaSec = { klasor: 'gelen', seviye: '', ara: '', acik: null, kategori: 'birincil', sayfa: 0, secili: new Set() }, postaIcerik = {}, postaMesaj = null;
 const SEVIYE_SINIF = { temiz: 'y', supheli: 's_', tehlikeli: 'k', engelli: 'k' };
 const postaKurallari = () => veri.ayarlar.find(a => a.anahtar === 'posta_kurallari')?.deger || { engelli: [], guvenilir: [] };
 const karantinada = p => /karantina/i.test(p.klasor || '');
@@ -1194,7 +1194,16 @@ async function postaDeneme(g) {
   }
   if (g.islem === 'getir') return { metin: veri.postalar.find(p => p.id === g.id)?.onizleme || '' };
   if (g.islem === 'tasi') { const hedef = g.hedef === 'karantina' ? 'INBOX.Karantina' : 'INBOX'; const p = veri.postalar.find(x => x.id === g.id); await S.guncelle('postalar', g.id, { klasor: hedef, guvenlik: { ...p.guvenlik, karantina: hedef !== 'INBOX', elle: true } }); return { tamam: true }; }
-  if (g.islem === 'test') return { tamam: true, hesap: 'info@germbainsaat.com (deneme)', klasorler: ['INBOX', 'INBOX.Karantina'] };
+  if (g.islem === 'test') return { tamam: true, hesap: 'info@germbainsaat.com (deneme)', klasorler: ['INBOX', 'INBOX.Karantina', 'INBOX.Trash'] };
+  if (['cop', 'geri', 'kalici_sil'].includes(g.islem)) {
+    for (const id of g.ids || [g.id]) {
+      const p = veri.postalar.find(x => x.id === id); if (!p) continue;
+      if (g.islem === 'cop') await S.guncelle('postalar', id, { klasor: 'INBOX.Trash', cop: new Date().toISOString(), arsiv: false, guvenlik: { ...p.guvenlik, onceki_klasor: p.klasor } });
+      else if (g.islem === 'geri') await S.guncelle('postalar', id, { klasor: p.guvenlik?.onceki_klasor || 'INBOX', cop: null });
+      else if (p.cop) await S.sil('postalar', id);
+    }
+    return { tamam: (g.ids || [g.id]).length, hatalar: [] };
+  }
   return {};
 }
 async function kuralEkle(liste, deger) {
@@ -1202,73 +1211,190 @@ async function kuralEkle(liste, deger) {
   const k = postaKurallari(), digeri = liste === 'engelli' ? 'guvenilir' : 'engelli';
   await ayarYaz('posta_kurallari', { ...k, [liste]: [...new Set([...(k[liste] || []), deger])], [digeri]: (k[digeri] || []).filter(x => x !== deger) });
 }
+/* Gmail tarzı yardımcılar: yıldız, önemli, okundu, arşiv, kategori panelde tutulur (sunucudaki postaya dokunmaz);
+   çöp kutusu, geri alma ve kalıcı silme sunucuda da yapılır. */
+const copte = p => !!p.cop;
+const postaKategori = p => p.kategori || PA.kategoriBul(p);
+const kisaTarih = t => {
+  if (!t) return '';
+  const d = new Date(t), simdi = new Date();
+  if (d.toDateString() === simdi.toDateString()) return d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString('tr-TR', d.getFullYear() === simdi.getFullYear() ? { day: 'numeric', month: 'short' } : { day: '2-digit', month: '2-digit', year: '2-digit' });
+};
+const POSTA_KLASOR = [['gelen', 'Gelen kutusu'], ['okunmamis', 'Okunmamış'], ['yildizli', 'Yıldızlı'], ['onemli', 'Önemli'], ['arsiv', 'Arşiv'], ['karantina', 'Karantina'], ['cop', 'Çöp kutusu'], ['hepsi', 'Tüm postalar']];
+function klasordeMi(p, k) {
+  if (k === 'cop') return copte(p);
+  if (copte(p)) return false;
+  if (k === 'karantina') return karantinada(p);
+  if (k === 'hepsi') return true;
+  if (karantinada(p)) return false;
+  if (k === 'gelen') return !p.arsiv;
+  if (k === 'okunmamis') return !p.okundu && !p.arsiv;
+  if (k === 'yildizli') return !!p.yildiz;
+  if (k === 'onemli') return !!p.onemli;
+  if (k === 'arsiv') return !!p.arsiv;
+  return true;
+}
+/* Arama: düz kelime ya da Gmail gibi kimden:/from:, konu:/subject:, ek:/has:attachment */
+function postaAramaUyar(p, ara) {
+  if (!ara) return true;
+  const kucuk = s => String(s || '').toLocaleLowerCase('tr');
+  return ara.split(/\s+/).filter(Boolean).every(parca => {
+    const [, alan, deger] = /^(kimden|from|konu|subject|ek|has):(.*)$/i.exec(parca) || [null, '', parca];
+    const a = alan.toLowerCase();
+    if (a === 'kimden' || a === 'from') return kucuk(`${p.gonderen_ad} ${p.gonderen_adres}`).includes(kucuk(deger));
+    if (a === 'konu' || a === 'subject') return kucuk(p.konu).includes(kucuk(deger));
+    if (a === 'ek' || a === 'has') return (p.ekler || []).length > 0;
+    return kucuk(`${p.gonderen_ad} ${p.gonderen_adres} ${p.konu} ${p.onizleme} ${(p.ekler || []).map(e => e.ad).join(' ')}`).includes(kucuk(deger));
+  });
+}
+async function postaDegistir(idler, alanlar) {
+  for (const id of idler) await S.guncelle('postalar', id, alanlar);
+}
+async function postaSunucuIslem(islem, idler) {
+  const r = await postaCagir({ islem, ids: idler });
+  if (r?.hatalar?.length) postaMesaj = uyari('s_', `${r.tamam || 0} posta işlendi, ${r.hatalar.length} tanesinde sorun: ${r.hatalar.slice(0, 3).join(' | ')}`);
+  return r;
+}
 function posta() {
   if (veri.v6Yok) return [el('h1', {}, 'Posta'), uyari('k', el('b', {}, 'Veritabanı güncellemesi yapılmamış. '), 'Posta bölümü için Supabase SQL Editor\'de supabase/migrations/006_posta.sql bir kez çalıştırılmalı. Mevcut verilere dokunmaz.')];
   const f = postaSec, durum = veri.ayarlar.find(a => a.anahtar === 'posta_durum')?.deger || {};
+  f.secili = f.secili || new Set(); f.kategori = f.kategori ?? 'birincil'; f.sayfa = f.sayfa || 0;
   const tum = [...veri.postalar].sort((a, b) => String(b.tarih || b.olusturma).localeCompare(String(a.tarih || a.olusturma)));
-  const say = { gelen: tum.filter(p => !karantinada(p)).length, karantina: tum.filter(karantinada).length, okunmamis: tum.filter(p => !karantinada(p) && !p.okundu).length };
-  const ara = (f.ara || '').toLocaleLowerCase('tr');
-  const liste = tum.filter(p => (f.klasor === 'hepsi' || (f.klasor === 'karantina') === karantinada(p)) && (!f.seviye || (f.seviye === 'riskli' ? p.seviye !== 'temiz' : p.seviye === f.seviye))
-    && (!ara || `${p.gonderen_ad} ${p.gonderen_adres} ${p.konu} ${p.onizleme}`.toLocaleLowerCase('tr').includes(ara)));
+  const say = Object.fromEntries(POSTA_KLASOR.map(([k]) => [k, tum.filter(p => klasordeMi(p, k)).length]));
+  const okunmamisSay = k => tum.filter(p => klasordeMi(p, k) && !p.okundu).length;
+  const kategoriSekme = f.klasor === 'gelen' && !f.ara;
+  const klasorde = tum.filter(p => klasordeMi(p, f.klasor) && postaAramaUyar(p, f.ara) && (!f.seviye || (f.seviye === 'riskli' ? p.seviye !== 'temiz' : p.seviye === f.seviye)));
+  const liste = kategoriSekme && f.kategori ? klasorde.filter(p => postaKategori(p) === f.kategori) : klasorde;
+  const BOYUT = 50, sayfaSay = Math.max(1, Math.ceil(liste.length / BOYUT));
+  if (f.sayfa >= sayfaSay) f.sayfa = sayfaSay - 1;
+  const sayfa = liste.slice(f.sayfa * BOYUT, (f.sayfa + 1) * BOYUT);
+  for (const id of [...f.secili]) if (!veri.postalar.some(p => p.id === id)) f.secili.delete(id);
+  const secili = [...f.secili];
   const k = postaKurallari();
+  const yap = is => calistir(async () => { await is(); f.secili.clear(); await yenile(); });
+
   const tara = () => calistir(async () => {
     postaMesaj = uyari('', 'Taranıyor…'); ciz();
     const r = await postaCagir({ islem: 'tara' });
     postaMesaj = uyari(r.hata?.length ? 's_' : 'y', `${r.yeni} yeni posta${r.karantina ? `, ${r.karantina} tanesi karantinaya alındı` : ''}${r.belge ? `, ${r.belge} muhasebe eki Aktarım'a onaya düştü` : ''}.${r.kalan ? ` ${r.kalan} posta sonraki taramaya kaldı.` : ''}${r.hata?.length ? ' Sorunlar: ' + r.hata.join(' | ') : ''}`);
     await yenile();
   });
-  const sekme = (anahtar, ad) => btn(ad, () => { f.klasor = anahtar; f.acik = null; ciz(); }, f.klasor === anahtar ? 'secili' : 'kucuk');
+  const copeAt = ids => yap(async () => { await postaSunucuIslem('cop', ids); if (!postaMesaj || !/sorun/.test(postaMesaj.textContent)) postaMesaj = uyari('y', `${ids.length} posta çöp kutusuna taşındı. Çöp kutusundan geri alabilirsiniz.`); if (ids.includes(f.acik)) f.acik = null; });
+  const geriAl = ids => yap(async () => { await postaSunucuIslem('geri', ids); postaMesaj = uyari('y', `${ids.length} posta geri alındı.`); });
+  const kaliciSil = ids => yap(async () => {
+    if (!confirm(`${ids.length} posta sunucudan kalıcı olarak silinecek. Bu işlem geri alınamaz. Devam edilsin mi?`)) return;
+    await postaSunucuIslem('kalici_sil', ids); postaMesaj = uyari('y', `${ids.length} posta kalıcı olarak silindi.`); if (ids.includes(f.acik)) f.acik = null;
+  });
+  const karantinayaAl = ids => yap(async () => { for (const id of ids) await postaCagir({ islem: 'tasi', id, hedef: 'karantina' }); });
+  const kategoriSec = (ids, sonra) => el('select', { class: 'kucuk', onchange: e => { const v = e.target.value; if (!v) return; yap(async () => { await postaDegistir(ids, { kategori: v, kategori_elle: true }); sonra?.(); }); } },
+    el('option', { value: '' }, 'Kategori değiştir…'), Object.entries(PA.KATEGORILER).map(([v, y]) => el('option', { value: v }, y)));
 
-  const ayrinti = p => {
+  /* Okuma görünümü */
+  const okuma = p => {
     const g = p.guvenlik || {}, ic = postaIcerik[p.id];
     const dogrulama = ['spf', 'dkim', 'dmarc'].map(x => `${x.toUpperCase()}: ${g[x] || '—'}`).join(' · ') + (g.spam?.puan != null ? ` · Spam puanı: ${g.spam.puan}` : '');
-    return kutu(
-      el('div', { class: 'satir' }, rozet(PA.SEVIYELER[p.seviye] || p.seviye, SEVIYE_SINIF[p.seviye]), el('b', {}, p.konu || '(konusuz)')),
-      el('p', { class: 'soluk' }, `${p.gonderen_ad ? p.gonderen_ad + ' ' : ''}<${p.gonderen_adres || '?'}> · ${tarihSaat(p.tarih)} · ${dogrulama}`),
-      (g.nedenler || []).length ? el('ul', {}, g.nedenler.map(n => el('li', {}, n))) : el('p', { class: 'soluk' }, 'Güvenlik kontrolünde sorun bulunmadı.'),
-      (p.ekler || []).length ? tablo(['Ek', 'Boyut', 'Durum', ''], p.ekler.map(e => [e.ad, `${Math.max(1, Math.round((e.boyut || 0) / 1024))} KB`,
-        el('span', {}, rozet(e.risk === 'guvenli' ? 'Güvenli' : e.risk === 'supheli' ? 'Şüpheli' : 'Tehlikeli', e.risk === 'guvenli' ? 'y' : e.risk === 'supheli' ? 's_' : 'k'), e.neden ? ' ' + e.neden : ''),
+    const ids = [p.id];
+    const arac = el('div', { class: 'satir posta-arac' },
+      btn('← Geri', () => { f.acik = null; ciz(); }, 'kucuk'),
+      copte(p) ? btn('Geri al', () => geriAl(ids), 'kucuk') : btn('Çöpe at', () => copeAt(ids), 'kucuk'),
+      copte(p) ? btn('Kalıcı sil', () => kaliciSil(ids), 'kucuk tehlike') : null,
+      !copte(p) && !karantinada(p) ? btn(p.arsiv ? 'Gelen kutusuna taşı' : 'Arşivle', () => yap(() => postaDegistir(ids, { arsiv: !p.arsiv })), 'kucuk') : null,
+      btn('Okunmadı yap', () => yap(async () => { await postaDegistir(ids, { okundu: false }); f.acik = null; }), 'kucuk'),
+      btn(p.yildiz ? '★ Yıldızı kaldır' : '☆ Yıldızla', () => yap(() => postaDegistir(ids, { yildiz: !p.yildiz })), 'kucuk'),
+      btn(p.onemli ? 'Önemli değil' : 'Önemli', () => yap(() => postaDegistir(ids, { onemli: !p.onemli })), 'kucuk'),
+      kategoriSec(ids));
+    return [arac, kutu(
+      el('div', { class: 'satir' }, rozet(PA.SEVIYELER[p.seviye] || p.seviye, SEVIYE_SINIF[p.seviye]), rozet(PA.KATEGORILER[postaKategori(p)] || ''), el('b', {}, p.konu || '(konusuz)')),
+      el('p', { class: 'soluk' }, `${p.gonderen_ad ? p.gonderen_ad + ' ' : ''}<${p.gonderen_adres || '?'}> · ${tarihSaat(p.tarih)}`),
+      el('details', { open: p.seviye !== 'temiz' }, el('summary', {}, p.seviye === 'temiz' ? 'Güvenlik: sorun bulunmadı' : `Güvenlik: ${PA.SEVIYELER[p.seviye]} (puan ${g.puan ?? '?'})`),
+        el('p', { class: 'soluk' }, dogrulama),
+        (g.nedenler || []).length ? el('ul', {}, g.nedenler.map(n => el('li', {}, n))) : el('p', { class: 'soluk' }, 'Gönderen doğrulaması, sahte alan adı, bağlantı ve ek kontrollerinde sorun bulunmadı.')),
+      (p.ekler || []).length ? tablo(['Ek', 'Boyut', 'Virüs ve içerik kontrolü', ''], p.ekler.map(e => [e.ad, `${Math.max(1, Math.round((e.boyut || 0) / 1024))} KB`,
+        el('span', {}, rozet(e.risk === 'guvenli' ? 'Güvenli' : e.risk === 'supheli' ? 'Şüpheli' : 'Tehlikeli', e.risk === 'guvenli' ? 'y' : e.risk === 'supheli' ? 's_' : 'k'), e.neden ? ' ' + e.neden : '',
+          e.virus ? el('span', { class: 'soluk' }, ` · Virüs veritabanı: ${e.virus.zararli ? e.virus.zararli + ' antivirüs zararlı dedi' : e.virus.toplam ? 'temiz' : 'kayıt yok'}`) : null),
         e.belge_id && veri.belgeler.some(b => b.id === e.belge_id) ? btn('Arşivden indir', () => belgeIndir(e.belge_id), 'kucuk') : (e.risk === 'tehlikeli' ? el('span', { class: 'soluk' }, 'İndirilmez') : '')])) : null,
       (p.ekler || []).some(e => e.belge_id) ? el('p', { class: 'soluk' }, 'Muhasebe ekleri belge arşivine kaydedildi ve Aktarım sayfasında okunup onayınıza sunulur.') : null,
-      ic ? el('pre', { class: 'posta-icerik' }, ic) : btn('İçeriği göster', () => calistir(async () => { const r = await postaCagir({ islem: 'getir', id: p.id }); postaIcerik[p.id] = r.metin + (r.kesildi ? '\n\n[… uzun içerik kısaltıldı]' : ''); if (!p.okundu && S.DENEME) await S.guncelle('postalar', p.id, { okundu: true }); await yenile(); }), 'ana'),
+      ic ? el('pre', { class: 'posta-icerik' }, ic) : btn('İçeriği göster', () => calistir(async () => { const r = await postaCagir({ islem: 'getir', id: p.id }); postaIcerik[p.id] = r.metin + (r.kesildi ? '\n\n[… uzun içerik kısaltıldı]' : ''); if (!p.okundu) await S.guncelle('postalar', p.id, { okundu: true }); await yenile(); }), 'ana'),
       el('p', { class: 'soluk' }, 'İçerik düz metin olarak gösterilir: bağlantılar tıklanmaz, adresleri köşeli parantez içinde görünür; resimler ve izleyiciler yüklenmez.'),
       el('div', { class: 'satir' },
         karantinada(p) ? btn('Gelen kutusuna geri al', () => calistir(async () => { if (p.seviye === 'tehlikeli' && !confirm('Bu posta tehlikeli olarak işaretli. Yine de gelen kutusuna geri alınsın mı? Eklerini açmayın.')) return; await postaCagir({ islem: 'tasi', id: p.id, hedef: 'gelen' }); await yenile(); }))
-          : btn('Karantinaya al', () => calistir(async () => { await postaCagir({ islem: 'tasi', id: p.id, hedef: 'karantina' }); await yenile(); }), 'kucuk tehlike'),
-        p.gonderen_adres && !PA.kuralEslesir(k.engelli, p.gonderen_adres) ? btn('Göndereni engelle', () => calistir(async () => { const ne = prompt('Engellenecek adres veya alan adı:', p.gonderen_adres); if (!ne) return; await kuralEkle('engelli', ne); if (!karantinada(p)) await postaCagir({ islem: 'tasi', id: p.id, hedef: 'karantina' }); await yenile(); }), 'kucuk tehlike') : null,
-        p.gonderen_adres && !PA.kuralEslesir(k.guvenilir, p.gonderen_adres) ? btn('Güvenilir gönderen', () => calistir(async () => { await kuralEkle('guvenilir', p.gonderen_adres); await yenile(); }), 'kucuk') : null));
+          : !copte(p) ? btn('Karantinaya al', () => karantinayaAl(ids), 'kucuk tehlike') : null,
+        p.gonderen_adres && !PA.kuralEslesir(k.engelli, p.gonderen_adres) ? btn('Göndereni engelle', () => calistir(async () => { const ne = prompt('Engellenecek adres veya alan adı:', p.gonderen_adres); if (!ne) return; await kuralEkle('engelli', ne); if (!karantinada(p) && !copte(p)) await postaCagir({ islem: 'tasi', id: p.id, hedef: 'karantina' }); await yenile(); }), 'kucuk tehlike') : null,
+        p.gonderen_adres && !PA.kuralEslesir(k.guvenilir, p.gonderen_adres) ? btn('Güvenilir gönderen', () => calistir(async () => { await kuralEkle('guvenilir', p.gonderen_adres); await yenile(); }), 'kucuk') : null))];
   };
 
-  const tablom = tablo(['Tarih', 'Gönderen', 'Konu', 'Ek', 'Güvenlik'], liste.map(p => [tarihSaat(p.tarih), p.gonderen_ad || p.gonderen_adres || '?',
-    el(p.okundu ? 'span' : 'b', {}, (p.konu || '(konusuz)') + (p.id === f.acik ? ' ◀' : '')), (p.ekler || []).length ? `${p.ekler.length}${p.ekler.some(e => e.risk === 'tehlikeli') ? ' ⚠' : ''}` : '',
-    rozet(PA.SEVIYELER[p.seviye] || p.seviye, SEVIYE_SINIF[p.seviye])]),
-    { tikla: j => { f.acik = f.acik === liste[j].id ? null : liste[j].id; ciz(); }, bos: f.klasor === 'karantina' ? 'Karantinada posta yok.' : 'Posta yok. "Şimdi tara" ile yeni postaları getirin.' });
-  const acik = liste.find(p => p.id === f.acik);
+  /* Liste görünümü */
+  const satir = p => el('div', { class: `posta-satir${p.okundu ? '' : ' okunmamis'}${f.secili.has(p.id) ? ' secildi' : ''}`, onclick: () => { f.acik = p.id; if (p.okundu) ciz(); else calistir(async () => { await S.guncelle('postalar', p.id, { okundu: true }); await yenile(); }); } },
+    el('input', { type: 'checkbox', checked: f.secili.has(p.id), 'aria-label': 'Seç', onclick: e => { e.stopPropagation(); e.target.checked ? f.secili.add(p.id) : f.secili.delete(p.id); ciz(); } }),
+    el('button', { class: `yildiz${p.yildiz ? ' acik' : ''}`, title: p.yildiz ? 'Yıldızı kaldır' : 'Yıldızla', onclick: e => { e.stopPropagation(); yap(() => postaDegistir([p.id], { yildiz: !p.yildiz })); } }, p.yildiz ? '★' : '☆'),
+    el('span', { class: 'posta-kimden' }, p.onemli ? '❗ ' : '', p.gonderen_ad || p.gonderen_adres || '?'),
+    el('span', { class: 'posta-ozet' }, el('span', { class: 'posta-konu' }, p.konu || '(konusuz)'), el('span', { class: 'soluk' }, p.onizleme ? ' — ' + p.onizleme : '')),
+    el('span', { class: 'posta-isaret' }, (p.ekler || []).length ? `📎${p.ekler.some(e => e.risk === 'tehlikeli') ? '⚠' : ''}` : '', p.seviye !== 'temiz' ? rozet(PA.SEVIYELER[p.seviye] || p.seviye, SEVIYE_SINIF[p.seviye]) : null),
+    el('span', { class: 'posta-tarih' }, kisaTarih(p.tarih)));
+
+  const tumSecili = sayfa.length > 0 && sayfa.every(p => f.secili.has(p.id));
+  const topluArac = el('div', { class: 'satir posta-arac' },
+    el('input', { type: 'checkbox', checked: tumSecili, title: 'Bu sayfadakilerin hepsini seç', 'aria-label': 'Hepsini seç', onclick: () => { tumSecili ? sayfa.forEach(p => f.secili.delete(p.id)) : sayfa.forEach(p => f.secili.add(p.id)); ciz(); } }),
+    secili.length ? [el('span', { class: 'soluk' }, `${secili.length} seçili`),
+      f.klasor === 'cop' ? [btn('Geri al', () => geriAl(secili), 'kucuk'), btn('Kalıcı sil', () => kaliciSil(secili), 'kucuk tehlike')]
+        : [btn('Çöpe at', () => copeAt(secili), 'kucuk'),
+          f.klasor !== 'karantina' ? btn(f.klasor === 'arsiv' ? 'Gelen kutusuna taşı' : 'Arşivle', () => yap(() => postaDegistir(secili, { arsiv: f.klasor !== 'arsiv' })), 'kucuk') : null,
+          btn('Okundu', () => yap(() => postaDegistir(secili, { okundu: true })), 'kucuk'),
+          btn('Okunmadı', () => yap(() => postaDegistir(secili, { okundu: false })), 'kucuk'),
+          btn('Yıldızla', () => yap(() => postaDegistir(secili, { yildiz: true })), 'kucuk'),
+          kategoriSec(secili),
+          f.klasor !== 'karantina' ? btn('Karantinaya al', () => karantinayaAl(secili), 'kucuk tehlike') : null]]
+      : [btn('Şimdi tara', tara, 'ana'), btn('Yenile', () => calistir(yenile), 'kucuk')],
+    el('span', { class: 'bosluk' }),
+    el('span', { class: 'soluk' }, liste.length ? `${f.sayfa * BOYUT + 1}–${Math.min(liste.length, (f.sayfa + 1) * BOYUT)} / ${liste.length}` : ''),
+    el('button', { type: 'button', class: 'kucuk', title: 'Önceki sayfa', disabled: f.sayfa <= 0, onclick: () => { f.sayfa--; ciz(); } }, '‹'),
+    el('button', { type: 'button', class: 'kucuk', title: 'Sonraki sayfa', disabled: f.sayfa >= sayfaSay - 1, onclick: () => { f.sayfa++; ciz(); } }, '›'));
+
+  const kategoriler = kategoriSekme ? el('div', { class: 'posta-kategori' }, [['', 'Hepsi'], ...Object.entries(PA.KATEGORILER)].map(([v, y]) => {
+    const n = v ? klasorde.filter(p => postaKategori(p) === v && !p.okundu).length : 0;
+    return el('button', { class: f.kategori === v ? 'secili' : '', onclick: () => { f.kategori = v; f.sayfa = 0; f.secili.clear(); ciz(); } }, y, n ? el('span', { class: 'sayi' }, String(n)) : null);
+  })) : null;
+
+  const klasorler = el('div', { class: 'posta-klasorler' }, POSTA_KLASOR.map(([v, y]) => {
+    const n = ['gelen', 'okunmamis', 'karantina'].includes(v) ? (v === 'karantina' ? say.karantina : okunmamisSay(v)) : (v === 'cop' ? say.cop : 0);
+    return el('button', { class: f.klasor === v ? 'secili' : '', onclick: () => { f.klasor = v; f.acik = null; f.sayfa = 0; f.secili.clear(); ciz(); } }, y, n ? el('span', { class: 'sayi' }, String(n)) : null);
+  }));
+
+  const acik = tum.find(p => p.id === f.acik);
+  const bos = { cop: 'Çöp kutusu boş.', karantina: 'Karantinada posta yok.', yildizli: 'Yıldızlı posta yok.', onemli: 'Önemli olarak işaretli posta yok.', arsiv: 'Arşivde posta yok.' }[f.klasor] || (f.ara ? 'Aramaya uyan posta yok.' : 'Posta yok. "Şimdi tara" ile yeni postaları getirin.');
 
   const kuralKutusu = (liste_, ad, aciklama) => el('div', {}, el('b', {}, ad), el('p', { class: 'soluk' }, aciklama),
     el('div', { class: 'satir' }, (k[liste_] || []).length ? k[liste_].map(x => btn(`${x} ✕`, async () => { await ayarYaz('posta_kurallari', { ...k, [liste_]: k[liste_].filter(y => y !== x) }); await yenile(); }, 'kucuk')) : el('span', { class: 'soluk' }, 'Boş')),
     form([{ ad: 'd', etiket: 'Adres veya alan adı', ipucu: 'ornek@firma.com veya firma.com' }], 'Ekle', async o => { await kuralEkle(liste_, o.d); await yenile(); }));
 
   return [el('h1', {}, 'Posta'),
-    el('p', { class: 'soluk' }, `Germba e-postası (info@germbainsaat.com). Sistem her 10 dakikada yeni postaları tarar; tehlikeli olanları sunucudaki "Karantina" klasörüne taşır (silmez), muhasebe eklerini Aktarım'a onaya gönderir. Son tarama: ${tarihSaat(durum.son_tarama)}.`),
+    el('p', { class: 'soluk' }, `Germba e-postası (info@germbainsaat.com). Sistem her 10 dakikada yeni postaları tarar ve güvenlik kontrolünden geçirir. Son tarama: ${tarihSaat(durum.son_tarama)}.`),
     S.DENEME ? uyari('s_', 'Deneme modu: "Şimdi tara" uydurma örnek postalar ekler; gerçek posta kutusuna bağlanmaz.') : null,
     postaMesaj,
-    el('div', { class: 'satir' }, btn('Şimdi tara', tara, 'ana'), btn('Bağlantıyı dene', () => calistir(async () => { const r = await postaCagir({ islem: 'test' }); postaMesaj = uyari('y', `Bağlantı tamam: ${r.hesap}. Klasörler: ${(r.klasorler || []).join(', ')}`); ciz(); }), 'kucuk')),
-    el('div', { class: 'satir' }, sekme('gelen', `Gelen kutusu (${say.gelen}${say.okunmamis ? ', ' + say.okunmamis + ' okunmamış' : ''})`), sekme('karantina', `Karantina (${say.karantina})`), sekme('hepsi', 'Tümü'),
-      el('select', { onchange: e => { f.seviye = e.target.value; ciz(); } }, [['', 'Tüm seviyeler'], ['riskli', 'Yalnız riskli'], ['supheli', 'Şüpheli'], ['tehlikeli', 'Tehlikeli'], ['engelli', 'Engellendi']].map(([v, y]) => el('option', { value: v, selected: f.seviye === v }, y))),
-      el('input', { type: 'search', placeholder: 'Ara: gönderen, konu…', value: f.ara, onchange: e => { f.ara = e.target.value; ciz(); } })),
-    acik ? ayrinti(acik) : null,
-    tablom,
+    el('div', { class: 'posta-duzen' },
+      klasorler,
+      el('div', { class: 'posta-ana' },
+        acik ? okuma(acik) : [
+          el('div', { class: 'satir' },
+            el('input', { type: 'search', class: 'posta-ara', placeholder: 'Postalarda ara (kimden:banka  konu:fatura  ek:var)', value: f.ara, onchange: e => { f.ara = e.target.value.trim(); f.sayfa = 0; ciz(); } }),
+            el('select', { onchange: e => { f.seviye = e.target.value; f.sayfa = 0; ciz(); } }, [['', 'Tüm güvenlik seviyeleri'], ['riskli', 'Yalnız riskli'], ['supheli', 'Şüpheli'], ['tehlikeli', 'Tehlikeli'], ['engelli', 'Engellendi']].map(([v, y]) => el('option', { value: v, selected: f.seviye === v }, y)))),
+          kategoriler, topluArac,
+          f.klasor === 'cop' && say.cop ? el('p', { class: 'soluk' }, 'Çöp kutusundaki postalar sunucuda da çöp klasöründedir. Kalıcı silinene kadar geri alınabilir.') : null,
+          sayfa.length ? el('div', { class: 'posta-liste' }, sayfa.map(satir)) : kutu(el('span', { class: 'soluk' }, bos))])),
+    el('div', { class: 'satir' }, btn('Bağlantıyı dene', () => calistir(async () => { const r = await postaCagir({ islem: 'test' }); postaMesaj = uyari('y', `Bağlantı tamam: ${r.hesap}. Klasörler: ${(r.klasorler || []).join(', ')}`); ciz(); }), 'kucuk')),
     el('details', {}, el('summary', {}, 'Engelli ve güvenilir gönderenler'), kutu(
       kuralKutusu('engelli', 'Engelli', 'Bu adreslerden gelen her posta doğrudan karantinaya gider.'),
       kuralKutusu('guvenilir', 'Güvenilir', 'Bu adreslerin postaları istenmeyen posta sayılmaz. Program eki yine de tehlikeli sayılır.'))),
     el('details', {}, el('summary', {}, 'Güvenlik nasıl çalışır?'), kutu(el('ul', {},
-      el('li', {}, 'Sunucu tarafında (cPanel): istenmeyen posta filtresi (Apache SpamAssassin) postaya puan verir; sistem bu puanı okur.'),
+      el('li', {}, 'İstenmeyen posta: sunucudaki filtre (SpamAssassin) postaya puan verir; sistem bu puanı okur.'),
       el('li', {}, 'Gönderen doğrulaması: SPF, DKIM ve DMARC sonuçları; başarısızsa adres taklit edilmiş olabilir.'),
-      el('li', {}, 'Sahte gönderen: germbainsaat.com\'a benzeyen alan adları, banka/kamu adıyla ücretsiz adresten gelen postalar.'),
-      el('li', {}, 'Ekler: program (.exe, .scr, .js…), çift uzantı (fatura.pdf.exe), makrolu Office, adı PDF olup içi program olan dosyalar tehlikeli; zip ve web sayfası ekleri şüpheli.'),
-      el('li', {}, 'Dolandırıcılık: "IBAN değişti" ve şifre isteyen postalar işaretlenir. IBAN değişikliğini mutlaka telefonla teyit edin.'),
-      el('li', {}, 'Postalar silinmez; tehlikeli olanlar karantina klasörüne taşınır ve oradan geri alınabilir.'))))];
+      el('li', {}, 'Sahte alan adı: germbainsaat.com\'a veya bir bankanın, GİB\'in, SGK\'nın gerçek adresine bir iki harf farkla benzeyen adresler; Kiril gibi Latin harfine benzeyen yabancı harfler; aynı adın farklı uzantısı (.com yerine .net gibi); riskli uzantılar (.xyz, .top…).'),
+      el('li', {}, 'Taklit gönderen adı: banka veya kurum adıyla Gmail/Hotmail ya da resmi olmayan adresten gelen postalar; şirketimizin adını taşıyıp dışarıdan gelen postalar.'),
+      el('li', {}, 'Bağlantılar: görünen yazısı bir adres gösterip başka bir adrese giden bağlantılar, sahte alana veya kısaltılmış adrese giden bağlantılar.'),
+      el('li', {}, 'Virüs kontrolü: program (.exe, .scr, .js…), çift uzantı (fatura.pdf.exe), makrolu Office belgeleri, adı PDF olup içi program olan dosyalar. Ayrıca dosyanın içine bakılır: zip içindeki program, şifreli zip, belgede gizli makro, PDF içinde komut veya gömülü dosya, RTF içinde nesne, şifre isteyen sahte giriş sayfası. VirusTotal anahtarı eklenirse dosyanın yalnız özeti (hash) virüs veritabanında da sorulur; dosyanın kendisi gönderilmez.'),
+      el('li', {}, 'Dolandırıcılık: "IBAN değişti", şifre isteyen ve acele ödeme isteyen postalar işaretlenir. IBAN değişikliğini mutlaka telefonla teyit edin.'),
+      el('li', {}, 'Tehlikeli postalar karantina klasörüne taşınır. Çöpe atılan posta çöp klasörüne gider ve geri alınabilir; yalnız çöp kutusundan "Kalıcı sil" denince sunucudan silinir.'))))];
 }
 
 /* ---------- Asistan: Claude ile sohbet (veriye bakarak cevap verir), onay bekleyen öneriler, denetim, geliştirme istekleri.

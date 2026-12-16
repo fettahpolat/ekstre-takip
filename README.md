@@ -59,6 +59,8 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 - Germba e-postası (IMAP) Supabase'deki `posta` fonksiyonu ile her 10 dakikada taranır. Güvenlik: SpamAssassin puanı, SPF/DKIM/DMARC, benzer alan adı ve kurum taklidi, IBAN değişikliği ve şifre isteyen dolandırıcılık kalıpları, tehlikeli ekler (program, çift uzantı, makrolu Office, adı PDF içi program).
 - Tehlikeli/engelli posta sunucuda Karantina klasörüne taşınır (silinmez, geri alınabilir). Muhasebe ekleri belge arşivine ve gelen kutusuna (onay için) girer.
 - Postanın tamamı saklanmaz: başlık, 300 karakter önizleme ve güvenlik sonucu tutulur; içerik okunurken düz metin olarak getirilir (HTML ve uzak resim çalıştırılmaz).
+- 010 (Gmail tarzı kutu): klasörler (Gelen, Okunmamış, Yıldızlı, Önemli, Arşiv, Karantina, Çöp kutusu), kategoriler (Birincil, Faturalar, Banka, Resmi kurum, Şantiye ve tedarikçi, Bildirim), toplu seçim, `kimden:` / `konu:` / `ek:` araması. Çöpe atılan posta sunucuda çöp klasörüne taşınır; kalıcı silme yalnız çöp kutusundan ve onayla yapılır.
+- 010 güvenlik eklemeleri: ek içerik taraması (zip içinde program, şifreli zip, gizli makro, PDF içinde komut/gömülü dosya, RTF nesnesi, sahte giriş sayfası), banka/kamu alan adlarına benzeyen sahte alanlar, Kiril/punycode harfler, riskli uzantılar, yanıltıcı bağlantılar, şirket adı taklidi. İsteğe bağlı `VIRUSTOTAL_KEY` secret'ı eklenirse eklerin yalnız SHA-256 özeti virüs veritabanında sorulur.
 - Kod: `js/posta-analiz.js` (kurallar), `js/posta-tarayici.js` (IMAP çekirdeği), `tools/posta-govde.ts` → `node tools/posta-uret.mjs` → `supabase/functions/posta/index.ts`.
 
 ## Asistan (007)

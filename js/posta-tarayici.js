@@ -34,23 +34,28 @@ export async function karantinaKlasoru(imap) {
 }
 
 /* Tek postayı inceler ve kaydeder. Döner: { satir, belgeler: n, karantina: bool } */
-export async function postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar, klasor, uid, uidvalidity, kaynak, karantinaYolu }) {
+export async function postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar, klasor, uid, uidvalidity, kaynak, karantinaYolu, virusSorgu }) {
   const ozet = await sha256(kaynak);
   if (await db.postaVar(hesap, ozet)) return { atlandi: true };
   const p = await ayristir(kaynak);
   const ekler = (p.attachments || []).map(a => ({ ad: temizAd(a.filename), tur: a.mimeType || '', boyut: baytlar(a.content).byteLength, ilkBaytlar: baytlar(a.content).slice(0, 64), icerik: baytlar(a.content) }));
   const metin = p.text || htmldenMetin(p.html || '');
-  const a = postaAnaliz({ gonderen: { ad: p.from?.name, adres: p.from?.address }, yanitla: p.replyTo?.[0]?.address, konu: p.subject, metin, basliklar: basliklar(p),
-    ekler: ekler.map(({ icerik, ...e }) => e) }, kurallar);
+  // İsteğe bağlı virüs veritabanı sorgusu: yalnız dosyanın SHA-256 özeti gönderilir, dosyanın kendisi gönderilmez
+  for (const e of ekler) {
+    e.sha256 = await sha256(e.icerik);
+    if (virusSorgu && e.boyut > 0) { try { e.virus = await virusSorgu(e.sha256); } catch { e.virus = null; } }
+  }
+  const a = postaAnaliz({ gonderen: { ad: p.from?.name, adres: p.from?.address }, yanitla: p.replyTo?.[0]?.address, konu: p.subject, metin, html: p.html || '', basliklar: basliklar(p),
+    ekler: ekler.map(e => ({ ...e, icerik: e.boyut <= ENCOK_EK ? e.icerik : undefined })) }, kurallar);
 
   // Muhasebe ekleri: yalnız posta tehlikeli/engelli değilse ve ek güvenliyse arşive girer
   const ekKayit = [];
   let belgeSayisi = 0;
   for (let i = 0; i < ekler.length; i++) {
-    const e = ekler[i], r = a.ekler[i], kayit = { ad: r.ad, tur: r.tur, boyut: r.boyut, risk: r.risk, neden: r.neden, belge_id: null };
+    const e = ekler[i], r = a.ekler[i], kayit = { ad: r.ad, tur: r.tur, boyut: r.boyut, risk: r.risk, neden: r.neden, belge_id: null, virus: e.virus ? { zararli: e.virus.zararli || 0, toplam: e.virus.toplam || 0 } : undefined };
     const uz = uzanti(r.ad);
     if (r.muhasebe && !karantinaMi(a) && e.boyut > 0 && e.boyut <= ENCOK_EK) {
-      const dOzet = await sha256(e.icerik);
+      const dOzet = e.sha256;
       let belge = await db.belgeBul(dOzet);
       if (!belge) {
         const tarih = (p.date ? new Date(p.date) : new Date()).toISOString();
@@ -78,7 +83,7 @@ export async function postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar
     mesaj_kimligi: p.messageId || null, tarih: p.date ? new Date(p.date).toISOString() : null,
     gonderen_ad: p.from?.name || null, gonderen_adres: p.from?.address || null, alici: (p.to || []).map(x => x.address).filter(Boolean).join(', ').slice(0, 500) || null,
     konu: String(p.subject || '').slice(0, 500), onizleme: metin.replace(/\s+/g, ' ').trim().slice(0, 300), boyut: kaynak.byteLength ?? kaynak.length,
-    ekler: ekKayit, seviye: a.seviye,
+    ekler: ekKayit, seviye: a.seviye, kategori: a.kategori,
     guvenlik: { puan: a.puan, nedenler: a.nedenler, spf: a.spf, dkim: a.dkim, dmarc: a.dmarc, spam: a.spam, guvenilir: !!a.guvenilir, karantina: karantina || klasor === karantinaYolu },
   };
   await db.postaEkle(satir);
@@ -86,7 +91,7 @@ export async function postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar
 }
 
 /* Yeni postaları tarar. durum: { uidvalidity, son_uid } (ayarlar tablosunda saklanır). enCok: bir çalışmada işlenecek posta sayısı. */
-export async function tara({ imap, ayristir, db, hesap, kullanici, kurallar = {}, enCok = 30, ilkGun = 30 }) {
+export async function tara({ imap, ayristir, db, hesap, kullanici, kurallar = {}, enCok = 30, ilkGun = 30, virusSorgu }) {
   const ozet = { yeni: 0, karantina: 0, belge: 0, atlanan: 0, hata: [] };
   const karantinaYolu = await karantinaKlasoru(imap);
   const kilit = await imap.getMailboxLock('INBOX');
@@ -106,7 +111,7 @@ export async function tara({ imap, ayristir, db, hesap, kullanici, kurallar = {}
         const d = await imap.download(String(uid), undefined, { uid: true });
         const parcalar = []; for await (const c of d.content) parcalar.push(c);
         const kaynak = new Uint8Array(parcalar.reduce((t, c) => t + c.length, 0)); let o = 0; for (const c of parcalar) { kaynak.set(c, o); o += c.length; }
-        const r = await postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar, klasor: 'INBOX', uid, uidvalidity, kaynak, karantinaYolu });
+        const r = await postaIsle({ imap, ayristir, db, hesap, kullanici, kurallar, klasor: 'INBOX', uid, uidvalidity, kaynak, karantinaYolu, virusSorgu });
         if (r.atlandi) ozet.atlanan++; else { ozet.yeni++; ozet.belge += r.belgeler; if (r.karantina) ozet.karantina++; }
       } catch (e) {
         // Hatalı posta bir sonraki taramada yeniden denenir; 3 kez olmazsa atlanır (kuyruğu tıkamasın diye)
@@ -201,4 +206,20 @@ export async function tasi({ imap, klasor, uid, hedef }) {
     if (!r) throw new Error('Posta taşınamadı (sunucuda bulunamadı).');
     return r.uidMap?.get?.(Number(uid)) ?? null;
   } finally { kilit.release(); }
+}
+
+/* Çöp kutusu klasörü: sunucunun işaretlediği \Trash klasörü, yoksa "INBOX.Trash" (gerekirse oluşturulur) */
+export async function copKlasoru(imap) {
+  const liste = await imap.list();
+  const var_ = liste.find(k => k.specialUse === '\\Trash') || liste.find(k => /(^|[./])(trash|çöp|cop|deleted items|deleted messages)$/i.test(k.path));
+  if (var_) return var_.path;
+  const ayrac = liste.find(k => k.path.toUpperCase() === 'INBOX')?.delimiter || '.';
+  const yol = ayrac === '.' || liste.some(k => k.path.toUpperCase().startsWith('INBOX' + ayrac)) ? `INBOX${ayrac}Trash` : 'Trash';
+  try { await imap.mailboxCreate(yol); } catch (e) { if (!/exist/i.test(e.message || '')) throw e; }
+  return yol;
+}
+/* Postayı sunucudan kalıcı siler (yalnız çöp kutusundaki posta için çağrılır) */
+export async function kaliciSil({ imap, klasor, uid }) {
+  const kilit = await imap.getMailboxLock(klasor);
+  try { await imap.messageDelete(String(uid), { uid: true }); } finally { kilit.release(); }
 }
