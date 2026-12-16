@@ -112,9 +112,9 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
 
   // 11) Asgari ücret bordrosu: ay bitiminden 10 gün geçmiş, hâlâ "bekliyor" (SGK ve maaş ödemesi ayın 10'u civarına kadar beklenir)
   const ayBitis = a => { const [y, m] = a.split('-').map(Number); return gun(new Date(Date.UTC(y, m, 0)).toISOString()); };
-  const bekleyen = (v.bordro || []).filter(x => x.durum !== 'odendi' && /^\d{4}-\d{2}$/.test(x.ay || '') && bg - ayBitis(x.ay) > 10);
-  if (bekleyen.length) ekle('orta', 'bordro', `${bekleyen.length} kişinin asgari ücreti ödenmedi görünüyor`,
-    [...new Set(bekleyen.map(x => x.ay))].sort().join(', ') + ' bordrosunda ödeme işaretlenmemiş. Ödendiyse Asgari bordro sayfasında "Ödendi" deyin; taşeron carisinden kendiliğinden düşer.', 'bordro');
+  const bordroBekleyen = (v.bordro || []).filter(x => x.durum !== 'odendi' && /^\d{4}-\d{2}$/.test(x.ay || '') && bg - ayBitis(x.ay) > 10);
+  if (bordroBekleyen.length) ekle('orta', 'bordro', `${bordroBekleyen.length} kişinin asgari ücreti ödenmedi görünüyor`,
+    [...new Set(bordroBekleyen.map(x => x.ay))].sort().join(', ') + ' bordrosunda ödeme işaretlenmemiş. Ödendiyse Asgari bordro sayfasında "Ödendi" deyin; taşeron carisinden kendiliğinden düşer.', 'bordro');
 
   // 12) Virman: son 30 günde Germba yerine bir ortak veya çalışan ödemiş; Germba o kişiye borçlu
   const virman = new Map();
@@ -155,7 +155,7 @@ export function denetimMetni(bulgular, bugun) {
 
 
 export const OKUNUR = ['hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'belgeler',
-  'santiyeler', 'cariler', 'cari_hareketleri', 'faturalar', 'postalar', 'limit_gruplari', 'oranlar', 'sohbet_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
+  'santiyeler', 'cariler', 'cari_hareketleri', 'hakedisler', 'bordro', 'isciler', 'puantaj', 'faturalar', 'postalar', 'limit_gruplari', 'oranlar', 'sohbet_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
 
 // Önerilerde yazılabilecek tablo ve alanlar (silme yok)
 export const YAZILIR = {
@@ -209,6 +209,8 @@ VERİ YAPISI (tablolar)
 - para_hareketleri: tüm para hareketleri (kim: siz/sahip/germba/diger; nasil; kime: satici/kart/siz/diger; ne_icin; taraf; hesap_id; belge_id). Germba–Fettah carisi buradan ve sahip=germba kart harcamalarından çıkar.
 - kmh_hareketleri: ek hesap (tip kullanim/yatan/faiz)
 - santiyeler, cariler (ad, vkn), cari_hareketleri (santiye_id, cari_id, tarih, tur borc/odeme/pesin/satis/tahsilat, tutar, aciklama, fatura_id, ek): kalan = (borç + tahsilat) − (ödeme + satış faturası); peşin hem borç hem ödemedir; eksi kalan cari bize borçlu demektir. Karta bağlı ödemeler islemler tablosundadır (cari_tur).
+- cari_hareketleri ek sütunları: kategori (ortak gider kalemi), blok, odeyen (Germba değilse virman: Germba o kişiye borçlu), fatura_turu resmi/gayri_resmi/slip (gayri resmi resmi raporlara girmez), odeme_turu, kaynak (hakedis:/bordro:/yevmiye: ile başlıyorsa otomatik satır; öneriyle değiştirme). cariler.tur: taseron/tedarikci/ortak/personel/kurum/musteri.
+- hakedisler: taşeron hakedişi (santiye_id, cari_id, tarih, kalem, blok, birim, metraj, birim_fiyat, tutar); carisine otomatik borç yazılır. bordro: aylık asgari ücret (ay, ad, brans, cari_id taşeron, asgari_tutar, sgk_gun, sgk_tutar, durum bekliyor/odendi); ödenince taşeron carisinden düşer. isciler.cari_id: taşeron ekibi; puantaj: günlük yevmiye satırları.
 - faturalar (EDM e-Fatura): yon gelen/giden, fatura_no, ettn, bildirim_tarihi, tarih, karsi_vkn, karsi_unvan, tip, matrah, kdv, toplam, odenecek, durum bildirim (yalnız posta bildirimi, tutar yok) / dosya (XML yüklendi) / islendi (cariye yazıldı), santiye_id, cari_id. Faturayı cariye işlemek Fettah'ın Faturalar sayfasındaki onayıyla olur; sen öneri yapma.
 - gelen_kutusu: aktarılan dosya ve mesajlar (durum onay_bekliyor/islendi/...); belgeler: arşivdeki dosyalar (yalnız bilgi)
 - postalar: Germba e-postası (gonderen_adres, konu, onizleme, seviye temiz/supheli/tehlikeli/engelli, guvenlik.nedenler, klasor)
