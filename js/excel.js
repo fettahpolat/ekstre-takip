@@ -66,6 +66,22 @@ export async function raporExcel(r, s, filtre, grup, bugun) {
   await indir(`ekstre-raporu-${bugun}.xlsx`, await wb.xlsx.writeBuffer(), XLSX);
 }
 
+/* 10 günlük masraf listesi (muhasebeciye): Özet, her KDV oranı için bir sayfa, akaryakıt ayrı. Gayri resmi satırlar zaten listede yoktur. */
+export async function masrafExcel(m, { baslik, dosya, cariAdi, santiyeAdi }) {
+  const wb = new window.ExcelJS.Workbook();
+  const bilgi = wb.addWorksheet('Bilgi'); bilgi.getColumn(1).width = 18; bilgi.getColumn(2).width = 80;
+  [['Masraf listesi', baslik], ['Not', 'Tutarlar KDV dahil girilen tutardan ayrılmıştır: KDV = toplam × oran / (100 + oran).']].forEach(x => bilgi.addRow(x));
+  bilgi.getColumn(1).font = { bold: true };
+  const ozetSatir = [...m.oranlar.map(o => ({ ad: `%${o.oran}`, ...o })), ...(m.akaryakit.adet ? [{ ad: 'Akaryakıt', ...m.akaryakit }] : [])];
+  sayfa(wb, 'Özet', [['KDV oranı', x => x.ad], ['Fiş sayısı', x => x.adet, null, 1], ['Matrah', x => x.matrah, TL, 1], ['KDV', x => x.kdv, TL, 1], ['Toplam', x => x.toplam, TL, 1]], ozetSatir);
+  const ortakSutun = [['Tarih', x => T(String(x.tarih).slice(0, 10)), TARIH], ['Belge no', x => x.belge_no || ''], ['Firma', x => cariAdi(x.cari_id)], ['Şantiye', x => santiyeAdi(x.santiye_id)]];
+  for (const o of m.oranlar)
+    sayfa(wb, `KDV %${o.oran}`, [...ortakSutun, ['Gider kalemi', x => x.kategori], ['Matrah', x => x.matrah, TL, 1], ['KDV', x => x.kdv, TL, 1], ['Toplam', x => x.toplam, TL, 1], ['Açıklama', x => x.aciklama || '']], o.satirlar);
+  if (m.akaryakit.adet)
+    sayfa(wb, 'Akaryakıt', [...ortakSutun, ['Plaka', x => x.plaka || ''], ['Litre', x => x.litre ?? null, '#,##0.00', 1], ['KDV %', x => x.kdv_orani], ['Matrah', x => x.matrah, TL, 1], ['KDV', x => x.kdv, TL, 1], ['Toplam', x => x.toplam, TL, 1]], m.akaryakit.satirlar);
+  await indir(dosya, await wb.xlsx.writeBuffer(), XLSX);
+}
+
 /* ---------- Geçmiş kayıtları toplu yükleme ---------- */
 export const SABLON = {
   Ekstreler: ['hesap', 'donem', 'kesim_tarihi', 'son_odeme_tarihi', 'donem_borcu', 'asgari_tutar', 'nakit_tutar', 'faizsiz_tutar', 'gercek_faiz', 'gercek_kkdf', 'gercek_bsmv', 'gercek_ucret', 'aciklama'],

@@ -97,3 +97,14 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 - `faturalar`: `mal_cinsi`, `gib_turu` (e-fatura / e-arşiv / kâğıt), `odeme_durumu` (ödenmedi / kısmen / ödendi). Faturalar sayfasında Ayrıntı ve ödeme durumu süzgeci.
 - Günlük denetim: vadesi 7 gün içinde veya geçmiş verilen çek, vadesi gelip tahsil edilmeyen alınan çek, vadesine 5 gün kalan veya geçen vergi-SGK ödemesi, vadesi geçmiş daire taksiti.
 - Deneme modunda tetikleyici yoktur; çek, daire ve taksit cariye canlı veritabanında yansır.
+
+## Masraf listesi, tesellüm, banka dağıtımı, yapı denetim (013)
+- Menüde Şantiye grubuna **Malzeme tesellümü**, **Yapı denetim**, **Sözleşmeler**, **Ortaklık**, **Masraf listesi**; Finans grubuna **Banka dağıtımı**, **Faiz dağılımı**, **Aylık ödemeler** eklendi. Hesaplar `js/isletme-hesap.js` (saf, kuruşla).
+- Ortak gider satırına `kdv_orani` (%0/1/10/20), `belge_no`, `litre`, `plaka`. Masraf listesi 10 günlük dönemlerde (01-10, 11-20, 21-ay sonu) KDV oranına göre matrah + KDV çıkarır, akaryakıt ayrı sayfadır; Excel olarak indirilir. Gayri resmi satır listeye girmez.
+- `para_hareketleri`: `santiye_id`, `cari_id`, `cari_yon`, `cari_odeyen`, `cari_yok`. Banka satırı cariye atanınca carisine yazılır (`kaynak = banka:<id>`); "Cariye ait değil" denince yazılmaz. Sayfa cari adı benzerliğinden öneri ve olası mükerrer uyarısı verir.
+- `tesellum`: gelen malzeme (miktar, birim, fiyat, irsaliye). "Cariye yaz" işaretliyse ve fatura bağlanmamışsa tedarikçiye borç yazar (`tesellum:<id>`); fatura bağlanınca bu satır silinir.
+- `yapi_denetim`: sözleşme (borç) ve ödeme, zemin iyileştirme ayrı kategori, ödeyen ve resmi / gayri resmi (`yd:<id>`).
+- `ortaklik` (şantiye başına ortak payı), `sozlesmeler` (bedel, bitiş, PDF/foto belgesi), `abonelikler` + `abonelik_odemeleri` (elektrik, su, kira...; ödenince şantiyenin ortak giderine yazılır, `abonelik:<id>`).
+- `kmh_hareketleri`: `santiye_id` ve `neden`; Faiz dağılımı kart ve ek hesap faizini harcamanın yapıldığı şantiyelere böler.
+- Günlük denetim: son ödemesi 3 gün içinde veya geçmiş abonelik, dönemi biten masraf listesi ve KDV'siz slip, cariye atanmamış banka hareketi, 30 günü geçip faturası gelmeyen tesellüm.
+- Otomatik satırlar (banka/tesellüm/yd/abonelik kaynaklı) cari ve ortak gider listesinde rozetle görünür; düzenleme kaynağından yapılır.

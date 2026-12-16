@@ -158,6 +158,36 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   if (geciken.length) ekle('orta', 'daire', `${geciken.length} daire taksiti vadesinde ödenmedi`,
     `Toplam ${tl(geciken.reduce((t, x) => t + kurus(x.tutar), 0))}. En eskisi ${tarihYaz(geciken.map(x => x.vade).sort()[0])}. Ödendiyse Daire satışı sayfasında işaretleyin.`, 'daireler');
 
+  // 19) Sabit aylık ödemeler (elektrik, su, kira...): son ödeme 3 gün içinde veya geçmiş, ödenmemiş
+  const aktifAbone = new Map((v.abonelikler || []).filter(a => a.aktif !== false).map(a => [a.id, a]));
+  const abone = (v.abonelik_odemeleri || []).filter(o => !o.odendi && aktifAbone.has(o.abonelik_id) && gun(o.son_odeme) - bg <= 3);
+  if (abone.length) {
+    const gecen = abone.filter(o => gun(o.son_odeme) < bg);
+    ekle(gecen.length ? 'orta' : 'bilgi', 'aylik', gecen.length ? `${gecen.length} sabit ödemenin son günü geçti` : `${abone.length} sabit ödemenin son günü yaklaşıyor`,
+      abone.slice(0, 5).map(o => `${aktifAbone.get(o.abonelik_id).ad} ${tarihYaz(o.son_odeme)}${o.tutar ? ' ' + tl(kurus(o.tutar)) : ''}`).join(' | ') + '. Ödenince Sabit aylık ödemeler sayfasında işaretleyin.', 'aylik');
+  }
+  // 20) 10 günlük masraf listesi: dönem bittiyse muhasebeciye gönderilecek liste hazır; slip satırlarında KDV oranı eksikse uyar
+  const masrafSatiri = h => h.kategori && ['pesin', 'borc', 'odeme'].includes(h.tur) && !h.kaynak && h.fatura_turu !== 'gayri_resmi';
+  const [yy, mm, dd] = bugun.split('-').map(Number);
+  const donemBit = dd <= 3 ? isoGun(gun(`${yy}-${String(mm).padStart(2, '0')}-01`) - 1) : dd >= 11 && dd <= 13 ? `${bugun.slice(0, 8)}10` : dd >= 21 && dd <= 23 ? `${bugun.slice(0, 8)}20` : '';
+  if (donemBit) {
+    const sg = Number(donemBit.slice(8)), basG = sg <= 10 ? 1 : sg <= 20 ? 11 : 21, bas = `${donemBit.slice(0, 8)}${String(basG).padStart(2, '0')}`;
+    const l = (v.cari_hareketleri || []).filter(h => masrafSatiri(h) && h.kdv_orani != null && h.tarih >= bas && h.tarih <= donemBit);
+    if (l.length) ekle('bilgi', 'masraf', `${tarihYaz(bas)}-${tarihYaz(donemBit)} masraf listesi hazır: ${l.length} fiş, ${tl(l.reduce((t, h) => t + kurus(h.tutar), 0))}`,
+      'Masraf listesi sayfasından Excel olarak indirip muhasebeciye gönderebilirsiniz.', 'masraf');
+  }
+  const kdvsiz = (v.cari_hareketleri || []).filter(h => masrafSatiri(h) && h.fatura_turu === 'slip' && h.kdv_orani == null && bg - gun(h.tarih) >= 0 && bg - gun(h.tarih) <= 30);
+  if (kdvsiz.length) ekle('bilgi', 'masraf', `${kdvsiz.length} slip / fiş kaydında KDV oranı girilmemiş`, 'KDV oranı (%1, %10, %20) girilmezse masraf listesine girmez.', 'masraf');
+  // 21) Son 30 günün banka hareketlerinden cariye atanmamış olanlar (kart borcu, maaş, kişisel hariç)
+  const cariDisi = new Set(['kart_borcu', 'kisisel', 'maas', 'kisisel_borc']);
+  const atanmamis = (v.para_hareketleri || []).filter(p => !p.cari_id && !p.cari_yok && !cariDisi.has(p.ne_icin) && bg - gun(p.tarih) >= 0 && bg - gun(p.tarih) <= 30);
+  if (atanmamis.length) ekle('bilgi', 'banka', `${atanmamis.length} banka hareketi henüz bir cariye atanmadı`,
+    `Toplam ${tl(atanmamis.reduce((t, p) => t + kurus(p.tutar), 0))}. Banka hareketlerini cariye at sayfasında cari ve şantiye seçin; cariye ait değilse "cariye ait değil" deyin.`, 'bankaDagitim');
+  // 22) Malzeme tesellüm: 30 günü geçti, faturası bağlanmadı
+  const tesFaturasiz = (v.tesellum || []).filter(t => !t.fatura_id && bg - gun(t.tarih) >= 30);
+  if (tesFaturasiz.length) ekle('bilgi', 'tesellum', `${tesFaturasiz.length} malzeme tesellümünün faturası 30 günü geçti, gelmedi`,
+    tesFaturasiz.slice(0, 5).map(t => `${tarihYaz(t.tarih)} ${t.malzeme}`).join(' | ') + '. Tedarikçiden faturayı isteyin.', 'tesellum');
+
   const sira = { yuksek: 0, orta: 1, bilgi: 2 };
   return b.sort((x, y) => sira[x.seviye] - sira[y.seviye]);
 }

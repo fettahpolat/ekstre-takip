@@ -24,12 +24,12 @@ test('denetle: bulgular ve sıralama', () => {
   };
   const b = denetle(v, '2026-12-09');
   const basliklar = b.map(x => `${x.seviye}:${x.konu}`);
-  assert.deepEqual(basliklar, ['yuksek:ekstre', 'yuksek:posta', 'orta:aktarim', 'orta:posta', 'orta:mukerrer', 'orta:cari', 'bilgi:santiye', 'bilgi:belge', 'bilgi:asistan', 'bilgi:gelistirme']);
+  assert.deepEqual(basliklar, ['yuksek:ekstre', 'yuksek:posta', 'orta:aktarim', 'orta:posta', 'orta:mukerrer', 'orta:cari', 'bilgi:santiye', 'bilgi:belge', 'bilgi:asistan', 'bilgi:gelistirme', 'bilgi:banka']);
   assert.match(b[0].baslik, /Yapı Kredi Kart •0042: 2026-12 ekstresi girilmemiş/);
   assert.match(b.find(x => x.konu === 'cari').baslik, /Beton Ltd \(Belen Sarımazı\): işten 200,00 TL fazla/);
   assert.match(b.find(x => x.konu === 'santiye').ayrinti, /500,00 TL/);
   const m = denetimMetni(b, '2026-12-09');
-  assert.match(m, /^🧾 Günlük denetim \(09\.12\.2026\): 10 bulgu/);
+  assert.match(m, /^🧾 Günlük denetim \(09\.12\.2026\): 11 bulgu/);
   assert.match(denetimMetni([], '2026-12-09'), /sorun bulunmadı/);
 });
 
@@ -94,4 +94,29 @@ test('denetim: çek vadesi, vergi vadesi, geciken taksit', async () => {
   assert.equal(denetle({ vergi_odemeleri: [{ tur: 'yapilandirma_7440', vade: '2026-12-25', ana_tutar: 1, odendi: false }] }, '2026-12-16').length, 0);
   assert.ok(denetle({ vergi_odemeleri: [{ tur: 'yapilandirma_7440', vade: '2026-12-25', ana_tutar: 1, odendi: false }] }, '2026-12-21').some(x => x.konu === 'vergi'));
   assert.ok(b.some(x => x.konu === 'daire'));
+});
+
+test('denetim: sabit ödeme, masraf listesi, cariye atanmamış banka hareketi, faturasız tesellüm', async () => {
+  const { denetle } = await import('../js/denetim.js');
+  const v = {
+    abonelikler: [{ id: 'a1', ad: 'Belen elektrik', aktif: true }, { id: 'a2', ad: 'Kapalı', aktif: false }],
+    abonelik_odemeleri: [{ abonelik_id: 'a1', son_odeme: '2026-12-11', tutar: 4210, odendi: false }, { abonelik_id: 'a2', son_odeme: '2026-12-01', odendi: false }],
+    cari_hareketleri: [
+      { tur: 'pesin', kategori: 'Nalbur', fatura_turu: 'slip', kdv_orani: 20, tutar: 1200, tarih: '2026-12-05' },
+      { tur: 'pesin', kategori: 'Nalbur', fatura_turu: 'slip', tutar: 300, tarih: '2026-12-06' },
+      { tur: 'pesin', kategori: 'Nalbur', fatura_turu: 'gayri_resmi', kdv_orani: 20, tutar: 9, tarih: '2026-12-06' },
+    ],
+    para_hareketleri: [{ tarih: '2026-12-10', tutar: 45000, ne_icin: 'germba_alim' }, { tarih: '2026-12-10', tutar: 1, ne_icin: 'kart_borcu' }, { tarih: '2026-12-10', tutar: 1, ne_icin: 'diger', cari_id: 'c' }],
+    tesellum: [{ tarih: '2026-11-01', malzeme: 'C30 beton' }, { tarih: '2026-12-10', malzeme: 'Demir' }, { tarih: '2026-10-01', malzeme: 'x', fatura_id: 'f' }],
+  };
+  const b = denetle(v, '2026-12-12');
+  const bul = k => b.filter(x => x.konu === k);
+  assert.equal(bul('aylik').length, 1);
+  assert.equal(bul('aylik')[0].seviye, 'orta');
+  assert.match(bul('masraf').map(x => x.baslik).join(' | '), /01\.12\.2026-10\.12\.2026 masraf listesi hazır: 1 fiş/);
+  assert.ok(bul('masraf').some(x => /1 slip/.test(x.baslik)));
+  assert.match(bul('banka')[0].baslik, /^1 banka hareketi/);
+  assert.match(bul('tesellum')[0].baslik, /^1 malzeme/);
+  assert.equal(denetle(v, '2026-12-16').some(x => /masraf listesi hazır/.test(x.baslik)), false);
+  assert.ok(denetle(v, '2027-01-02').some(x => /21\.12\.2026-31\.12\.2026/.test(x.baslik)) === false);
 });

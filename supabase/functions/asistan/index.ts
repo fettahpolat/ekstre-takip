@@ -163,6 +163,36 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   if (geciken.length) ekle('orta', 'daire', `${geciken.length} daire taksiti vadesinde ödenmedi`,
     `Toplam ${tl(geciken.reduce((t, x) => t + kurus(x.tutar), 0))}. En eskisi ${tarihYaz(geciken.map(x => x.vade).sort()[0])}. Ödendiyse Daire satışı sayfasında işaretleyin.`, 'daireler');
 
+  // 19) Sabit aylık ödemeler (elektrik, su, kira...): son ödeme 3 gün içinde veya geçmiş, ödenmemiş
+  const aktifAbone = new Map((v.abonelikler || []).filter(a => a.aktif !== false).map(a => [a.id, a]));
+  const abone = (v.abonelik_odemeleri || []).filter(o => !o.odendi && aktifAbone.has(o.abonelik_id) && gun(o.son_odeme) - bg <= 3);
+  if (abone.length) {
+    const gecen = abone.filter(o => gun(o.son_odeme) < bg);
+    ekle(gecen.length ? 'orta' : 'bilgi', 'aylik', gecen.length ? `${gecen.length} sabit ödemenin son günü geçti` : `${abone.length} sabit ödemenin son günü yaklaşıyor`,
+      abone.slice(0, 5).map(o => `${aktifAbone.get(o.abonelik_id).ad} ${tarihYaz(o.son_odeme)}${o.tutar ? ' ' + tl(kurus(o.tutar)) : ''}`).join(' | ') + '. Ödenince Sabit aylık ödemeler sayfasında işaretleyin.', 'aylik');
+  }
+  // 20) 10 günlük masraf listesi: dönem bittiyse muhasebeciye gönderilecek liste hazır; slip satırlarında KDV oranı eksikse uyar
+  const masrafSatiri = h => h.kategori && ['pesin', 'borc', 'odeme'].includes(h.tur) && !h.kaynak && h.fatura_turu !== 'gayri_resmi';
+  const [yy, mm, dd] = bugun.split('-').map(Number);
+  const donemBit = dd <= 3 ? isoGun(gun(`${yy}-${String(mm).padStart(2, '0')}-01`) - 1) : dd >= 11 && dd <= 13 ? `${bugun.slice(0, 8)}10` : dd >= 21 && dd <= 23 ? `${bugun.slice(0, 8)}20` : '';
+  if (donemBit) {
+    const sg = Number(donemBit.slice(8)), basG = sg <= 10 ? 1 : sg <= 20 ? 11 : 21, bas = `${donemBit.slice(0, 8)}${String(basG).padStart(2, '0')}`;
+    const l = (v.cari_hareketleri || []).filter(h => masrafSatiri(h) && h.kdv_orani != null && h.tarih >= bas && h.tarih <= donemBit);
+    if (l.length) ekle('bilgi', 'masraf', `${tarihYaz(bas)}-${tarihYaz(donemBit)} masraf listesi hazır: ${l.length} fiş, ${tl(l.reduce((t, h) => t + kurus(h.tutar), 0))}`,
+      'Masraf listesi sayfasından Excel olarak indirip muhasebeciye gönderebilirsiniz.', 'masraf');
+  }
+  const kdvsiz = (v.cari_hareketleri || []).filter(h => masrafSatiri(h) && h.fatura_turu === 'slip' && h.kdv_orani == null && bg - gun(h.tarih) >= 0 && bg - gun(h.tarih) <= 30);
+  if (kdvsiz.length) ekle('bilgi', 'masraf', `${kdvsiz.length} slip / fiş kaydında KDV oranı girilmemiş`, 'KDV oranı (%1, %10, %20) girilmezse masraf listesine girmez.', 'masraf');
+  // 21) Son 30 günün banka hareketlerinden cariye atanmamış olanlar (kart borcu, maaş, kişisel hariç)
+  const cariDisi = new Set(['kart_borcu', 'kisisel', 'maas', 'kisisel_borc']);
+  const atanmamis = (v.para_hareketleri || []).filter(p => !p.cari_id && !p.cari_yok && !cariDisi.has(p.ne_icin) && bg - gun(p.tarih) >= 0 && bg - gun(p.tarih) <= 30);
+  if (atanmamis.length) ekle('bilgi', 'banka', `${atanmamis.length} banka hareketi henüz bir cariye atanmadı`,
+    `Toplam ${tl(atanmamis.reduce((t, p) => t + kurus(p.tutar), 0))}. Banka hareketlerini cariye at sayfasında cari ve şantiye seçin; cariye ait değilse "cariye ait değil" deyin.`, 'bankaDagitim');
+  // 22) Malzeme tesellüm: 30 günü geçti, faturası bağlanmadı
+  const tesFaturasiz = (v.tesellum || []).filter(t => !t.fatura_id && bg - gun(t.tarih) >= 30);
+  if (tesFaturasiz.length) ekle('bilgi', 'tesellum', `${tesFaturasiz.length} malzeme tesellümünün faturası 30 günü geçti, gelmedi`,
+    tesFaturasiz.slice(0, 5).map(t => `${tarihYaz(t.tarih)} ${t.malzeme}`).join(' | ') + '. Tedarikçiden faturayı isteyin.', 'tesellum');
+
   const sira = { yuksek: 0, orta: 1, bilgi: 2 };
   return b.sort((x, y) => sira[x.seviye] - sira[y.seviye]);
 }
@@ -182,7 +212,7 @@ export function denetimMetni(bulgular, bugun) {
 
 
 export const OKUNUR = ['hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'belgeler',
-  'santiyeler', 'cariler', 'cari_hareketleri', 'hakedisler', 'bordro', 'isciler', 'puantaj', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'faturalar', 'postalar', 'limit_gruplari', 'oranlar', 'sohbet_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
+  'santiyeler', 'cariler', 'cari_hareketleri', 'hakedisler', 'bordro', 'isciler', 'puantaj', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'faturalar', 'postalar', 'limit_gruplari', 'oranlar', 'sohbet_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
 
 // Önerilerde yazılabilecek tablo ve alanlar (silme yok)
 export const YAZILIR = {
@@ -239,6 +269,7 @@ VERİ YAPISI (tablolar)
 - cari_hareketleri ek sütunları: kategori (ortak gider kalemi), blok, odeyen (Germba değilse virman: Germba o kişiye borçlu), fatura_turu resmi/gayri_resmi/slip (gayri resmi resmi raporlara girmez), odeme_turu, kaynak (hakedis:/bordro:/yevmiye: ile başlıyorsa otomatik satır; öneriyle değiştirme). cariler.tur: taseron/tedarikci/ortak/personel/kurum/musteri.
 - hakedisler: taşeron hakedişi (santiye_id, cari_id, tarih, kalem, blok, birim, metraj, birim_fiyat, tutar); carisine otomatik borç yazılır. bordro: aylık asgari ücret (ay, ad, brans, cari_id taşeron, asgari_tutar, sgk_gun, sgk_tutar, durum bekliyor/odendi); ödenince taşeron carisinden düşer. isciler.cari_id: taşeron ekibi; puantaj: günlük yevmiye satırları.
 - cekler: yon verilen/alinan, cari_id (verilen: alan, alınan: veren), tutar, tarih, vade, durum (portfoy açık, ciro, tahsil, odendi, karsiliksiz, iptal), ciro_cari_id; carisine otomatik ödeme / tahsilat yazılır. daireler: santiye_id, blok, daire_no, tur (satis, malik, germba satılmadı), cari_id alıcı/malik, bedel. taksitler: daire_id, vade, tutar, odendi, odeme_turu, cek_id, hesaba_gecti. vergi_odemeleri: tur (sgk_prim, kdv_tevkifat, kdv, muhtasar, gecici, yapilandirma_7440 ayın 25'i, tecil_6183 ay sonu), donem, vade, ana_tutar, gecikme, komisyon, odendi. faturalar.odeme_durumu (odenmedi/kismi/odendi), mal_cinsi.
+- 3. aşama: cari_hareketleri.kdv_orani (0/1/10/20), belge_no, litre, plaka: 10 günlük masraf listesi (01-10, 11-20, 21-ay sonu) bunlardan hesaplanır; KDV = tutar × oran / (100 + oran); gayri resmi listeye girmez. para_hareketleri.santiye_id, cari_id, cari_yon (odeme/tahsilat), cari_odeyen, cari_yok: banka hareketi cariye atanınca carisine kendiliğinden yazılır (kaynak banka:). kmh_hareketleri.santiye_id, neden. tesellum: tedarikçiden gelen malzeme (malzeme, miktar, birim, tutar, irsaliye_no, fatura_id; fatura_id boşsa fatura gelmemiş). yapi_denetim: kayit_turu sozlesme/odeme, zemin_iyilestirme, yibf_no, odeyen, fatura_turu. ortaklik: şantiye başına ortak ve pay yüzdesi. sozlesmeler: baslik, cari_id, bedel, tarih, bitis, durum. abonelikler (elektrik, su, kira...; son_odeme_gunu, tahmini_tutar) ve abonelik_odemeleri (donem, son_odeme, tutar, odendi).
 - faturalar (EDM e-Fatura): yon gelen/giden, fatura_no, ettn, bildirim_tarihi, tarih, karsi_vkn, karsi_unvan, tip, matrah, kdv, toplam, odenecek, durum bildirim (yalnız posta bildirimi, tutar yok) / dosya (XML yüklendi) / islendi (cariye yazıldı), santiye_id, cari_id. Faturayı cariye işlemek Fettah'ın Faturalar sayfasındaki onayıyla olur; sen öneri yapma.
 - gelen_kutusu: aktarılan dosya ve mesajlar (durum onay_bekliyor/islendi/...); belgeler: arşivdeki dosyalar (yalnız bilgi)
 - postalar: Germba e-postası (gonderen_adres, konu, onizleme, seviye temiz/supheli/tehlikeli/engelli, guvenlik.nedenler, klasor)
@@ -323,7 +354,7 @@ const env = (a) => Deno.env.get(a) || '';
 const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default || env('SUPABASE_SERVICE_ROLE_KEY');
 const izinli = () => (env('PANEL_ADRESI') || 'https://fettahpolat.github.io').split(',').map(s => s.trim());
 const al = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
-const DENETIM_TABLOLARI = ['hesaplar', 'ekstreler', 'islemler', 'gelen_kutusu', 'postalar', 'santiyeler', 'cariler', 'cari_hareketleri', 'faturalar', 'para_hareketleri', 'asistan_onerileri', 'gelistirme_istekleri', 'puantaj', 'yemek_kayitlari', 'isciler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri'];
+const DENETIM_TABLOLARI = ['hesaplar', 'ekstreler', 'islemler', 'gelen_kutusu', 'postalar', 'santiyeler', 'cariler', 'cari_hareketleri', 'faturalar', 'para_hareketleri', 'asistan_onerileri', 'gelistirme_istekleri', 'puantaj', 'yemek_kayitlari', 'isciler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'abonelikler', 'abonelik_odemeleri'];
 
 function cors(istek) {
   const o = istek.headers.get('origin') || '';

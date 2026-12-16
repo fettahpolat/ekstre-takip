@@ -22,7 +22,7 @@ const ayi = t => String(t || '').slice(0, 7);
 
 /* Ortak gider: kategorisi olan, elle girilmiş peşin alım, veresiye (borç) ve ödemeler; hakediş/yevmiye/asgari otomatik satırları hariç. Döner: toplam, kategori/blok/ödeyen/fatura türüne göre dağılım. */
 export function ortakGider(hareketler, { santiyeId, yil, ay } = {}) {
-  const satirlar = hareketler.filter(h => h.kategori && GIDER_TURLERI.has(h.tur) && !h.kaynak
+  const satirlar = hareketler.filter(h => h.kategori && GIDER_TURLERI.has(h.tur) && (!h.kaynak || String(h.kaynak).startsWith('abonelik:'))
     && (!santiyeId || h.santiye_id === santiyeId) && (!yil || String(h.tarih).startsWith(yil)) && (!ay || ayi(h.tarih) === ay));
   const dagit = anahtar => {
     const m = new Map();

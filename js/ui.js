@@ -15,6 +15,7 @@ import * as AS from './asistan.js';
 import * as P from './puantaj.js';
 import * as SH from './santiye-hesap.js';
 import * as FH from './finans-hesap.js';
+import * as IH from './isletme-hesap.js';
 import { denetle } from './denetim.js';
 
 const BANKALAR = {
@@ -463,8 +464,12 @@ function ekHesap(h) {
       { ad: 'alici', etiket: 'Kime ödendi / kimden geldi', oneri: [...new Set(veri.kmh_hareketleri.map(x => x.alici).filter(Boolean))] },
       { ad: 'kkdf', etiket: 'KKDF (yalnız faiz satırı)', tip: 'para' }, { ad: 'bsmv', etiket: 'BSMV (yalnız faiz satırı)', tip: 'para' },
       { ad: 'valor', etiket: 'Valör (boş: şablon kuralı)', tip: 'tarih' }, { ad: 'aciklama', etiket: 'Açıklama' },
+      ...(veri.v13Yok || !veri.santiyeler.length ? [] : [
+        { ad: 'santiye_id', etiket: 'Hangi şantiye için kullanıldı (kullanımda)', tip: 'secim', secenek: [['', 'Belirtilmedi'], ...veri.santiyeler.map(x => [x.id, x.ad])] },
+        { ad: 'neden', etiket: 'Neden kullanıldı', ipucu: 'Örn. demir ödemesi için' }]),
     ], 'Ekle', async o => {
       if (o.tutar < 0) throw new Error('Tutar eksi olamaz.');
+      if (o.tip !== 'kullanim' && 'santiye_id' in o) o.santiye_id = null;
       await S.ekle('kmh_hareketleri', { ...o, hesap_id: h.id }); await yenile();
     }), el('p', { class: 'soluk' }, 'İlk kayıtta o günkü açık borcu "Kullanım" olarak girin. Bankanın kestiği faizi yalnızca "faiz" satırı olarak girin; ayrıca kullanım yazmayın. Bu tutara faiz yürümez; sonra yatan para önce bunu kapatır.')),
     el('h2', {}, 'Aylık faiz (sistem tahmini ve bankanın kestiği)'),
@@ -473,7 +478,7 @@ function ekHesap(h) {
       { sayisal: [3, 4, 5, 6, 7, 8, 9] }),
     el('h2', {}, 'Hareketler'),
     tablo(['Tarih', 'Hareket', 'Tutar', 'KKDF', 'BSMV', 'Kime / kimden', 'Açıklama', ''],
-      hareket.map(x => [tr(x.tarih), tipAd[x.tip], tl(x.tutar), x.tip === 'faiz' ? tl(E.num(x.kkdf)) : '', x.tip === 'faiz' ? tl(E.num(x.bsmv)) : '', x.alici, x.aciklama, silBtn('kmh_hareketleri', x.id)]), { sayisal: [2, 3, 4] }),
+      hareket.map(x => [tr(x.tarih), tipAd[x.tip] + (x.santiye_id ? ` · ${santiyeAdi(x.santiye_id)}` : '') + (x.neden ? ` (${x.neden})` : ''), tl(x.tutar), x.tip === 'faiz' ? tl(E.num(x.kkdf)) : '', x.tip === 'faiz' ? tl(E.num(x.bsmv)) : '', x.alici, x.aciklama, silBtn('kmh_hareketleri', x.id)]), { sayisal: [2, 3, 4] }),
   ];
 }
 
@@ -1847,8 +1852,8 @@ const sayiOrSifir = v => Number(v || 0);
 /* ---------- Şantiye muhasebesi (011): ortak gider ve virman, taşeron hakediş + yevmiye, asgari ücret bordrosu, proje kümülatifi.
    Hesaplar js/santiye-hesap.js'te. Asıl kayıt cari_hareketleri'dir; hakediş ve ödenen asgari oraya veritabanı tetikleyicisiyle yansır. ---------- */
 let smSec = { santiyeId: '', ay: '', taseronId: '', giderDuzen: null, hakedisDuzen: null, bordroDuzen: null };
-const OTO_KAYNAK = { hakedis: 'Hakedişten', bordro: 'Asgari bordrodan', yevmiye: 'Puantajdan', cek: 'Çek kaydından', ciro: 'Ciro edilen çekten', daire: 'Daire satışından', taksit: 'Taksitten' };
-const KAYNAK_SAYFA = { hakedis: 'taseron', yevmiye: 'taseron', bordro: 'bordro', cek: 'cekler', ciro: 'cekler', daire: 'daireler', taksit: 'daireler' };
+const OTO_KAYNAK = { hakedis: 'Hakedişten', bordro: 'Asgari bordrodan', yevmiye: 'Puantajdan', cek: 'Çek kaydından', ciro: 'Ciro edilen çekten', daire: 'Daire satışından', taksit: 'Taksitten', banka: 'Banka hareketinden', tesellum: 'Tesellümden', yd: 'Yapı denetimden', abonelik: 'Sabit ödemeden' };
+const KAYNAK_SAYFA = { hakedis: 'taseron', yevmiye: 'taseron', bordro: 'bordro', cek: 'cekler', ciro: 'cekler', daire: 'daireler', taksit: 'daireler', banka: 'bankaDagitim', tesellum: 'tesellum', yd: 'yapiDenetim', abonelik: 'aylik' };
 const otoKaynak = k => OTO_KAYNAK[String(k || '').split(':')[0]] || null;
 const ayinSonGunu = ay => { const [y, m] = ay.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 const odeyenOnerileri = () => [...new Set([SH.GERMBA, ...veri.cariler.filter(c => c.tur === 'ortak').map(c => c.ad), ...veri.cari_hareketleri.map(h => h.odeyen).filter(Boolean)])];
@@ -1889,11 +1894,21 @@ function ortakGiderSayfasi() {
     { ad: 'fatura_turu', etiket: 'Fatura türü', tip: 'secim', secenek: [['', 'Seçin'], ...Object.entries(SH.FATURA_TURLERI)], deger: d?.fatura_turu || '' },
     { ad: 'blok', etiket: 'Blok (varsa)', ipucu: 'Örn. A blok', deger: d?.blok },
     { ad: 'aciklama', etiket: 'Açıklama', deger: d?.aciklama },
+    ...(veri.v13Yok ? [] : [
+      { ad: 'kdv_orani', etiket: 'KDV oranı (masraf listesi için)', tip: 'secim', secenek: [['', 'Girilmedi'], ...IH.KDV_ORANLARI.map(k => [String(k), `%${k}`])], deger: d?.kdv_orani != null ? String(d.kdv_orani) : '' },
+      { ad: 'belge_no', etiket: 'Fiş / fatura no', deger: d?.belge_no },
+      { ad: 'litre', etiket: 'Litre (yakıtta)', tip: 'para', deger: d?.litre },
+      { ad: 'plaka', etiket: 'Plaka (yakıtta)', deger: d?.plaka },
+    ]),
   ], d ? 'Değişikliği kaydet' : 'Gideri kaydet', async o => {
     if (!o.santiye_id) throw new Error('Şantiye seçin.');
     if (!(o.tutar > 0)) throw new Error('Tutar sıfırdan büyük olmalı.');
     const cari = await cariBul(o.cari_ad); await cariTurYaz(cari, 'tedarikci');
     const y = { santiye_id: o.santiye_id, cari_id: cari.id, tarih: o.tarih, tur: o.tur, tutar: o.tutar, kategori: o.kategori, odeyen: o.odeyen || SH.GERMBA, odeme_turu: o.odeme_turu, fatura_turu: o.fatura_turu, blok: o.blok, aciklama: o.aciklama || o.kategori };
+    if (!veri.v13Yok) {
+      if (o.fatura_turu === 'gayri_resmi' && o.kdv_orani) throw new Error('Gayri resmi kayıtta KDV oranı olmaz; masraf listesine girmez.');
+      Object.assign(y, { kdv_orani: o.kdv_orani === null || o.kdv_orani === '' ? null : Number(o.kdv_orani), belge_no: o.belge_no, litre: o.litre || null, plaka: o.plaka ? o.plaka.toLocaleUpperCase('tr').replace(/\s+/g, '') : null });
+    }
     if (d) await S.guncelle('cari_hareketleri', d.id, y); else await S.ekle('cari_hareketleri', y);
     s.giderDuzen = null; await yenile();
   }, d ? btn('Vazgeç', () => { s.giderDuzen = null; ciz(); }) : null);
@@ -1917,7 +1932,8 @@ function ortakGiderSayfasi() {
     el('h2', {}, `Gider kayıtları (${satirlar.length})`),
     tablo(['Tarih', 'Şantiye', 'Kalem', 'Kime', 'Kim ödedi', 'Fatura', 'Tutar', ''], satirlar.map(h => [tr(h.tarih), santiyeAdi(h.santiye_id), h.kategori + (h.blok ? ` · ${h.blok}` : ''), cariAdi(h.cari_id),
       SH.germbaMi(h.odeyen) ? SH.GERMBA : rozet(h.odeyen, 's_'), h.fatura_turu ? SH.FATURA_TURLERI[h.fatura_turu] : rozet('Seçilmedi', 'k'), tl(h.tutar) + (h.tur === 'borc' ? ' (veresiye)' : ''),
-      el('div', { class: 'satir yazdirma-yok' }, btn('Düzenle', () => { s.giderDuzen = h.id; ciz(); window.scrollTo(0, 0); }, 'kucuk'), silBtn('cari_hareketleri', h.id))]),
+      h.kaynak ? el('div', { class: 'satir yazdirma-yok' }, rozet(otoKaynak(h.kaynak) || 'Otomatik'), btn('Kaynağına git', () => git(KAYNAK_SAYFA[h.kaynak.split(':')[0]] || 'ortakGider'), 'kucuk'))
+        : el('div', { class: 'satir yazdirma-yok' }, btn('Düzenle', () => { s.giderDuzen = h.id; ciz(); window.scrollTo(0, 0); }, 'kucuk'), silBtn('cari_hareketleri', h.id))]),
       { sayisal: [6], bos: 'Bu seçimde gider kaydı yok.', alt: ['Toplam', '', '', '', '', '', tl(o.toplam), ''] })];
 }
 
@@ -2305,13 +2321,362 @@ function vergiSayfasi() {
       { sayisal: [4, 5, 6], bos: 'Bu seçimde ödeme yok.', alt: ['Toplam', '', '', '', '', '', tl(l.reduce((t, v) => t + Math.round(FH.vergiToplam(v) * 100), 0) / 100), '', ''] })];
 }
 
-const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler, faturalar, posta, asistan, puantaj: puantajSayfasi, ortakGider: ortakGiderSayfasi, taseron: taseronSayfasi, bordro: bordroSayfasi, kumulatif: kumulatifSayfasi, cekler: cekSayfasi, daireler: daireSayfasi, vergi: vergiSayfasi };
+/* ---------- 3. aşama (013): masraf listesi, tesellüm, banka dağıtımı, faiz dağılımı, yapı denetim, sözleşme, ortaklık, sabit ödemeler ---------- */
+let iSec = { donem: '', tesDuzen: null, ydDuzen: null, sozDuzen: null, aboneDuzen: null, aboneAy: '', odemeId: null, bankaGun: 30, bankaAcik: null };
+function f3Engel(baslik) {
+  const e = f2Engel(baslik); if (e) return e;
+  if (veri.v13Yok) return [el('h1', {}, baslik), uyari('k', el('b', {}, 'Veritabanı güncellemesi yapılmamış. '), "Bu bölüm için Supabase SQL Editor'de supabase/migrations/013_asama3.sql bir kez çalıştırılmalı. Mevcut verilere dokunmaz.")];
+  return null;
+}
+const cariOneri = (tur = null) => veri.cariler.filter(c => !tur || !c.tur || c.tur === tur).map(c => c.ad).sort((a, b) => a.localeCompare(b, 'tr'));
+const santiyeSecenekGenel = () => [['', 'Genel (şantiyesiz)'], ...veri.santiyeler.map(x => [x.id, x.ad])];
+const duzenle = (alan, id) => () => { iSec[alan] = id; ciz(); window.scrollTo(0, 0); };
+const toplamTL = (l, f = x => x.tutar) => tl(l.reduce((t, x) => t + Math.round(Number(f(x) || 0) * 100), 0) / 100);
+
+/* --- 10 günlük KDV masraf listesi --- */
+function masrafSayfasi() {
+  const e = f3Engel('Masraf listesi (KDV)'); if (e) return e;
+  const ss = smSec;
+  if (!iSec.donem) iSec.donem = IH.oncekiDonem(bugun).kod;
+  const donemler = []; let t = bugun;
+  for (let i = 0; i < 18; i++) { const d = IH.onGunDonemi(t); donemler.push(d); t = new Date(Date.parse(d.bas + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10); }
+  if (!donemler.some(d => d.kod === iSec.donem)) iSec.donem = donemler[1].kod;
+  const dn = donemler.find(d => d.kod === iSec.donem);
+  const m = IH.masrafListesi(veri.cari_hareketleri, { donemKod: dn.kod, santiyeId: ss.santiyeId });
+  const baslik = `Masraf listesi ${dn.ad}${ss.santiyeId ? ' · ' + santiyeAdi(ss.santiyeId) : ''}`;
+  const dSec = el('select', { onchange: ev => { iSec.donem = ev.target.value; ciz(); } },
+    donemler.map((d, i) => el('option', { value: d.kod, selected: d.kod === iSec.donem }, d.ad + (i === 0 ? ' (sürüyor)' : ''))));
+  const excel = () => X.masrafExcel(m, { baslik, dosya: `masraf-listesi-${dn.bas}${ss.santiyeId ? '-' + santiyeAdi(ss.santiyeId).replace(/[^\p{L}\p{N}]+/gu, '-') : ''}.xlsx`, cariAdi, santiyeAdi });
+  const satirTablo = (l, akaryakit) => tablo(['Tarih', 'Belge no', 'Firma', 'Şantiye', akaryakit ? 'Plaka · litre' : 'Gider kalemi', 'Matrah', 'KDV', 'Toplam'],
+    l.map(h => [tr(h.tarih), h.belge_no || '—', cariAdi(h.cari_id), santiyeAdi(h.santiye_id), akaryakit ? [h.plaka, h.litre ? String(h.litre).replace('.', ',') + ' lt' : ''].filter(Boolean).join(' · ') || '—' : h.kategori,
+      tl(h.matrah), tl(h.kdv), tl(h.toplam)]), { sayisal: [5, 6, 7], alt: ['Toplam', '', '', '', '', toplamTL(l, x => x.matrah), toplamTL(l, x => x.kdv), toplamTL(l, x => x.toplam)] });
+  return [el('h1', {}, 'Masraf listesi (KDV)'),
+    el('p', { class: 'soluk yazdirma-yok' }, 'Ortak gidere girdiğiniz slip ve fişler 10 günlük dönemlere (01-10, 11-20, 21-ay sonu) ayrılır, KDV oranına göre matrah ve KDV hesaplanır. Akaryakıt ayrı sayfadadır. Gayri resmi kayıtlar listeye hiç girmez. Fişi ayrıca girmenize gerek yok: Ortak gider formundaki KDV oranı yeterli.'),
+    el('div', { class: 'satir filtre yazdirma-yok' }, dSec, smSantiyeSec(), btn('Excel indir (muhasebeci için)', excel, 'ana'), btn('Yazdır / PDF olarak kaydet', () => window.print())),
+    el('div', { class: 'yazdirma-baslik' }, el('h2', {}, baslik), el('p', { class: 'soluk' }, `Hazırlanma tarihi ${tr(bugun)}`)),
+    ozetKutular([['Fiş sayısı', String(m.adet)], ['Matrah', m.matrah], ['KDV', m.kdv], ['Toplam', m.toplam]]),
+    m.eksik.length ? uyari('s_', el('b', {}, `${m.eksik.length} slip / fiş kaydında KDV oranı girilmemiş, listeye girmedi: `),
+      ...m.eksik.slice(0, 8).flatMap(h => [`${tr(h.tarih)} ${cariAdi(h.cari_id)} ${tl(h.tutar)} TL `, btn('Düzenle', () => { smSec.giderDuzen = h.id; git('ortakGider'); }, 'kucuk'), ' '])) : null,
+    tablo(['KDV oranı', 'Fiş', 'Matrah', 'KDV', 'Toplam'], [...m.oranlar.map(o => [`%${o.oran}`, String(o.adet), tl(o.matrah), tl(o.kdv), tl(o.toplam)]),
+      ...(m.akaryakit.adet ? [[`Akaryakıt (${String(m.akaryakit.litre).replace('.', ',')} lt)`, String(m.akaryakit.adet), tl(m.akaryakit.matrah), tl(m.akaryakit.kdv), tl(m.akaryakit.toplam)]] : [])],
+      { sayisal: [1, 2, 3, 4], bos: 'Bu dönemde KDV oranı girilmiş fiş yok.' }),
+    ...m.oranlar.flatMap(o => [el('h2', {}, `KDV %${o.oran}`), satirTablo(o.satirlar, false)]),
+    m.akaryakit.adet ? [el('h2', {}, 'Akaryakıt'), satirTablo(m.akaryakit.satirlar, true)] : null];
+}
+
+/* --- Malzeme tesellüm --- */
+function tesellumSayfasi() {
+  const e = f3Engel('Malzeme tesellüm'); if (e) return e;
+  const s = iSec, ss = smSec;
+  const d = s.tesDuzen ? veri.tesellum.find(x => x.id === s.tesDuzen) : null;
+  if (s.tesDuzen && !d) s.tesDuzen = null;
+  const tForm = form([
+    { ad: 'santiye_id', etiket: 'Şantiye', tip: 'secim', zorunlu: true, secenek: santiyeSecenek(), deger: d?.santiye_id || ss.santiyeId },
+    { ad: 'cari_ad', etiket: 'Tedarikçi', zorunlu: true, ipucu: 'Örn. beton, demir, nalbur', oneri: cariOneri('tedarikci'), deger: d ? cariAdi(d.cari_id) : '' },
+    { ad: 'tarih', etiket: 'Teslim tarihi', tip: 'tarih', zorunlu: true, deger: d?.tarih || bugun },
+    { ad: 'malzeme', etiket: 'Malzeme', zorunlu: true, ipucu: 'Örn. C30 beton, Ø12 demir', oneri: [...new Set(veri.tesellum.map(x => x.malzeme))], deger: d?.malzeme },
+    { ad: 'miktar', etiket: 'Miktar', tip: 'para', zorunlu: true, deger: d?.miktar },
+    { ad: 'birim', etiket: 'Birim', tip: 'secim', secenek: Object.entries(IH.TESELLUM_BIRIM), deger: d?.birim || 'adet' },
+    { ad: 'birim_fiyat', etiket: 'Birim fiyat (TL, varsa)', tip: 'para', deger: d?.birim_fiyat },
+    { ad: 'tutar', etiket: 'Tutar (TL, boşsa miktar × fiyat)', tip: 'para', deger: d?.tutar },
+    { ad: 'irsaliye_no', etiket: 'İrsaliye / fiş no', deger: d?.irsaliye_no },
+    { ad: 'blok', etiket: 'Blok (varsa)', deger: d?.blok },
+    { ad: 'teslim_alan', etiket: 'Teslim alan', deger: d?.teslim_alan },
+    { ad: 'aciklama', etiket: 'Açıklama', deger: d?.aciklama },
+    { ad: 'cariye_yaz', etiket: 'Faturası cariye işlenmeyecek; bu tesellümü tedarikçiye borç yaz', tip: 'onay', deger: d?.cariye_yaz },
+  ], d ? 'Değişikliği kaydet' : 'Tesellümü kaydet', async o => {
+    const cari = await cariBul(o.cari_ad);
+    const y = { santiye_id: o.santiye_id, cari_id: cari.id, tarih: o.tarih, malzeme: o.malzeme, miktar: o.miktar, birim: o.birim, birim_fiyat: o.birim_fiyat, irsaliye_no: o.irsaliye_no, blok: o.blok, teslim_alan: o.teslim_alan, aciklama: o.aciklama, cariye_yaz: o.cariye_yaz };
+    y.tutar = IH.tesellumTutari({ ...y, tutar: o.tutar });
+    const h = IH.dogrulaTesellum(y); if (h.length) throw new Error(h.join(' '));
+    await cariTurYaz(cari, 'tedarikci');
+    if (d) await S.guncelle('tesellum', d.id, y); else await S.ekle('tesellum', y);
+    s.tesDuzen = null; await yenile();
+  }, d ? btn('Vazgeç', () => { s.tesDuzen = null; ciz(); }) : null);
+  const oz = IH.tesellumOzet(veri.tesellum, { santiyeId: ss.santiyeId, bugun });
+  const liste = veri.tesellum.filter(t => !ss.santiyeId || t.santiye_id === ss.santiyeId).sort((a, b) => b.tarih.localeCompare(a.tarih));
+  const faturaSec = t => {
+    const adaylar = veri.faturalar.filter(f => f.yon === 'gelen' && (!f.cari_id || f.cari_id === t.cari_id));
+    return el('select', { onchange: ev => calistir(async () => { await S.guncelle('tesellum', t.id, { fatura_id: ev.target.value || null }); await yenile(); }) },
+      [['', 'Fatura bekleniyor'], ...adaylar.map(f => [f.id, `${f.fatura_no} · ${tr(f.tarih || f.bildirim_tarihi)}${f.odenecek ? ' · ' + tl(f.odenecek) + ' TL' : ''}`])]
+        .map(([v, y]) => el('option', { value: v, selected: (t.fatura_id || '') === v }, y)));
+  };
+  return [el('h1', {}, 'Malzeme tesellüm'),
+    el('p', { class: 'soluk yazdirma-yok' }, 'Şantiyeye gelen malzemeyi irsaliyesiyle buraya girin. Fatura gelince listeden faturayı seçin; böylece faturası gelmemiş malzeme görünür ve 30 günü geçenler sabah raporunda hatırlatılır. Fatura cariye zaten işlendiği için tesellüm normalde cariye yazılmaz; faturası hiç gelmeyecekse kutuyu işaretleyin, tedarikçiye borç yazılır.'),
+    el('h2', { class: 'yazdirma-yok' }, d ? 'Tesellümü düzenle' : 'Yeni tesellüm'), el('div', { class: 'yazdirma-yok' }, kutu(tForm)),
+    el('div', { class: 'satir filtre yazdirma-yok' }, smSantiyeSec(), btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana')),
+    ozetKutular([['Toplam tesellüm', oz.toplam], ['Faturası gelmeyen', oz.faturasizToplam], ['Faturasız kayıt', String(oz.faturasiz.length)], ['30 günü geçen', String(oz.eskiFaturasiz.length)]]),
+    oz.malzeme.length ? [el('h2', {}, 'Malzeme bazında'), tablo(['Malzeme', 'Miktar', 'Kayıt', 'Tutar'], oz.malzeme.map(x => [x.malzeme, `${String(x.miktar).replace('.', ',')} ${IH.TESELLUM_BIRIM[x.birim] || x.birim}`, String(x.adet), x.tutar ? tl(x.tutar) : '—']), { sayisal: [3] })] : null,
+    el('h2', {}, `Tesellümler (${liste.length})`),
+    tablo(['Tarih', 'Şantiye', 'Tedarikçi', 'Malzeme', 'Miktar', 'İrsaliye', 'Tutar', 'Fatura', ''], liste.map(t => [tr(t.tarih), santiyeAdi(t.santiye_id), cariAdi(t.cari_id),
+      t.malzeme + (t.blok ? ` · ${t.blok}` : ''), `${String(t.miktar).replace('.', ',')} ${IH.TESELLUM_BIRIM[t.birim] || t.birim}`, t.irsaliye_no || '—',
+      t.tutar != null ? tl(t.tutar) + (t.cariye_yaz && !t.fatura_id ? ' (cariye yazıldı)' : '') : '—', faturaSec(t),
+      el('div', { class: 'satir yazdirma-yok' }, btn('Düzenle', duzenle('tesDuzen', t.id), 'kucuk'), btn('Sil', () => silOnayli('tesellum', t.id, 'Tesellüm silinsin mi? Cariye yazıldıysa o satır da silinir.'), 'kucuk tehlike'))]),
+      { sayisal: [6], bos: 'Tesellüm kaydı yok.', alt: ['Toplam', '', '', '', '', '', toplamTL(liste), '', ''] })];
+}
+
+/* --- Yapı denetim ve zemin iyileştirme --- */
+function yapiDenetimSayfasi() {
+  const e = f3Engel('Yapı denetim'); if (e) return e;
+  const s = iSec, ss = smSec;
+  const d = s.ydDuzen ? veri.yapi_denetim.find(x => x.id === s.ydDuzen) : null;
+  if (s.ydDuzen && !d) s.ydDuzen = null;
+  const yForm = form([
+    { ad: 'santiye_id', etiket: 'Şantiye', tip: 'secim', zorunlu: true, secenek: santiyeSecenek(), deger: d?.santiye_id || ss.santiyeId },
+    { ad: 'cari_ad', etiket: 'Firma', zorunlu: true, ipucu: 'Yapı denetim veya zemin iyileştirme firması', oneri: [...new Set(veri.yapi_denetim.map(x => cariAdi(x.cari_id)))], deger: d ? cariAdi(d.cari_id) : '' },
+    { ad: 'kayit_turu', etiket: 'Kayıt', tip: 'secim', secenek: [['odeme', 'Ödeme'], ['sozlesme', 'Sözleşme bedeli (borç)']], deger: d?.kayit_turu || 'odeme' },
+    { ad: 'tutar', etiket: 'Tutar (TL)', tip: 'para', zorunlu: true, deger: d?.tutar },
+    { ad: 'tarih', etiket: 'Tarih', tip: 'tarih', zorunlu: true, deger: d?.tarih || bugun },
+    { ad: 'yibf_no', etiket: 'YİBF no', deger: d?.yibf_no },
+    { ad: 'blok', etiket: 'Blok (varsa)', deger: d?.blok },
+    { ad: 'odeyen', etiket: 'Kim ödedi', oneri: odeyenOnerileri(), deger: d?.odeyen || SH.GERMBA },
+    { ad: 'fatura_turu', etiket: 'Fatura türü (ödemede)', tip: 'secim', secenek: [['', 'Seçin'], ['resmi', 'Resmi'], ['gayri_resmi', 'Gayri resmi']], deger: d?.fatura_turu || '' },
+    { ad: 'odeme_turu', etiket: 'Ödeme şekli', tip: 'secim', secenek: [['', 'Belirtilmedi'], ...Object.entries(SH.ODEME_TURLERI)], deger: d?.odeme_turu || '' },
+    { ad: 'aciklama', etiket: 'Açıklama', deger: d?.aciklama },
+    { ad: 'zemin_iyilestirme', etiket: 'Zemin iyileştirme kaydı', tip: 'onay', deger: d?.zemin_iyilestirme },
+  ], d ? 'Değişikliği kaydet' : 'Kaydet', async o => {
+    if (!o.santiye_id) throw new Error('Şantiye seçin.');
+    if (!(o.tutar > 0)) throw new Error('Tutar sıfırdan büyük olmalı.');
+    const cari = await cariBul(o.cari_ad); await cariTurYaz(cari, 'tedarikci');
+    const y = { santiye_id: o.santiye_id, cari_id: cari.id, kayit_turu: o.kayit_turu, tutar: o.tutar, tarih: o.tarih, yibf_no: o.yibf_no, blok: o.blok, odeyen: o.odeyen || SH.GERMBA,
+      fatura_turu: o.kayit_turu === 'odeme' ? o.fatura_turu : null, odeme_turu: o.kayit_turu === 'odeme' ? o.odeme_turu : null, aciklama: o.aciklama, zemin_iyilestirme: o.zemin_iyilestirme };
+    if (d) await S.guncelle('yapi_denetim', d.id, y); else await S.ekle('yapi_denetim', y);
+    s.ydDuzen = null; await yenile();
+  }, d ? btn('Vazgeç', () => { s.ydDuzen = null; ciz(); }) : null);
+  const oz = IH.ydOzet(veri.yapi_denetim, { santiyeId: ss.santiyeId });
+  const liste = veri.yapi_denetim.filter(y => !ss.santiyeId || y.santiye_id === ss.santiyeId).sort((a, b) => b.tarih.localeCompare(a.tarih));
+  return [el('h1', {}, 'Yapı denetim ve zemin iyileştirme'),
+    el('p', { class: 'soluk yazdirma-yok' }, 'Sözleşme bedeli firmanın carisine borç, ödemeler ödeme olarak kendiliğinden yazılır. Gayri resmi ödemeler işaretlenir; kümülatife girer, resmi raporlara girmez. Germba dışında biri ödediyse virman sayılır.'),
+    el('h2', { class: 'yazdirma-yok' }, d ? 'Kaydı düzenle' : 'Yeni kayıt'), el('div', { class: 'yazdirma-yok' }, kutu(yForm)),
+    el('div', { class: 'satir filtre yazdirma-yok' }, smSantiyeSec(), btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana')),
+    el('h2', {}, 'Firma özeti'),
+    tablo(['Şantiye', 'Firma', 'YİBF', 'Sözleşme', 'Ödenen', 'Resmi', 'Gayri resmi', 'Kalan'], oz.map(x => [santiyeAdi(x.santiye_id), cariAdi(x.cari_id) + (x.zemin ? ' (zemin iyileştirme)' : ''), x.yibf || '—',
+      tl(x.sozlesme), tl(x.odenen), tl(x.resmi), x.gayriResmi ? rozet(tl(x.gayriResmi), 's_') : '—', x.kalan < 0 ? rozet(`${tl(-x.kalan)} fazla ödendi`, 'k') : tl(x.kalan)]),
+      { sayisal: [3, 4, 5, 6, 7], bos: 'Kayıt yok.' }),
+    el('h2', {}, `Kayıtlar (${liste.length})`),
+    tablo(['Tarih', 'Şantiye', 'Firma', 'Kayıt', 'Kim ödedi', 'Fatura', 'Tutar', ''], liste.map(y => [tr(y.tarih), santiyeAdi(y.santiye_id), cariAdi(y.cari_id) + (y.zemin_iyilestirme ? ' (zemin)' : ''),
+      y.kayit_turu === 'sozlesme' ? 'Sözleşme' : 'Ödeme', SH.germbaMi(y.odeyen) ? SH.GERMBA : rozet(y.odeyen, 's_'), y.fatura_turu === 'gayri_resmi' ? rozet('Gayri resmi', 's_') : y.fatura_turu === 'resmi' ? 'Resmi' : '—', tl(y.tutar),
+      el('div', { class: 'satir yazdirma-yok' }, btn('Düzenle', duzenle('ydDuzen', y.id), 'kucuk'), btn('Sil', () => silOnayli('yapi_denetim', y.id, 'Kayıt silinsin mi? Carideki karşılığı da silinir.'), 'kucuk tehlike'))]),
+      { sayisal: [6], bos: 'Kayıt yok.' })];
+}
+
+/* --- Sözleşme arşivi --- */
+function sozlesmeSayfasi() {
+  const e = f3Engel('Sözleşme arşivi'); if (e) return e;
+  const s = iSec, ss = smSec;
+  const d = s.sozDuzen ? veri.sozlesmeler.find(x => x.id === s.sozDuzen) : null;
+  if (s.sozDuzen && !d) s.sozDuzen = null;
+  const dosyaGir = el('input', { type: 'file', accept: '.pdf,.jpg,.jpeg,.png' });
+  const sForm = form([
+    { ad: 'baslik', etiket: 'Sözleşme', zorunlu: true, ipucu: 'Örn. Kaba inşaat kalıp işi', deger: d?.baslik },
+    { ad: 'cari_ad', etiket: 'Taşeron / tedarikçi', zorunlu: true, oneri: cariOneri(), deger: d ? cariAdi(d.cari_id) : '' },
+    { ad: 'santiye_id', etiket: 'Şantiye', tip: 'secim', secenek: santiyeSecenekGenel(), deger: d ? d.santiye_id || '' : ss.santiyeId },
+    { ad: 'tarih', etiket: 'İmza tarihi', tip: 'tarih', deger: d?.tarih },
+    { ad: 'bitis', etiket: 'Bitiş tarihi', tip: 'tarih', deger: d?.bitis },
+    { ad: 'bedel', etiket: 'Sözleşme bedeli (TL, varsa)', tip: 'para', deger: d?.bedel },
+    { ad: 'durum', etiket: 'Durum', tip: 'secim', secenek: Object.entries(IH.SOZLESME_DURUM), deger: d?.durum || 'aktif' },
+    { ad: 'aciklama', etiket: 'Açıklama', deger: d?.aciklama },
+    { ad: 'kapsam', etiket: 'Kapsam, birim fiyatlar, özel şartlar', tip: 'uzun', deger: d?.kapsam },
+  ], d ? 'Değişikliği kaydet' : 'Sözleşmeyi kaydet', async o => {
+    const cari = await cariBul(o.cari_ad);
+    if (o.tarih && o.bitis && o.bitis < o.tarih) throw new Error('Bitiş tarihi imza tarihinden önce olamaz.');
+    const y = { baslik: o.baslik, cari_id: cari.id, santiye_id: o.santiye_id || null, tarih: o.tarih, bitis: o.bitis, bedel: o.bedel, durum: o.durum, aciklama: o.aciklama, kapsam: o.kapsam };
+    const f = dosyaGir.files[0];
+    if (f) {
+      if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) throw new Error('Yalnız PDF, JPG veya PNG yüklenebilir. Word dosyasını önce "PDF olarak kaydet" ile PDF yapın.');
+      y.belge_id = (await A.belgeKaydet(ctx(), { ad: f.name, mime: f.type, buffer: await f.arrayBuffer() }, { belge_turu: 'diger', tarih: o.tarih || bugun })).belge.id;
+    }
+    if (d) await S.guncelle('sozlesmeler', d.id, y); else await S.ekle('sozlesmeler', y);
+    s.sozDuzen = null; await yenile();
+  }, d ? btn('Vazgeç', () => { s.sozDuzen = null; ciz(); }) : null);
+  const liste = veri.sozlesmeler.filter(x => !ss.santiyeId || x.santiye_id === ss.santiyeId || !x.santiye_id).sort((a, b) => String(b.tarih || '').localeCompare(String(a.tarih || '')));
+  const satir = x => {
+    const oz = IH.sozlesmeOzet(x, veri.cari_hareketleri, bugun);
+    return [x.baslik, cariAdi(x.cari_id), x.santiye_id ? santiyeAdi(x.santiye_id) : 'Genel', x.tarih ? tr(x.tarih) : '—', x.bitis ? tr(x.bitis) : '—',
+      x.bedel != null ? tl(x.bedel) : '—', tl(oz.borc), oz.kalanBedel == null ? '—' : oz.asim ? rozet(`${tl(-oz.kalanBedel)} aşıldı`, 'k') : tl(oz.kalanBedel),
+      el('span', {}, rozet(IH.SOZLESME_DURUM[x.durum], x.durum === 'aktif' ? 'y' : ''), oz.sureDoldu ? rozet('süresi doldu', 's_') : null),
+      el('div', { class: 'satir yazdirma-yok' }, x.belge_id && veri.belgeler.some(b => b.id === x.belge_id) ? btn('Dosyayı indir', () => belgeIndir(x.belge_id), 'kucuk') : null,
+        btn('Düzenle', duzenle('sozDuzen', x.id), 'kucuk'), btn('Sil', () => silOnayli('sozlesmeler', x.id, 'Sözleşme kaydı silinsin mi? Yüklenen dosya arşivde kalır.'), 'kucuk tehlike'))];
+  };
+  return [el('h1', {}, 'Sözleşme arşivi'),
+    el('p', { class: 'soluk yazdirma-yok' }, 'Taşeron ve tedarikçi sözleşmelerini bedeli ve dosyasıyla saklayın. "Yapılan iş" sütunu o carinin bu şantiyedeki hakediş ve borç toplamıdır; bedeli aşınca kırmızı uyarı çıkar. Dosya olarak PDF, JPG veya PNG yüklenir.'),
+    el('h2', { class: 'yazdirma-yok' }, d ? 'Sözleşmeyi düzenle' : 'Yeni sözleşme'),
+    el('div', { class: 'yazdirma-yok' }, kutu(sForm, el('label', {}, d?.belge_id ? 'Dosyayı değiştir (PDF / JPG / PNG)' : 'Sözleşme dosyası (PDF / JPG / PNG)', dosyaGir))),
+    el('div', { class: 'satir filtre yazdirma-yok' }, smSantiyeSec(), btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana')),
+    el('h2', {}, `Sözleşmeler (${liste.length})`),
+    tablo(['Sözleşme', 'Firma', 'Şantiye', 'İmza', 'Bitiş', 'Bedel', 'Yapılan iş', 'Bedelden kalan', 'Durum', ''], liste.map(satir), { sayisal: [5, 6, 7], bos: 'Sözleşme kaydı yok.' })];
+}
+
+/* --- Ortaklık hesabı --- */
+function ortaklikSayfasi() {
+  const e = f3Engel('Ortaklık hesabı'); if (e) return e;
+  const ss = smSec;
+  const sec = el('div', { class: 'satir filtre yazdirma-yok' }, smSantiyeSec('Şantiye seçin'), btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana'));
+  const bas = [el('h1', {}, 'Ortaklık hesabı'),
+    el('p', { class: 'soluk yazdirma-yok' }, 'Ortak giderden her ortağın payına düşen tutar, ortağın kendi cebinden ödedikleri (Kim ödedi alanında adı geçen) ve ortağa verilen avans (ortağın carisine yapılan ödeme) karşılaştırılır. Fark eksiyse ortak borçlu, artıysa alacaklıdır.'), sec];
+  if (!ss.santiyeId) return [...bas, uyari('s_', 'Hesap şantiye başına yapılır; yukarıdan bir şantiye seçin.')];
+  const ekleForm = form([
+    { ad: 'cari_ad', etiket: 'Ortak', zorunlu: true, ipucu: 'Germba da bir ortak olarak eklenebilir', oneri: [SH.GERMBA, ...cariOneri('ortak')] },
+    { ad: 'pay', etiket: 'Pay (%)', tip: 'para', zorunlu: true },
+    { ad: 'aciklama', etiket: 'Açıklama' },
+  ], 'Ortağı ekle', async o => {
+    if (!(o.pay > 0 && o.pay <= 100)) throw new Error('Pay 0 ile 100 arasında olmalı.');
+    const cari = await cariBul(o.cari_ad); await cariTurYaz(cari, 'ortak');
+    if (veri.ortaklik.some(x => x.santiye_id === ss.santiyeId && x.cari_id === cari.id)) throw new Error('Bu ortak bu şantiyede zaten var; payını aşağıdan değiştirin.');
+    await S.ekle('ortaklik', { santiye_id: ss.santiyeId, cari_id: cari.id, pay: o.pay, aciklama: o.aciklama }); await yenile();
+  });
+  const r = IH.ortaklikHesabi(veri.ortaklik, veri.cari_hareketleri, veri.cariler, ss.santiyeId);
+  const payDegis = x => btn('Payı değiştir', async () => {
+    const yeni = X.sayiOku(prompt(`${x.ad} için yeni pay (%):`, String(x.pay).replace('.', ',')) || '');
+    if (yeni == null || !(yeni > 0 && yeni <= 100)) return;
+    await S.guncelle('ortaklik', x.id, { pay: yeni }); await yenile();
+  }, 'kucuk');
+  return [...bas, el('h2', { class: 'yazdirma-yok' }, 'Ortak ekle'), el('div', { class: 'yazdirma-yok' }, kutu(ekleForm)),
+    el('div', { class: 'yazdirma-baslik' }, el('h2', {}, `Ortaklık hesabı · ${santiyeAdi(ss.santiyeId)}`), el('p', { class: 'soluk' }, `Hazırlanma tarihi ${tr(bugun)}`)),
+    ozetKutular([['Ortak gider toplamı', r.gider], ['Payların toplamı', `%${String(r.payToplam).replace('.', ',')}`]]),
+    r.payUyari ? uyari('k', r.payUyari) : null,
+    tablo(['Ortak', 'Pay', 'Payına düşen gider', 'Kendi ödediği', 'Aldığı avans', 'Fark', ''], r.satirlar.map(x => [el('b', {}, x.ad), `%${String(x.pay).replace('.', ',')}`, tl(x.payTutar), tl(x.odedigi), tl(x.avans),
+      x.fark < 0 ? rozet(`${tl(-x.fark)} borçlu`, 'k') : x.fark > 0 ? rozet(`${tl(x.fark)} alacaklı`, 'y') : 'Denk',
+      el('div', { class: 'satir yazdirma-yok' }, payDegis(x), btn('Sil', () => silOnayli('ortaklik', x.id, `${x.ad} bu şantiyenin ortaklarından çıkarılsın mı? Cari kayıtlarına dokunulmaz.`), 'kucuk tehlike'))]),
+      { sayisal: [2, 3, 4], bos: 'Bu şantiyeye ortak eklenmemiş.' })];
+}
+
+/* --- Banka hareketlerini cariye at --- */
+function bankaDagitimSayfasi() {
+  const e = f3Engel('Banka hareketlerini cariye at'); if (e) return e;
+  const s = iSec;
+  const bekleyen = IH.dagitilacaklar(veri.para_hareketleri, { bugun, gunSiniri: s.bankaGun });
+  const neIcinAd = { germba_alim: 'Germba alımı', harcama_karsiligi: 'Harcama karşılığı', diger: 'Diğer' };
+  const kimAd = { siz: 'Fettah', sahip: 'Alim bey', germba: 'Germba', diger: 'Diğer' };
+  const satirForm = p => {
+    const o = IH.bankaOneri(p, veri.para_hareketleri, veri.cariler);
+    const santiye = el('select', {}, santiyeSecenek().map(([v, y]) => el('option', { value: v, selected: (o.santiye_id || (veri.santiyeler.length === 1 ? veri.santiyeler[0].id : '')) === v }, y)));
+    const lid = 'dl-bc-' + p.id;
+    const cari = el('input', { type: 'text', list: lid, placeholder: 'Cari', value: o.cari_id ? cariAdi(o.cari_id) : '' });
+    const yon = el('select', {}, [['odeme', 'Ödeme (cariye verdik)'], ['tahsilat', 'Tahsilat (cariden aldık)']].map(([v, y]) => el('option', { value: v, selected: o.cari_yon === v }, y)));
+    const oid = 'dl-bo-' + p.id;
+    const odeyen = el('input', { type: 'text', list: oid, placeholder: 'Kim ödedi', value: p.kim === 'germba' ? SH.GERMBA : '' });
+    const kaydet = async () => {
+      if (!santiye.value) throw new Error('Şantiye seçin.');
+      if (!cari.value.trim()) throw new Error('Cari yazın.');
+      if (yon.value === 'odeme' && !odeyen.value.trim()) throw new Error('Kim ödedi alanını doldurun (Germba, Alim GEÇMEN, Fettah...).');
+      const c = await cariBul(cari.value);
+      const mk = IH.muhtemelMukerrer(p, veri.cari_hareketleri, c.id);
+      if (mk.length && !confirm(`${c.ad} carisinde ${mk.map(h => tr(h.tarih)).join(', ')} tarihinde aynı tutarda (${tl(p.tutar)} TL) elle girilmiş kayıt var. Aynı ödeme iki kez yazılmış olabilir. Yine de cariye yazılsın mı?`)) return;
+      await S.guncelle('para_hareketleri', p.id, { santiye_id: santiye.value, cari_id: c.id, cari_yon: yon.value, cari_odeyen: yon.value === 'odeme' ? odeyen.value.trim() : null, cari_yok: false });
+      await yenile();
+    };
+    return el('div', { class: 'satir' }, santiye, cari, el('datalist', { id: lid }, veri.cariler.map(x => el('option', { value: x.ad }))), yon,
+      odeyen, el('datalist', { id: oid }, odeyenOnerileri().map(x => el('option', { value: x }))),
+      btn('Cariye yaz', kaydet, 'kucuk ana'),
+      btn('Cariye ait değil', async () => { await S.guncelle('para_hareketleri', p.id, { cari_yok: true }); await yenile(); }, 'kucuk'),
+      o.neden ? el('span', { class: 'soluk' }, 'Öneri: ' + o.neden) : null);
+  };
+  const atanan = veri.para_hareketleri.filter(p => p.cari_id || p.cari_yok).sort((a, b) => String(b.tarih).localeCompare(String(a.tarih))).slice(0, 30);
+  const gunSec = el('select', { onchange: ev => { s.bankaGun = Number(ev.target.value); ciz(); } }, [[30, 'Son 30 gün'], [90, 'Son 90 gün'], [366, 'Son 1 yıl'], [99999, 'Tümü']].map(([v, y]) => el('option', { value: v, selected: s.bankaGun === v }, y)));
+  return [el('h1', {}, 'Banka hareketlerini cariye at'),
+    el('p', { class: 'soluk' }, 'Para hareketlerindeki her satır bir cariye atılır: şantiye ve cari seçip "Cariye yaz" deyin, carisine ödeme veya tahsilat olarak kendiliğinden yazılır. Aynı karşı tarafa daha önce bir cari seçtiyseniz o önerilir. Kart borcu, maaş ve kişisel hareketler listeye gelmez. Cariyle ilgisi olmayan satır için "Cariye ait değil" deyin.'),
+    el('div', { class: 'satir filtre' }, gunSec),
+    ozetKutular([['Atanmayı bekleyen', String(bekleyen.length)], ['Tutarı', toplamTL(bekleyen) + ' TL']]),
+    el('h2', {}, `Bekleyenler (${bekleyen.length})`),
+    bekleyen.length ? el('div', {}, bekleyen.slice(0, 60).map(p => kutu(el('div', { class: 'satir' }, el('b', {}, `${tr(p.tarih)} · ${tl(p.tutar)} TL`),
+      el('span', {}, p.taraf || 'Karşı taraf yazılmamış'), el('span', { class: 'soluk' }, `${kimAd[p.kim] || ''} · ${neIcinAd[p.ne_icin] || p.ne_icin}${p.aciklama ? ' · ' + p.aciklama : ''}`)), satirForm(p))))
+      : uyari('y', 'Bu aralıkta cariye atanmayı bekleyen banka hareketi yok.'),
+    bekleyen.length > 60 ? el('p', { class: 'soluk' }, `İlk 60 satır gösteriliyor; kalan ${bekleyen.length - 60} satır, bunlar bitince görünür.`) : null,
+    el('h2', {}, 'Son atananlar'),
+    tablo(['Tarih', 'Karşı taraf', 'Tutar', 'Cari', 'Şantiye', 'Yön', ''], atanan.map(p => [tr(p.tarih), p.taraf || '—', tl(p.tutar), p.cari_yok ? rozet('Cariye ait değil') : cariAdi(p.cari_id),
+      p.santiye_id ? santiyeAdi(p.santiye_id) : '—', p.cari_yok ? '—' : p.cari_yon === 'tahsilat' ? 'Tahsilat' : `Ödeme${p.cari_odeyen && !SH.germbaMi(p.cari_odeyen) ? ' · ' + p.cari_odeyen : ''}`,
+      btn('Geri al', async () => { await S.guncelle('para_hareketleri', p.id, { cari_id: null, santiye_id: null, cari_yon: null, cari_odeyen: null, cari_yok: false }); await yenile(); }, 'kucuk')]),
+      { sayisal: [2], bos: 'Henüz atanan yok.' })];
+}
+
+/* --- Kart ve ek hesap faizinin şantiyelere dağılımı --- */
+function faizDagilimSayfasi() {
+  const e = f3Engel('Kart ve ek hesap faizi'); if (e) return e;
+  const d = IH.faizDagilimi({ ekstreler: veri.ekstreler, islemler: veri.islemler, kmh: veri.kmh_hareketleri });
+  const hesap = id => { const h = veri.hesaplar.find(x => x.id === id); return h ? hesapAdi(h) : '—'; };
+  return [el('h1', {}, 'Kart ve ek hesap faizi'),
+    el('p', { class: 'soluk yazdirma-yok' }, 'Bankanın kestiği faiz, KKDF, BSMV ve ücret, o dönemde kartın veya ek hesabın hangi şantiye için kullanıldığına göre paylaştırılır. Kartta pay, ekstre dönemindeki şantiyeye bağlı harcamalardır; ek hesapta faizden önceki 31 günde o şantiye için yapılan kullanımlardır. Bu sayfa yalnız rapordur; cari kayıtlarına bir şey yazmaz.'),
+    el('div', { class: 'satir filtre yazdirma-yok' }, btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana')),
+    ozetKutular([['Toplam faiz ve masraf', d.toplam], ['Şantiyeye dağıtılamayan', d.dagitilamayan]]),
+    d.dagitilamayan ? uyari('s_', 'Bazı dönemlerde kart harcamaları şantiyeye bağlanmamış veya ek hesap kullanımına şantiye seçilmemiş, bu yüzden faiz dağıtılamadı. Kart harcamalarını kart sayfasında "Şantiyeye bağla" ile, ek hesap kullanımlarını ek hesap sayfasında şantiye seçerek girin.') : null,
+    el('h2', {}, 'Şantiyelere düşen faiz'),
+    tablo(['Şantiye', 'Faiz ve masraf'], d.santiye.map(x => [santiyeAdi(x.santiye_id), tl(x.tutar)]), { sayisal: [1], bos: 'Dağıtılacak faiz bulunamadı.', alt: ['Toplam', tl(d.toplam - d.dagitilamayan)] }),
+    el('h2', {}, 'Dönem dönem'),
+    tablo(['Tarih', 'Kaynak', 'Kart / hesap', 'Faiz ve masraf', 'Dağılım'], d.satirlar.map(x => [tr(x.tarih), x.kaynak === 'kart' ? 'Kart ekstresi' : 'Ek hesap', hesap(x.hesap_id), tl(x.faiz),
+      x.dagilim.length ? x.dagilim.map(y => `${santiyeAdi(y.santiye_id)} ${tl(y.tutar)}`).join(' · ') : rozet('Dağıtılamadı', 's_')]), { sayisal: [3], bos: 'Faiz kaydı yok.' })];
+}
+
+/* --- Sabit aylık ödemeler (elektrik, su, kira...) --- */
+function aylikSayfasi() {
+  const e = f3Engel('Sabit aylık ödemeler'); if (e) return e;
+  const s = iSec;
+  if (!s.aboneAy) s.aboneAy = bugun.slice(0, 7);
+  const d = s.aboneDuzen ? veri.abonelikler.find(x => x.id === s.aboneDuzen) : null;
+  if (s.aboneDuzen && !d) s.aboneDuzen = null;
+  const aForm = form([
+    { ad: 'ad', etiket: 'Ad', zorunlu: true, ipucu: 'Örn. Belen şantiye elektriği', deger: d?.ad },
+    { ad: 'tur', etiket: 'Tür', tip: 'secim', secenek: Object.entries(IH.ABONELIK_TURLERI), deger: d?.tur || 'elektrik' },
+    { ad: 'santiye_id', etiket: 'Şantiye', tip: 'secim', secenek: santiyeSecenekGenel(), deger: d ? d.santiye_id || '' : smSec.santiyeId },
+    { ad: 'kurum_ad', etiket: 'Kurum / ev sahibi (cari)', ipucu: 'Seçilirse ödeme şantiyenin ortak giderine yazılır', oneri: cariOneri(), deger: d?.cari_id ? cariAdi(d.cari_id) : '' },
+    { ad: 'abone_no', etiket: 'Abone / sözleşme no', deger: d?.abone_no },
+    { ad: 'son_odeme_gunu', etiket: 'Ayın kaçında son ödeme', tip: 'sayi', zorunlu: true, deger: d?.son_odeme_gunu ?? 25 },
+    { ad: 'tahmini_tutar', etiket: 'Tahmini aylık tutar (TL)', tip: 'para', deger: d?.tahmini_tutar },
+    { ad: 'aciklama', etiket: 'Açıklama', deger: d?.aciklama },
+    { ad: 'aktif', etiket: 'Aktif (her ay takip edilsin)', tip: 'onay', deger: d ? d.aktif : true },
+  ], d ? 'Değişikliği kaydet' : 'Sabit ödemeyi ekle', async o => {
+    if (!(o.son_odeme_gunu >= 1 && o.son_odeme_gunu <= 31)) throw new Error('Son ödeme günü 1 ile 31 arasında olmalı.');
+    const cari = o.kurum_ad ? await cariBul(o.kurum_ad) : null;
+    if (cari) await cariTurYaz(cari, 'kurum');
+    const y = { ad: o.ad, tur: o.tur, santiye_id: o.santiye_id || null, cari_id: cari?.id || null, abone_no: o.abone_no, son_odeme_gunu: o.son_odeme_gunu, tahmini_tutar: o.tahmini_tutar, aciklama: o.aciklama, aktif: o.aktif };
+    if (d) await S.guncelle('abonelikler', d.id, y); else await S.ekle('abonelikler', y);
+    s.aboneDuzen = null; await yenile();
+  }, d ? btn('Vazgeç', () => { s.aboneDuzen = null; ciz(); }) : null);
+  const durum = IH.abonelikDurumu(veri.abonelikler, veri.abonelik_odemeleri, { bugun });
+  const yeni = IH.abonelikAyiOlustur(veri.abonelikler, veri.abonelik_odemeleri, s.aboneAy);
+  const ad = id => veri.abonelikler.find(a => a.id === id) || {};
+  const ayListe = veri.abonelik_odemeleri.filter(o => o.donem === s.aboneAy).sort((a, b) => a.son_odeme.localeCompare(b.son_odeme));
+  const odeme = s.odemeId ? veri.abonelik_odemeleri.find(x => x.id === s.odemeId) : null;
+  const odemeForm = odeme ? kutu(el('h3', {}, `Ödendi: ${ad(odeme.abonelik_id).ad} · ${ayYazi(odeme.donem)}`), form([
+    { ad: 'tutar', etiket: 'Ödenen tutar (TL)', tip: 'para', zorunlu: true, deger: odeme.tutar },
+    { ad: 'odeme_tarihi', etiket: 'Ödeme tarihi', tip: 'tarih', zorunlu: true, deger: bugun },
+    { ad: 'odeyen', etiket: 'Kim ödedi', oneri: odeyenOnerileri(), deger: SH.GERMBA },
+    { ad: 'odeme_turu', etiket: 'Ödeme şekli', tip: 'secim', secenek: [['', 'Belirtilmedi'], ['eft', 'EFT / havale'], ['nakit', 'Nakit'], ['kart', 'Kredi kartı'], ['diger', 'Diğer']] },
+  ], 'Ödendi olarak kaydet', async o => {
+    if (!(o.tutar > 0)) throw new Error('Tutar sıfırdan büyük olmalı.');
+    await S.guncelle('abonelik_odemeleri', odeme.id, { odendi: true, tutar: o.tutar, odeme_tarihi: o.odeme_tarihi, odeyen: o.odeyen || SH.GERMBA, odeme_turu: o.odeme_turu });
+    s.odemeId = null; await yenile();
+  }, btn('Vazgeç', () => { s.odemeId = null; ciz(); }))) : null;
+  return [el('h1', {}, 'Sabit aylık ödemeler'),
+    el('p', { class: 'soluk yazdirma-yok' }, 'Elektrik, su, internet, kira gibi her ay tekrarlanan ödemeleri bir kez tanımlayın. Her ay "Bu ayın kayıtlarını oluştur" deyin; son ödeme günü yaklaşanlar ve geçenler sabah raporunda hatırlatılır. Şantiye ve kurum seçiliyse ödenince o şantiyenin ortak giderine (Elektrik ve su, Kira...) kendiliğinden yazılır.'),
+    odemeForm,
+    el('h2', { class: 'yazdirma-yok' }, d ? 'Sabit ödemeyi düzenle' : 'Yeni sabit ödeme'), el('div', { class: 'yazdirma-yok' }, kutu(aForm)),
+    ozetKutular([['Aylık tahmini toplam', durum.aylikTahmini], ['Ödenmemiş toplam', durum.acikToplam], ['Son günü yaklaşan', String(durum.yaklasan.length)], ['Son günü geçen', String(durum.geciken.length)]]),
+    durum.geciken.length ? uyari('k', el('b', {}, 'Son günü geçen: '), durum.geciken.map(o => `${ad(o.abonelik_id).ad} ${tr(o.son_odeme)}`).join(' · ')) : null,
+    el('div', { class: 'satir filtre yazdirma-yok' }, el('input', { type: 'month', value: s.aboneAy, onchange: ev => { s.aboneAy = ev.target.value || bugun.slice(0, 7); ciz(); } }),
+      yeni.length ? btn(`Bu ayın kayıtlarını oluştur (${yeni.length})`, async () => { await S.ekle('abonelik_odemeleri', yeni); await yenile(); }, 'ana') : el('span', { class: 'soluk' }, 'Bu ayın kayıtları hazır.'),
+      btn('Yazdır / PDF olarak kaydet', () => window.print())),
+    el('h2', {}, `${ayYazi(s.aboneAy)} ödemeleri (${ayListe.length})`),
+    tablo(['Son gün', 'Ödeme', 'Şantiye', 'Tutar', 'Durum', ''], ayListe.map(o => [vadeRozet(o.son_odeme, o.odendi), ad(o.abonelik_id).ad || '—', ad(o.abonelik_id).santiye_id ? santiyeAdi(ad(o.abonelik_id).santiye_id) : 'Genel',
+      o.tutar != null ? tl(o.tutar) : '—', o.odendi ? rozet(`Ödendi ${tr(o.odeme_tarihi)}`, 'y') : rozet('Ödenecek', 's_'),
+      el('div', { class: 'satir yazdirma-yok' }, o.odendi ? btn('Geri al', async () => { await S.guncelle('abonelik_odemeleri', o.id, { odendi: false, odeme_tarihi: null }); await yenile(); }, 'kucuk')
+        : btn('Ödendi', () => { s.odemeId = o.id; ciz(); window.scrollTo(0, 0); }, 'kucuk ana'), silBtn('abonelik_odemeleri', o.id))]),
+      { sayisal: [3], bos: 'Bu ay için kayıt yok. Yukarıdaki düğmeyle oluşturun.', alt: ['Toplam', '', '', toplamTL(ayListe), '', ''] }),
+    el('h2', {}, `Tanımlı sabit ödemeler (${veri.abonelikler.length})`),
+    tablo(['Ad', 'Tür', 'Şantiye', 'Kurum', 'Abone no', 'Son gün', 'Tahmini', ''], veri.abonelikler.map(a => [a.ad + (a.aktif === false ? ' (pasif)' : ''), IH.ABONELIK_TURLERI[a.tur], a.santiye_id ? santiyeAdi(a.santiye_id) : 'Genel',
+      a.cari_id ? cariAdi(a.cari_id) : '—', a.abone_no || '—', `Ayın ${a.son_odeme_gunu}'i`, a.tahmini_tutar != null ? tl(a.tahmini_tutar) : '—',
+      el('div', { class: 'satir yazdirma-yok' }, btn('Düzenle', duzenle('aboneDuzen', a.id), 'kucuk'), btn('Sil', () => silOnayli('abonelikler', a.id, 'Sabit ödeme ve tüm aylık kayıtları silinsin mi? Cariye yazılmış ödemeler de silinir.'), 'kucuk tehlike'))]),
+      { sayisal: [6], bos: 'Henüz sabit ödeme tanımlanmamış.' })];
+}
+
+const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler, faturalar, posta, asistan, puantaj: puantajSayfasi, ortakGider: ortakGiderSayfasi, taseron: taseronSayfasi, bordro: bordroSayfasi, kumulatif: kumulatifSayfasi, cekler: cekSayfasi, daireler: daireSayfasi, vergi: vergiSayfasi,
+  masraf: masrafSayfasi, tesellum: tesellumSayfasi, yapiDenetim: yapiDenetimSayfasi, sozlesmeler: sozlesmeSayfasi, ortaklik: ortaklikSayfasi, bankaDagitim: bankaDagitimSayfasi, faizDagilim: faizDagilimSayfasi, aylik: aylikSayfasi };
 // Sol menü kategorilere ayrılır; yeni sayfa eklenince yalnız buraya bir satır eklenir
 const MENU = [
   ['Genel', [['panel', 'Panel'], ['asistan', 'Asistan']]],
   ['Para', [['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri']]],
-  ['Şantiye', [['santiyeler', 'Şantiyeler ve cariler'], ['kumulatif', 'Proje kümülatifi'], ['ortakGider', 'Ortak gider ve virman'], ['taseron', 'Taşeron hakediş ve yevmiye'], ['bordro', 'Asgari ücret bordrosu'], ['puantaj', 'Puantaj ve yemek']]],
-  ['Finans', [['cekler', 'Çek takibi'], ['daireler', 'Daire satışı ve taksitler'], ['vergi', 'Vergi ve SGK ödemeleri']]],
+  ['Şantiye', [['santiyeler', 'Şantiyeler ve cariler'], ['kumulatif', 'Proje kümülatifi'], ['ortakGider', 'Ortak gider ve virman'], ['taseron', 'Taşeron hakediş ve yevmiye'], ['bordro', 'Asgari ücret bordrosu'], ['puantaj', 'Puantaj ve yemek'], ['tesellum', 'Malzeme tesellüm'], ['yapiDenetim', 'Yapı denetim'], ['sozlesmeler', 'Sözleşme arşivi'], ['ortaklik', 'Ortaklık hesabı'], ['masraf', 'Masraf listesi (KDV)']]],
+  ['Finans', [['cekler', 'Çek takibi'], ['daireler', 'Daire satışı ve taksitler'], ['vergi', 'Vergi ve SGK ödemeleri'], ['bankaDagitim', 'Banka hareketlerini cariye at'], ['faizDagilim', 'Kart ve ek hesap faizi'], ['aylik', 'Sabit aylık ödemeler']]],
   ['Belge ve iletişim', [['faturalar', 'Faturalar'], ['posta', 'Posta'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv']]],
   ['Rapor', [['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']]],
 ];
