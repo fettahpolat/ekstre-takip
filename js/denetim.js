@@ -105,6 +105,32 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
       [pGun ? `${String(pGun).replace('.', ',')} yevmiye` : null, yAdet ? `${yAdet} öğün yemek` : null].filter(Boolean).join(', ') + '. Puantaj ve yemek sayfasından yazdırabilirsiniz.', 'puantaj');
   }
 
+  // 11) Asgari ücret bordrosu: ay bitiminden 10 gün geçmiş, hâlâ "bekliyor" (SGK ve maaş ödemesi ayın 10'u civarına kadar beklenir)
+  const ayBitis = a => { const [y, m] = a.split('-').map(Number); return gun(new Date(Date.UTC(y, m, 0)).toISOString()); };
+  const bordroBekleyen = (v.bordro || []).filter(x => x.durum !== 'odendi' && /^\d{4}-\d{2}$/.test(x.ay || '') && bg - ayBitis(x.ay) > 10);
+  if (bordroBekleyen.length) ekle('orta', 'bordro', `${bordroBekleyen.length} kişinin asgari ücreti ödenmedi görünüyor`,
+    [...new Set(bordroBekleyen.map(x => x.ay))].sort().join(', ') + ' bordrosunda ödeme işaretlenmemiş. Ödendiyse Asgari bordro sayfasında "Ödendi" deyin; taşeron carisinden kendiliğinden düşer.', 'bordro');
+
+  // 12) Virman: son 30 günde Germba yerine bir ortak veya çalışan ödemiş; Germba o kişiye borçlu
+  const virman = new Map();
+  for (const h of (v.cari_hareketleri || []).filter(x => (x.tur === 'odeme' || x.tur === 'pesin') && x.odeyen && sade(x.odeyen) !== 'germba' && bg - gun(x.tarih) >= 0 && bg - gun(x.tarih) <= 30))
+    virman.set(h.odeyen.trim(), (virman.get(h.odeyen.trim()) || 0) + kurus(h.tutar));
+  if (virman.size) ekle('bilgi', 'virman', `Son 30 günde ${virman.size} kişi Germba adına ödeme yaptı`,
+    [...virman].map(([k, t]) => `${k}: ${tl(t)}`).join(' | ') + '. Bu tutarlar kişiye iade edilecek (virman). Ortak gider sayfasında toplamı görünür.', 'ortakGider');
+
+  // 13) Taşeron ekibinin geçen ayki yevmiyesi puantajda var ama cariye işlenmemiş
+  const ekip = new Map((v.isciler || []).filter(i => i.cari_id).map(i => [i.id, i.cari_id]));
+  if (ekip.size) {
+    const gecen = (() => { const [y, m] = bugun.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
+    const grup = new Set(puantaj.filter(p => ekip.has(p.isci_id) && String(p.tarih).startsWith(gecen)).map(p => `yevmiye:${p.santiye_id}:${ekip.get(p.isci_id)}:${gecen}`));
+    const yok = [...grup].filter(k => !(v.cari_hareketleri || []).some(h => h.kaynak === k));
+    if (yok.length) ekle('orta', 'yevmiye', `${yok.length} taşeronun ${gecen} yevmiyesi cariye işlenmedi`, 'Taşeron hakediş sayfasındaki "Yevmiyeyi cariye işle" bölümünden tek tuşla işleyin.', 'taseron');
+  }
+
+  // 14) Son 30 günün ortak giderlerinde fatura türü (resmi / gayri resmi / slip) boş; KDV listesi ve resmi raporlar için gerekli
+  const turusuz = (v.cari_hareketleri || []).filter(h => h.kategori && !h.kaynak && !h.fatura_turu && bg - gun(h.tarih) >= 0 && bg - gun(h.tarih) <= 30);
+  if (turusuz.length) ekle('bilgi', 'gider', `${turusuz.length} ortak gider kaydında fatura türü seçilmemiş`, 'Resmi, gayri resmi veya slip olarak işaretlenmezse masraf listesine doğru girmez.', 'ortakGider');
+
   const sira = { yuksek: 0, orta: 1, bilgi: 2 };
   return b.sort((x, y) => sira[x.seviye] - sira[y.seviye]);
 }

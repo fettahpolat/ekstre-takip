@@ -78,3 +78,13 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 - Panelde **Puantaj ve yemek** sayfası: günlük giriş (işaretle, kaydet), aylık çizelge (gün gün yevmiye, gün/saat/mesai/tutar toplamı, yazdır/PDF), yemek dökümü (puantajdaki işçi sayısıyla yan yana), işçi listesi.
 - Hesaplar `js/puantaj.js` (saf, kuruşla). Tutar = yevmiye × günlük ücret + mesai saati × saat ücreti; ücret gün girilirken satıra kopyalanır, sonradan değişse eski aylar bozulmaz.
 - Günlük denetim: son 7 günde işçi çalışmış ama yemek sayısı girilmemiş günler; ayın 1-5'i geçen ayın döküm hatırlatması.
+
+## Şantiye muhasebesi (011)
+- Menüde Şantiye grubunda dört yeni sayfa: **Proje kümülatifi**, **Ortak gider ve virman**, **Taşeron hakediş ve yevmiye**, **Asgari ücret bordrosu**. Hesaplar `js/santiye-hesap.js` (saf, kuruşla).
+- `cari_hareketleri` yeni sütunlar: `kategori`, `blok`, `odeyen` (varsayılan Germba; başkasıysa virman), `fatura_turu` (resmi / gayri_resmi / slip), `odeme_turu`, `kaynak` (otomatik satırın anahtarı, tekil). `cariler.tur` (taşeron, tedarikçi, ortak, personel, kurum, müşteri). `isciler.cari_id` işçiyi taşeron ekibine bağlar.
+- `hakedisler`: metraj × birim fiyat; tetikleyici her hakedişi taşeron carisine borç olarak yazar, değişince günceller, silinince siler (`kaynak = hakedis:<id>`).
+- `bordro`: aylık asgari ücret ve SGK; "ödendi" olunca tetikleyici taşeron carisine ödeme yazar, geri alınınca siler (`kaynak = bordro:<id>`). Kimlik ve banka numarası tutulmaz.
+- Yevmiye: taşeron ekibinin biten aylardaki puantaj tutarı panelden tek tuşla cariye işlenir (`kaynak = yevmiye:<şantiye>:<cari>:<ay>`); puantaj sonradan değişirse "Tutarı güncelle" çıkar.
+- Gayri resmi kayıtlar kümülatife girer, resmi rapor ve listelere girmez.
+- Günlük denetim: ay bitiminden 10 gün sonra ödenmemiş asgari, son 30 günün virmanları, cariye işlenmemiş taşeron yevmiyesi, fatura türü seçilmemiş ortak giderler.
+- Deneme modunda tetikleyici olmadığı için hakediş ve asgari cariye yansımaz; canlı veritabanında yansır.

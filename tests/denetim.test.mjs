@@ -59,3 +59,24 @@ test('denetle: puantaj ve yemek hatırlatmaları', () => {
   assert.equal(denetle(v, '2026-12-12').filter(x => x.konu === 'puantaj' || x.konu === 'yemek').length, 0);
   assert.equal(denetle({ puantaj: v.puantaj }, '2026-12-04').some(x => x.konu === 'yemek'), false);   // yemek takibi kullanılmıyorsa uyarmaz
 });
+
+test('denetim: asgari bordro, virman, taşeron yevmiyesi, fatura türü', () => {
+  const v = {
+    bordro: [{ ay: '2026-10', durum: 'bekliyor' }, { ay: '2026-11', durum: 'bekliyor' }, { ay: '2026-09', durum: 'odendi' }],
+    cari_hareketleri: [
+      { tur: 'odeme', tutar: 500, tarih: '2026-12-10', odeyen: 'Ali' },
+      { tur: 'pesin', tutar: 100, tarih: '2026-12-11', odeyen: 'Germba', kategori: 'Yakıt' },
+    ],
+    isciler: [{ id: 'i1', cari_id: 't1' }],
+    puantaj: [{ isci_id: 'i1', santiye_id: 's1', tarih: '2026-11-04', yevmiye: 1 }],
+  };
+  const b = denetle(v, '2026-12-16');
+  const konu = k => b.find(x => x.konu === k);
+  assert.match(konu('bordro').baslik, /^2 kişinin/);
+  assert.equal(denetle(v, '2026-12-05').find(x => x.konu === 'bordro').baslik.startsWith('1 '), true);   // 5 Aralık'ta Kasım için henüz erken
+  assert.match(konu('virman').ayrinti, /Ali/);
+  assert.match(konu('yevmiye').baslik, /2026-11/);
+  assert.match(konu('gider').baslik, /^1 ortak/);
+  v.cari_hareketleri.push({ tur: 'borc', tutar: 1500, tarih: '2026-11-30', kaynak: 'yevmiye:s1:t1:2026-11' });
+  assert.equal(denetle(v, '2026-12-16').some(x => x.konu === 'yevmiye'), false);
+});
