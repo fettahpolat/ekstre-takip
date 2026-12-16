@@ -65,6 +65,8 @@ export async function hepsiniOku() {
   }));
   // 005 yapılmadıysa kart harcaması şantiyeye bağlanamaz; ekran uyarı gösterir
   if (!v.v4Yok) { const r = await sb.from('islemler').select('santiye_id').limit(1); if (r.error) v.v5Yok = true; }
+  // 014 yapılmadıysa arşiv anahtarı sütunu yoktur; Arşivden aktar sayfası uyarı gösterir
+  if (!v.v11Yok) { const r = await sb.from('cari_hareketleri').select('arsiv_anahtar').limit(1); if (r.error) v.v14Yok = true; }
   return v;
 }
 export async function ekle(tablo, satirlar) {

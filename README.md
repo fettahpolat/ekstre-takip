@@ -108,3 +108,12 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 - `kmh_hareketleri`: `santiye_id` ve `neden`; Faiz dağılımı kart ve ek hesap faizini harcamanın yapıldığı şantiyelere böler.
 - Günlük denetim: son ödemesi 3 gün içinde veya geçmiş abonelik, dönemi biten masraf listesi ve KDV'siz slip, cariye atanmamış banka hareketi, 30 günü geçip faturası gelmeyen tesellüm.
 - Otomatik satırlar (banka/tesellüm/yd/abonelik kaynaklı) cari ve ortak gider listesinde rozetle görünür; düzenleme kaynağından yapılır.
+
+## Excel arşivinden aktarım (014)
+- Menüde Belge ve iletişim grubuna **Arşivden aktar (Excel)** eklendi. Hesap `js/arsiv-aktar.js` (saf; testleri `tests/arsiv.test.mjs`, yalnız uydurma veriyle).
+- Dosyalar tarayıcıda okunur, değiştirilmez. Her sayfada başlık satırı bulunur; yan yana tablolar (ör. ödemeler + yevmiye) ayrı blok olur. Blok türü tahmin edilir ve değiştirilebilir: ortak gider, cari ödemesi, yevmiye (cari borcu), asgari ücret bordrosu, vergi/SGK ödemesi, aktarma.
+- Aktarılmayanlar: masraf listesi, mizan, banka/kart ekstresi, hakediş takip, gelen fatura listesi, tahsilat ve kümülatif tabloları (bunlar sistemde başka yerden gelir veya kayıtlardan hesaplanır).
+- IBAN, TC kimlik, kart, hesap, sicil ve vergi no sütunları okunmaz; açıklamadaki bu tür numaralar `[gizli]` yapılır.
+- Her satır içerikten üretilen `arsiv_anahtar` taşır (`cari_hareketleri`, `bordro`, `vergi_odemeleri`; kullanıcı başına tekil). Aynı dosya tekrar yüklenince eklenmez. Aynı şantiye, cari, tarih ve tutarla zaten kayıtlı satırlar "tekrar olabilir" diye işaretlenir ve varsayılan olarak atlanır.
+- Tarihi boş veya "?" olan, eksi tutarlı ve "Toplam" satırları aktarılmaz; nedenleri satır numarasıyla listelenir. Ay yazıp yıl yazmayan yevmiye/bordro satırları için blokta yıl girilebilir; "Aralık → Ocak" geçişinde yıl kendiliğinden artar, "GERMBA İNŞ. BELEN ŞUBAT 2025" gibi ara başlıklar ay olarak kullanılır.
+- Bordro satırları taşeron carisine bağlanmadan gelir (asgari ödemeler cari dosyalarında da yazılı olduğundan iki kez düşülmesin).

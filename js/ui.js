@@ -16,6 +16,7 @@ import * as P from './puantaj.js';
 import * as SH from './santiye-hesap.js';
 import * as FH from './finans-hesap.js';
 import * as IH from './isletme-hesap.js';
+import * as AA from './arsiv-aktar.js';
 import { denetle } from './denetim.js';
 
 const BANKALAR = {
@@ -2669,15 +2670,143 @@ function aylikSayfasi() {
       { sayisal: [6], bos: 'Henüz sabit ödeme tanımlanmamış.' })];
 }
 
+/* --- Excel arşivinden aktarım (4. aşama) --- */
+let arsivSec = { santiyeId: '', dosyalar: [], ayar: {}, sonuc: null };
+async function arsivDosyaOku(dosya) {
+  if (/\.xls$/i.test(dosya.name)) throw new Error(`${dosya.name}: eski .xls biçimi okunamıyor. Excel'de açıp "Farklı kaydet > Excel Çalışma Kitabı (.xlsx)" ile kaydedin.`);
+  const wb = new window.ExcelJS.Workbook(); await wb.xlsx.load(await dosya.arrayBuffer());
+  const sayfalar = [];
+  wb.eachSheet(ws => {
+    const satirlar = [];
+    ws.eachRow({ includeEmpty: true }, (row, no) => {
+      if (no > 5000) return;
+      const r = [];
+      row.eachCell({ includeEmpty: false }, (c, i) => { if (i <= 60) r[i - 1] = c.isMerged && c.master.address !== c.address ? null : c.value; });
+      satirlar[no - 1] = Array.from(r, x => x ?? null);
+    });
+    sayfalar.push({ ad: ws.name, satirlar: Array.from(satirlar, x => x || []) });
+  });
+  return { ad: dosya.name, bloklar: AA.dosyaAyristir(dosya.name, sayfalar) };
+}
+function arsivAyar(b) {
+  return (arsivSec.ayar[b.anahtar] ||= { tur: b.tur, cariModu: b.cariModu, cariAd: b.cariAd, yil: b.yil || '', tekrarDahil: false });
+}
+function arsivHesapla() {
+  const tum = [], blokSonuc = new Map();
+  for (const d of arsivSec.dosyalar) for (const b of d.bloklar) {
+    const a = arsivAyar(b);
+    const r = AA.blokKayitlari(b, { tur: a.tur, cariModu: a.cariModu, cariAd: a.cariAd, santiyeId: arsivSec.santiyeId || null, yil: Number(a.yil) || null });
+    blokSonuc.set(b.anahtar, r); tum.push(...r.kayitlar.map(k => Object.assign(k, { blok: b.anahtar })));
+  }
+  AA.tekrarIsaretle(tum, veri);
+  for (const k of tum) k.secili = k.durum === 'yeni' || (k.durum === 'tekrar' && arsivAyar({ anahtar: k.blok }).tekrarDahil);
+  return { tum, blokSonuc };
+}
+async function arsivYaz(tum) {
+  const secili = tum.filter(k => k.secili && k.durum !== 'aktarilmis');
+  const oz = AA.ozet(tum, veri.cariler);
+  if (!secili.length) throw new Error('Aktarılacak yeni kayıt yok.');
+  if (!arsivSec.santiyeId) throw new Error('Önce şantiyeyi seçin.');
+  const soru = `${santiyeAdi(arsivSec.santiyeId)} şantiyesine aktarılacak:\n` +
+    `• ${oz.cari_hareketleri.adet} cari hareketi (${tl(oz.cari_hareketleri.tutar)} TL)\n• ${oz.bordro.adet} bordro satırı\n• ${oz.vergi_odemeleri.adet} vergi/SGK ödemesi\n` +
+    (oz.yeniCariler.length ? `• ${oz.yeniCariler.length} yeni cari açılacak\n` : '') + '\nExcel dosyalarınız değişmez. Devam edilsin mi?';
+  if (!confirm(soru)) return;
+  const cariId = new Map(veri.cariler.map(c => [AA.sade(c.ad), c.id]));
+  const turu = new Map();
+  for (const k of secili) if (k.cariAd && !cariId.has(AA.sade(k.cariAd)) && !turu.has(AA.sade(k.cariAd)))
+    turu.set(AA.sade(k.cariAd), { ad: k.cariAd, tur: k.satir.kategori === 'Yevmiye' ? 'taseron' : k.satir.tur === 'pesin' ? 'tedarikci' : null });
+  if (turu.size) for (const c of await S.ekle('cariler', [...turu.values()].map(x => (x.tur ? x : { ad: x.ad })))) cariId.set(AA.sade(c.ad), c.id);
+  const tablolar = { cari_hareketleri: [], bordro: [], vergi_odemeleri: [] };
+  for (const k of secili) tablolar[k.tablo].push(k.cariAd ? { ...k.satir, cari_id: cariId.get(AA.sade(k.cariAd)) } : { ...k.satir });
+  const sayi = { eklenen: 0, zatenVar: 0 };
+  for (const [t, satirlar] of Object.entries(tablolar)) for (let i = 0; i < satirlar.length; i += 200) {
+    const parca = satirlar.slice(i, i + 200);
+    try { sayi.eklenen += (await S.ekle(t, parca)).length; } catch (e) {
+      if (!/duplicate|23505|unique/i.test(e.message)) throw e;
+      for (const s of parca) { try { await S.ekle(t, s); sayi.eklenen++; } catch (e2) { if (/duplicate|23505|unique/i.test(e2.message)) sayi.zatenVar++; else throw e2; } }
+    }
+  }
+  arsivSec.sonuc = `${sayi.eklenen} kayıt aktarıldı${sayi.zatenVar ? `, ${sayi.zatenVar} kayıt zaten vardı` : ''}${turu.size ? `, ${turu.size} yeni cari açıldı` : ''}.`;
+  await yenile();
+}
+function arsivAktarSayfasi() {
+  const bas = el('h1', {}, 'Arşivden aktar (Excel)');
+  const e = smEngel('Arşivden aktar (Excel)'); if (e) return e;
+  if (veri.v12Yok || veri.v14Yok) return [bas, uyari('k', el('b', {}, 'Veritabanı güncellemesi yapılmamış. '), "Bu bölüm için Supabase SQL Editor'de supabase/migrations/014_arsiv.sql (ve yapılmadıysa 012, 013) bir kez çalıştırılmalı. Mevcut verilere dokunmaz.")];
+  const s = arsivSec;
+  if (s.santiyeId && !veri.santiyeler.some(x => x.id === s.santiyeId)) s.santiyeId = '';
+  const dosyaGir = el('input', { type: 'file', multiple: true, accept: '.xlsx,.xls', onchange: ev => calistir(async () => {
+    const hatalar = [];
+    for (const d of ev.target.files) {
+      if (s.dosyalar.some(x => x.ad === d.name)) continue;
+      try { s.dosyalar.push(await arsivDosyaOku(d)); } catch (er) { hatalar.push(er.message); }
+      if (!s.santiyeId) s.santiyeId = AA.santiyeTahmin(d.name, veri.santiyeler) || '';
+    }
+    ev.target.value = ''; s.sonuc = null; ciz();
+    if (hatalar.length) alert(hatalar.join('\n'));
+  }) });
+  const santiyeSec = el('select', { onchange: ev => { s.santiyeId = ev.target.value; ciz(); } },
+    [['', 'Şantiye seçin'], ...veri.santiyeler.map(x => [x.id, x.ad])].map(([v, y]) => el('option', { value: v, selected: s.santiyeId === v }, y)));
+  const ust = [bas,
+    el('p', { class: 'soluk' }, 'Yedek muhasebe klasöründeki Excel dosyalarını seçin. Dosyalar yalnızca bu tarayıcıda okunur, değiştirilmez. Her tablonun ne olduğu tahmin edilir; siz kontrol edip "Aktar"a basınca kayıtlar seçtiğiniz şantiyeye yazılır. Aynı dosyayı ikinci kez yüklerseniz daha önce aktarılanlar tekrar eklenmez.'),
+    uyari('s_', 'IBAN, kimlik, kart ve hesap numarası sütunları okunmaz; açıklamalardaki bu tür numaralar silinir. Bordro satırları taşeron carisine bağlanmadan gelir, çünkü asgari ödemeler cari dosyalarında da yazılı; iki kez düşülmesin.'),
+    el('div', { class: 'satir filtre' }, santiyeSec, el('label', { class: 'dugme-dosya' }, 'Excel dosyası seç (.xlsx) ', dosyaGir),
+      s.dosyalar.length ? btn('Listeyi temizle', () => { arsivSec = { santiyeId: s.santiyeId, dosyalar: [], ayar: {}, sonuc: null }; ciz(); }, 'kucuk') : null),
+    s.sonuc ? uyari('y', s.sonuc) : null];
+  if (!s.dosyalar.length) return ust;
+
+  const { tum, blokSonuc } = arsivHesapla();
+  const oz = AA.ozet(tum, veri.cariler);
+  const durumRozeti = k => k.durum === 'aktarilmis' ? rozet('Aktarılmış', 'y') : k.durum === 'tekrar' ? rozet(k.secili ? 'Tekrar olabilir (aktarılacak)' : 'Tekrar olabilir', 's_') : rozet('Yeni');
+  const ozetKutu = kutu(el('h2', {}, 'Aktarılacaklar'),
+    el('div', { class: 'izgara' }, [['Cari hareketi', `${oz.cari_hareketleri.adet} · ${tl(oz.cari_hareketleri.tutar)} TL`], ['Bordro satırı', String(oz.bordro.adet)], ['Vergi / SGK ödemesi', String(oz.vergi_odemeleri.adet)],
+      ['Muhtemel tekrar (atlanacak)', String(oz.tekrar)], ['Daha önce aktarılmış', String(oz.aktarilmis)], ['Açılacak yeni cari', String(oz.yeniCariler.length)]].map(([a, t]) => kutu(el('div', { class: 'soluk' }, a), el('b', {}, t)))),
+    oz.yeniCariler.length ? el('p', { class: 'soluk' }, 'Yeni cariler: ' + oz.yeniCariler.slice(0, 30).join(', ') + (oz.yeniCariler.length > 30 ? ` ve ${oz.yeniCariler.length - 30} tane daha` : '') + '. Adı yanlış olanı aşağıda "Tek cari" ile düzeltebilirsiniz.') : null,
+    el('div', { class: 'satir' }, btn(s.santiyeId ? 'Aktar' : 'Önce şantiye seçin', () => arsivYaz(tum), 'ana')));
+
+  const bloklar = s.dosyalar.flatMap(d => d.bloklar);
+  const aktif = bloklar.filter(b => arsivAyar(b).tur !== 'atla'), pasif = bloklar.filter(b => arsivAyar(b).tur === 'atla');
+  const turSec = b => { const a = arsivAyar(b); return el('select', { onchange: ev => { a.tur = ev.target.value; if (a.tur === 'yevmiye') a.cariModu = 'sabit'; ciz(); } },
+    Object.entries(AA.BLOK_TURLERI).map(([v, y]) => el('option', { value: v, selected: a.tur === v }, y))); };
+  const blokKutu = b => {
+    const a = arsivAyar(b), r = blokSonuc.get(b.anahtar), ks = tum.filter(k => k.blok === b.anahtar);
+    const say = d => ks.filter(k => k.durum === d).length;
+    const cariAlan = ['gider', 'odeme', 'yevmiye'].includes(a.tur) ? el('div', { class: 'satir' },
+      el('select', { onchange: ev => { a.cariModu = ev.target.value; ciz(); } }, [['satir', 'Cari: her satırdaki "Ödeme alan"'], ['sabit', 'Cari: tek cari']].map(([v, y]) => el('option', { value: v, selected: a.cariModu === v }, y))),
+      a.cariModu === 'sabit' ? el('input', { value: a.cariAd || '', placeholder: 'Cari adı', onchange: ev => { a.cariAd = ev.target.value.trim(); ciz(); } }) : null) : null;
+    const yilAlan = ['yevmiye', 'bordro', 'vergi'].includes(a.tur) ? el('label', {}, 'Yıl (ay yazıp yıl yazmayan satırlar için) ', el('input', { type: 'number', min: 2015, max: 2100, value: a.yil || '', style: 'width:6em', onchange: ev => { a.yil = ev.target.value; ciz(); } })) : null;
+    const ornek = ks.slice(0, 6).map(k => {
+      const x = k.satir;
+      return k.tablo === 'bordro' ? [x.ay, x.ad, tl(x.asgari_tutar), x.odeyen, durumRozeti(k)]
+        : k.tablo === 'vergi_odemeleri' ? [tr(x.vade), FH.VERGI_TURLERI[x.tur] || x.tur, tl(x.ana_tutar + x.gecikme + x.komisyon), x.odeyen, durumRozeti(k)]
+          : [tr(x.tarih), k.cariAd + (x.kategori ? ` · ${x.kategori}` : ''), tl(x.tutar) + (x.tur === 'borc' ? ' (borç)' : ''), x.odeyen || '—', durumRozeti(k)];
+    });
+    return kutu(
+      el('div', { class: 'satir' }, el('b', {}, `${b.dosya} › ${b.sayfa}${b.no ? ` (${b.no + 1}. tablo)` : ''}`), turSec(b)),
+      el('p', { class: 'soluk' }, `Sütunlar: ${b.sutunlar.map(x => x.ham).join(', ')}`),
+      cariAlan, yilAlan,
+      el('p', {}, `${ks.length} kayıt: ${say('yeni')} yeni, ${say('tekrar')} tekrar olabilir, ${say('aktarilmis')} daha önce aktarılmış. ${r.atlanan} satır boş veya toplam satırı olduğu için atlandı.`),
+      say('tekrar') ? el('label', { class: 'onay' }, el('input', { type: 'checkbox', checked: a.tekrarDahil, onchange: ev => { a.tekrarDahil = ev.target.checked; ciz(); } }), 'Tekrar olabilecekleri de aktar (aynı gün, aynı cari, aynı tutar sistemde var)') : null,
+      ornek.length ? tablo(k0Basliklar(ks[0]), ornek, { sayisal: [2] }) : null,
+      r.uyarilar.length ? el('details', {}, el('summary', {}, `${r.uyarilar.length} satır aktarılmayacak (nedenleri)`),
+        el('ul', {}, r.uyarilar.slice(0, 40).map(u => el('li', {}, `Satır ${u.satirNo}: ${u.mesaj}`)), r.uyarilar.length > 40 ? el('li', {}, `… ve ${r.uyarilar.length - 40} satır daha`) : null)) : null);
+  };
+  return [...ust, ozetKutu,
+    el('h2', {}, `Aktarılacak tablolar (${aktif.length})`), ...aktif.map(blokKutu),
+    pasif.length ? el('details', {}, el('summary', {}, `Aktarılmayacak tablolar (${pasif.length})`),
+      tablo(['Dosya › sayfa', 'Neden', ''], pasif.map(b => [`${b.dosya} › ${b.sayfa}${b.no ? ` (${b.no + 1}. tablo)` : ''}`, b.neden || 'Siz "Aktarma" seçtiniz.', turSec(b)]))) : null];
+}
+const k0Basliklar = k => k?.tablo === 'bordro' ? ['Ay', 'Ad soyad', 'Asgari', 'Kim ödedi', 'Durum'] : k?.tablo === 'vergi_odemeleri' ? ['Tarih', 'Tür', 'Toplam', 'Kim ödedi', 'Durum'] : ['Tarih', 'Cari · kalem', 'Tutar', 'Kim ödedi', 'Durum'];
+
 const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler, faturalar, posta, asistan, puantaj: puantajSayfasi, ortakGider: ortakGiderSayfasi, taseron: taseronSayfasi, bordro: bordroSayfasi, kumulatif: kumulatifSayfasi, cekler: cekSayfasi, daireler: daireSayfasi, vergi: vergiSayfasi,
-  masraf: masrafSayfasi, tesellum: tesellumSayfasi, yapiDenetim: yapiDenetimSayfasi, sozlesmeler: sozlesmeSayfasi, ortaklik: ortaklikSayfasi, bankaDagitim: bankaDagitimSayfasi, faizDagilim: faizDagilimSayfasi, aylik: aylikSayfasi };
+  masraf: masrafSayfasi, tesellum: tesellumSayfasi, yapiDenetim: yapiDenetimSayfasi, sozlesmeler: sozlesmeSayfasi, ortaklik: ortaklikSayfasi, bankaDagitim: bankaDagitimSayfasi, faizDagilim: faizDagilimSayfasi, aylik: aylikSayfasi, arsivAktar: arsivAktarSayfasi };
 // Sol menü kategorilere ayrılır; yeni sayfa eklenince yalnız buraya bir satır eklenir
 const MENU = [
   ['Genel', [['panel', 'Panel'], ['asistan', 'Asistan']]],
   ['Para', [['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri']]],
   ['Şantiye', [['santiyeler', 'Şantiyeler ve cariler'], ['kumulatif', 'Proje kümülatifi'], ['ortakGider', 'Ortak gider ve virman'], ['taseron', 'Taşeron hakediş ve yevmiye'], ['bordro', 'Asgari ücret bordrosu'], ['puantaj', 'Puantaj ve yemek'], ['tesellum', 'Malzeme tesellüm'], ['yapiDenetim', 'Yapı denetim'], ['sozlesmeler', 'Sözleşme arşivi'], ['ortaklik', 'Ortaklık hesabı'], ['masraf', 'Masraf listesi (KDV)']]],
   ['Finans', [['cekler', 'Çek takibi'], ['daireler', 'Daire satışı ve taksitler'], ['vergi', 'Vergi ve SGK ödemeleri'], ['bankaDagitim', 'Banka hareketlerini cariye at'], ['faizDagilim', 'Kart ve ek hesap faizi'], ['aylik', 'Sabit aylık ödemeler']]],
-  ['Belge ve iletişim', [['faturalar', 'Faturalar'], ['posta', 'Posta'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv']]],
+  ['Belge ve iletişim', [['faturalar', 'Faturalar'], ['posta', 'Posta'], ['aktarim', 'Aktarım'], ['arsivAktar', 'Arşivden aktar (Excel)'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv']]],
   ['Rapor', [['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']]],
 ];
 let menuAcik = false;
