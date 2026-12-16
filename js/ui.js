@@ -1692,13 +1692,28 @@ function isciSayfasi() {
 const sayiOrSifir = v => Number(v || 0);
 
 const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler, faturalar, posta, asistan, puantaj: puantajSayfasi };
-const MENU = [['panel', 'Panel'], ['asistan', 'Asistan'], ['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri'], ['santiyeler', 'Şantiyeler'], ['puantaj', 'Puantaj ve yemek'], ['faturalar', 'Faturalar'], ['posta', 'Posta'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv'], ['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']];
+// Sol menü kategorilere ayrılır; yeni sayfa eklenince yalnız buraya bir satır eklenir
+const MENU = [
+  ['Genel', [['panel', 'Panel'], ['asistan', 'Asistan']]],
+  ['Para', [['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri']]],
+  ['Şantiye', [['santiyeler', 'Şantiyeler ve cariler'], ['puantaj', 'Puantaj ve yemek']]],
+  ['Belge ve iletişim', [['faturalar', 'Faturalar'], ['posta', 'Posta'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv']]],
+  ['Rapor', [['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']]],
+];
+let menuAcik = false;
 function ciz() {
   const aktif = ['hesap', 'donem', 'hesapForm', 'limitler'].includes(sayfa[0]) ? 'hesaplar' : sayfa[0] === 'gelen' ? 'aktarim' : sayfa[0] === 'mesajHareket' ? 'sohbetler' : sayfa[0];
-  document.getElementById('kok').replaceChildren(
-    el('header', {}, el('b', {}, 'Muhasebe Otomasyon'), el('nav', {}, MENU.map(([k, ad]) => btn(ad, () => git(k), k === aktif ? 'secili' : null))), S.DENEME ? null : btn('Çıkış', cik)),
-    el('main', {}, S.DENEME ? uyari('s_', 'DENEME MODU: Supabase bağlı değil. Şifre koruması yoktur; veriler yalnızca bu tarayıcıda durur ve bildirim gönderilmez.') : null,
-      ...SAYFA[sayfa[0]](...sayfa.slice(1)).flat().filter(Boolean)));
+  const sec = k => { menuAcik = false; git(k); };
+  const yan = el('aside', { class: 'yan' + (menuAcik ? ' acik' : '') },
+    el('div', { class: 'yan-ust' }, el('b', {}, 'Muhasebe Otomasyon')),
+    el('nav', {}, MENU.map(([grup, ogeler]) => el('div', { class: 'menu-grup' }, el('div', { class: 'menu-baslik' }, grup),
+      ogeler.map(([k, ad]) => el('button', { type: 'button', class: 'menu-oge' + (k === aktif ? ' secili' : ''), onclick: () => calistir(() => sec(k)) }, ad))))),
+    S.DENEME ? null : el('div', { class: 'yan-alt' }, btn('Çıkış', cik, 'kucuk')));
+  const ustBar = el('header', { class: 'ust-bar' }, el('button', { type: 'button', class: 'menu-ac', 'aria-label': 'Menü', onclick: () => { menuAcik = !menuAcik; ciz(); } }, '☰'), el('b', {}, 'Muhasebe Otomasyon'));
+  document.getElementById('kok').replaceChildren(el('div', { class: 'duzen' }, yan,
+    menuAcik ? el('div', { class: 'perde', onclick: () => { menuAcik = false; ciz(); } }) : null,
+    el('div', { class: 'icerik' }, ustBar, el('main', {}, S.DENEME ? uyari('s_', 'DENEME MODU: Supabase bağlı değil. Şifre koruması yoktur; veriler yalnızca bu tarayıcıda durur ve bildirim gönderilmez.') : null,
+      ...SAYFA[sayfa[0]](...sayfa.slice(1)).flat().filter(Boolean)))));
 }
 async function cik() { await S.cikis(); location.reload(); }
 

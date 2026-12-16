@@ -1,8 +1,20 @@
 :root{--zemin:#f4f6f7;--yuzey:#fff;--yazi:#18262d;--soluk:#5d6f78;--cizgi:#dbe3e6;--ana:#1f4e5f;--anayazi:#fff;--kirmizi:#b3261e;--sari:#8a5a00;--yesil:#1c6b3c;--kbg:#fdeceb;--sbg:#fff4d6;--ybg:#e5f4ea}
 @media (prefers-color-scheme:dark){:root{--zemin:#10171b;--yuzey:#192329;--yazi:#e6eef1;--soluk:#9db0b9;--cizgi:#2d3c44;--ana:#6fb7cc;--anayazi:#0b1418;--kirmizi:#ff9a92;--sari:#f0c36b;--yesil:#85d3a2;--kbg:#3d1f1d;--sbg:#3a2f12;--ybg:#16331f}}
 *{box-sizing:border-box}body{margin:0;background:var(--zemin);color:var(--yazi);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-header{background:var(--yuzey);border-bottom:1px solid var(--cizgi);padding:8px 14px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;position:sticky;top:0;z-index:2}
-header b{margin-right:12px}nav{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+/* Sol menü: geniş ekranda sabit, telefonda ☰ ile açılır */
+.duzen{display:flex;min-height:100vh}
+.yan{width:230px;flex:0 0 230px;background:var(--yuzey);border-right:1px solid var(--cizgi);position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;z-index:4}
+.yan-ust{padding:14px 16px 6px;font-size:16px}.yan nav{flex:1;padding:4px 8px}
+.menu-grup{margin:10px 0 4px}.menu-baslik{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--soluk);padding:4px 10px}
+.menu-oge{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 10px;border-radius:7px;margin:1px 0}
+.menu-oge:hover{background:var(--zemin)}.menu-oge.secili{background:var(--ana);color:var(--anayazi)}
+.yan-alt{padding:10px 16px;border-top:1px solid var(--cizgi)}
+.icerik{flex:1;min-width:0}
+.ust-bar{display:none;background:var(--yuzey);border-bottom:1px solid var(--cizgi);padding:8px 12px;gap:10px;align-items:center;position:sticky;top:0;z-index:3}
+.menu-ac{font-size:20px;padding:2px 10px}
+.perde{display:none}
+@media (max-width:860px){.yan{position:fixed;left:0;top:0;transform:translateX(-100%);transition:transform .2s;box-shadow:2px 0 12px rgba(0,0,0,.2)}.yan.acik{transform:none}
+.ust-bar{display:flex}.perde{display:block;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:3}}
 main{max-width:1200px;margin:0 auto;padding:16px}h1{font-size:21px;margin:4px 0 14px}h2{font-size:17px;margin:22px 0 8px}
 .kutu{background:var(--yuzey);border:1px solid var(--cizgi);border-radius:10px;padding:14px;margin-bottom:14px}
 .izgara{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
@@ -12,7 +24,7 @@ label.onay{flex-direction:row;align-items:center;gap:8px;color:var(--yazi)}
 input,select,textarea{font:inherit;padding:7px 8px;border:1px solid var(--cizgi);border-radius:7px;background:var(--yuzey);color:var(--yazi);width:100%}
 input[type=checkbox]{width:auto}textarea{min-height:90px}
 button{font:inherit;padding:7px 13px;border-radius:7px;border:1px solid var(--cizgi);background:var(--yuzey);color:var(--yazi);cursor:pointer}
-button.ana,nav button.secili{background:var(--ana);color:var(--anayazi);border-color:var(--ana)}button.tehlike{color:var(--kirmizi)}button.kucuk{padding:3px 8px;font-size:13px}
+button.ana,button.secili{background:var(--ana);color:var(--anayazi);border-color:var(--ana)}button.tehlike{color:var(--kirmizi)}button.kucuk{padding:3px 8px;font-size:13px}
 .satir{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px}.satir label{min-width:160px}
 .tablo{overflow-x:auto;background:var(--yuzey);border:1px solid var(--cizgi);border-radius:10px}
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:7px 10px;border-bottom:1px solid var(--cizgi);text-align:left;white-space:nowrap}
@@ -30,7 +42,7 @@ details summary{cursor:pointer;font-weight:600;margin:8px 0}
 /* Puantaj: ayın günleri sütun olan geniş çizelge ve günlük giriş tablosu */
 .cizelge table{font-size:12px}.cizelge th,.cizelge td{padding:4px 5px}.cizelge td.s,.cizelge th.s{text-align:center}.cizelge th.hafta-sonu{background:var(--cizgi)}
 .puantaj-giris input,.puantaj-giris select{min-width:0;width:auto}.puantaj-giris input[type=number]{width:5em}
-@media print{header,nav,.uyari,.yazdirma-yok,form,button{display:none!important}.yazdirma-baslik{display:block}body,main{background:#fff;color:#000}.kutu,.tablo{border-color:#999;box-shadow:none}th,td{color:#000}.cizelge table{font-size:9px}.cizelge th,.cizelge td{padding:2px 3px}}
+@media print{.yan,.ust-bar,header,nav,.uyari,.yazdirma-yok,form,button{display:none!important}.yazdirma-baslik{display:block}body,main{background:#fff;color:#000}.kutu,.tablo{border-color:#999;box-shadow:none}th,td{color:#000}.cizelge table{font-size:9px}.cizelge th,.cizelge td{padding:2px 3px}}
 .posta-icerik{white-space:pre-wrap;word-break:break-word;max-height:480px;overflow:auto;background:var(--zemin, #fafafa);border:1px solid var(--cizgi);border-radius:8px;padding:12px;font:13px/1.5 inherit}
 .asistan-sohbet{display:flex;flex-direction:column;gap:8px;max-height:520px;overflow:auto;margin:8px 0;padding:4px}
 .asistan-mesaj{max-width:85%;padding:8px 12px;border-radius:10px;border:1px solid var(--cizgi)}
