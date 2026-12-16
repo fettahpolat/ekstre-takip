@@ -14,6 +14,7 @@ import * as PA from './posta-analiz.js';
 import * as AS from './asistan.js';
 import * as P from './puantaj.js';
 import * as SH from './santiye-hesap.js';
+import * as FH from './finans-hesap.js';
 import { denetle } from './denetim.js';
 
 const BANKALAR = {
@@ -1135,7 +1136,7 @@ function santiyeler() {
   const dokumTablo = tablo(['Tarih', ...(f.santiyeId ? [] : ['Şantiye']), ...(f.cariId ? [] : ['Cari']), 'Açıklama', ...ekler, 'İş / mal / tahsilat', 'Ödeme / satış', 'Kalan', ''],
     dokum.map(h => [tr(h.tarih), ...(f.santiyeId ? [] : [santiyeAdi(h.santiye_id)]), ...(f.cariId ? [] : [cariAdi(h.cari_id)]), h.aciklama, ...ekler.map(a => h.ek?.[a] ?? ''),
       C.ARTIRAN.has(h.tur) ? tl(h.tutar) : '', C.AZALTAN.has(h.tur) ? tl(h.tutar) : '', tl(h.bakiye),
-      otoKaynak(h.kaynak) ? el('div', { class: 'satir yazdirma-yok' }, rozet(otoKaynak(h.kaynak)), btn('Kaynağına git', () => git(h.kaynak.startsWith('bordro:') ? 'bordro' : 'taseron'), 'kucuk'), h.kaynak.startsWith('yevmiye:') ? silBtn('cari_hareketleri', h.id) : null)
+      otoKaynak(h.kaynak) ? el('div', { class: 'satir yazdirma-yok' }, rozet(otoKaynak(h.kaynak)), btn('Kaynağına git', () => git(KAYNAK_SAYFA[h.kaynak.split(':')[0]] || 'taseron'), 'kucuk'), h.kaynak.startsWith('yevmiye:') ? silBtn('cari_hareketleri', h.id) : null)
         : h.kaynak ? el('div', { class: 'satir yazdirma-yok' }, rozet(h.kaynak === 'kart' ? 'Karttan' : 'Ekstreden'), btn(h.kaynak === 'kart' ? 'Harcamaya git' : 'Ekstreye git', () => { const x = h.kaynak === 'kart' ? veri.islemler.find(i => i.id === h.kaynak_id) : null; const e = h.kaynak === 'ekstre' ? veri.ekstreler.find(i => i.id === h.kaynak_id) : null; git('donem', h.hesap_id, e ? e.donem : (veri.ekstreler.filter(k => k.hesap_id === h.hesap_id && k.kesim_tarihi >= x.tarih).map(k => k.donem).sort()[0] || x.tarih.slice(0, 7))); }, 'kucuk'))
         : el('div', { class: 'satir yazdirma-yok' }, btn('Düzenle', () => { cariDuzen = h.id; ciz(); window.scrollTo(0, 0); }, 'kucuk'), silBtn('cari_hareketleri', h.id))]),
     { sayisal: (n => [n, n + 1, n + 2])(2 + (f.santiyeId ? 0 : 1) + (f.cariId ? 0 : 1) + ekler.length), bos: 'Bu seçimde kayıt yok.', alt: ['Toplam', ...(f.santiyeId ? [] : ['']), ...(f.cariId ? [] : ['']), '', ...ekler.map(() => ''), tl(top.borc), tl(top.odeme), tl(top.kalan), ''] });
@@ -1475,7 +1476,9 @@ function asistan() {
 
 /* ---------- Çatı ---------- */
 /* ---------- Faturalar (EDM e-Fatura): posta bildirimleri + aylık toplu indirme (ZIP/RAR) → onay → cari ---------- */
-let faturaPaket = null, faturaFiltre = { durum: '', yon: '', ara: '', ay: '' };
+let faturaPaket = null, faturaFiltre = { durum: '', yon: '', ara: '', ay: '', odeme: '' }, faturaDuzen = null;
+const FATURA_ODEME = { odenmedi: ['Ödenmedi', 's_'], kismi: ['Kısmen ödendi', 's_'], odendi: ['Ödendi', 'y'] };
+const GIB_TURU = { e_fatura: 'e-Fatura', e_arsiv: 'e-Arşiv', kagit: 'Kâğıt' };
 const FATURA_DURUM = { bildirim: ['Dosya bekliyor', 's_'], dosya: ['Cariye işlenmedi', ''], islendi: ['Cariye işlendi', 'y'], yok: ['Yok sayıldı', ''] };
 const gecenAyKodu = () => { const [y, m] = bugun.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
 const ayYazi = a => { const [y, m] = a.split('-'); return `${['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'][Number(m) - 1]} ${y}`; };
@@ -1594,7 +1597,7 @@ function faturalar() {
 
   const f = faturaFiltre, aylar = [...new Set(veri.faturalar.map(x => String(x.tarih || x.bildirim_tarihi || '').slice(0, 7)).filter(Boolean))].sort().reverse();
   const ara = sadelestirAd(f.ara || '');
-  const liste = veri.faturalar.filter(x => (!f.durum || x.durum === f.durum) && (!f.yon || x.yon === f.yon) && (!f.ay || String(x.tarih || x.bildirim_tarihi || '').startsWith(f.ay))
+  const liste = veri.faturalar.filter(x => (!f.durum || x.durum === f.durum) && (!f.odeme || (x.odeme_durumu || 'odenmedi') === f.odeme) && (!f.yon || x.yon === f.yon) && (!f.ay || String(x.tarih || x.bildirim_tarihi || '').startsWith(f.ay))
     && (!ara || sadelestirAd(`${x.fatura_no} ${x.karsi_unvan || ''} ${x.karsi_vkn || ''}`).includes(ara)))
     .sort((a, b) => String(b.tarih || b.bildirim_tarihi || '').localeCompare(String(a.tarih || a.bildirim_tarihi || '')));
   const secim = (anahtar, secenek) => el('select', { onchange: e => { f[anahtar] = e.target.value; ciz(); } }, secenek.map(([v, y]) => el('option', { value: v, selected: f[anahtar] === v }, y)));
@@ -1602,18 +1605,22 @@ function faturalar() {
     secim('durum', [['', 'Tüm durumlar'], ...Object.entries(FATURA_DURUM).map(([k, [y]]) => [k, y])]),
     secim('yon', [['', 'Gelen ve giden'], ['gelen', 'Gelen (bize kesilen)'], ['giden', 'Giden (Germba kesti)']]),
     secim('ay', [['', 'Tüm aylar'], ...aylar.map(a => [a, ayYazi(a)])]),
+    veri.v12Yok ? null : secim('odeme', [['', 'Ödeme durumu: hepsi'], ...Object.entries(FATURA_ODEME).map(([k, [y]]) => [k, y])]),
     el('input', { type: 'search', placeholder: 'Fatura no, firma veya VKN', value: f.ara, onchange: e => { f.ara = e.target.value; ciz(); } }));
   const GOSTER = 300;
-  const listeTablo = tablo(['Tarih', 'Yön', 'Fatura no', 'Karşı taraf', 'Ödenecek', 'Durum', 'Şantiye · Cari', ''],
+  const odemeSec = x => el('select', { onchange: ev => calistir(async () => { await S.guncelle('faturalar', x.id, { odeme_durumu: ev.target.value }); await yenile(); }) },
+    Object.entries(FATURA_ODEME).map(([k, [y]]) => el('option', { value: k, selected: (x.odeme_durumu || 'odenmedi') === k }, y)));
+  const listeTablo = tablo(['Tarih', 'Yön', 'Fatura no', 'Karşı taraf', 'Ödenecek', 'Durum', 'Ödeme', 'Şantiye · Cari', ''],
     liste.slice(0, GOSTER).map(x => [el('div', {}, tr(x.tarih || x.bildirim_tarihi), x.tarih ? null : el('div', { class: 'soluk' }, 'bildirim')),
       x.yon === 'giden' ? rozet('Giden', 'y') : 'Gelen', x.fatura_no,
-      el('div', {}, x.karsi_unvan || '—', el('div', { class: 'soluk' }, x.karsi_vkn || '')),
-      x.odenecek == null ? '—' : tl(x.odenecek), rozet(...FATURA_DURUM[x.durum]),
+      el('div', {}, x.karsi_unvan || '—', el('div', { class: 'soluk' }, [x.karsi_vkn, x.mal_cinsi, GIB_TURU[x.gib_turu]].filter(Boolean).join(' · '))),
+      x.odenecek == null ? '—' : tl(x.odenecek), rozet(...FATURA_DURUM[x.durum]), veri.v12Yok ? '—' : odemeSec(x),
       x.santiye_id || x.cari_id ? `${santiyeAdi(x.santiye_id)} · ${cariAdi(x.cari_id)}` : '—',
       el('div', { class: 'satir' },
         x.pdf_belge_id && veri.belgeler.some(b => b.id === x.pdf_belge_id) ? btn('PDF', () => belgeIndir(x.pdf_belge_id), 'kucuk') : null,
         x.durum === 'bildirim' ? btn('Yok say', async () => { await S.guncelle('faturalar', x.id, { durum: 'yok' }); await yenile(); }, 'kucuk') : null,
         x.durum === 'yok' ? btn('Geri al', async () => { await S.guncelle('faturalar', x.id, { durum: 'bildirim' }); await yenile(); }, 'kucuk') : null,
+        veri.v12Yok ? null : btn('Ayrıntı', () => { faturaDuzen = x.id; ciz(); window.scrollTo(0, 0); }, 'kucuk'),
         x.durum === 'islendi' && x.santiye_id ? btn('Cariye git', () => { santiyeFiltre = { santiyeId: x.santiye_id, cariId: x.cari_id || '' }; git('santiyeler'); }, 'kucuk') : null)]),
     { sayisal: [4], bos: veri.faturalar.length ? 'Bu seçimde fatura yok.' : "Henüz fatura yok. EDM'den gelen postalar alındıkça burada görünür." });
 
@@ -1623,7 +1630,23 @@ function faturalar() {
     bekleyen.length ? uyari(Number(bugun.slice(8, 10)) <= 5 && bekleyen[0].ay === gecenAyKodu() ? 'k' : 's_',
       el('b', {}, 'Yüklenmesi beklenen aylar: '), bekleyen.slice(0, 6).map(b => `${ayYazi(b.ay)} (${b.adet})`).join(', '), bekleyen.length > 6 ? ' …' : '', ". EDM'den bu ayların faturalarını toplu indirip aşağıdan yükleyin.") : null,
     faturaPaket ? faturaOnayTablosu() : yukle,
+    faturaAyrintiFormu(),
     kutu(el('h2', {}, `Fatura listesi (${liste.length})`), filtreler, listeTablo, liste.length > GOSTER ? el('p', { class: 'soluk' }, `İlk ${GOSTER} fatura gösteriliyor; filtreyle daraltın.`) : null)];
+}
+
+function faturaAyrintiFormu() {
+  const x = faturaDuzen ? veri.faturalar.find(f => f.id === faturaDuzen) : null;
+  if (!x) { faturaDuzen = null; return null; }
+  return kutu(el('h2', {}, `Fatura ayrıntısı: ${x.fatura_no} · ${x.karsi_unvan || ''}`), form([
+    { ad: 'mal_cinsi', etiket: 'Mal / hizmet cinsi', ipucu: 'Örn. hazır beton C30', oneri: [...new Set(veri.faturalar.map(f => f.mal_cinsi).filter(Boolean))], deger: x.mal_cinsi },
+    { ad: 'gib_turu', etiket: 'GİB türü', tip: 'secim', secenek: [['', 'Belirtilmedi'], ...Object.entries(GIB_TURU)], deger: x.gib_turu || '' },
+    { ad: 'odeme_durumu', etiket: 'Ödenme durumu', tip: 'secim', secenek: Object.entries(FATURA_ODEME).map(([k, [y]]) => [k, y]), deger: x.odeme_durumu || 'odenmedi' },
+    { ad: 'santiye_id', etiket: 'Hangi proje', tip: 'secim', secenek: [['', 'Seçilmedi'], ...veri.santiyeler.map(s => [s.id, s.ad])], deger: x.santiye_id || '' },
+    { ad: 'aciklama', etiket: 'Açıklama', deger: x.aciklama },
+  ], 'Kaydet', async o => {
+    if (x.durum === 'islendi' && (o.santiye_id || null) !== (x.santiye_id || null)) throw new Error('Cariye işlenmiş faturanın projesi buradan değiştirilemez; önce carideki kaydı silin.');
+    await S.guncelle('faturalar', x.id, { ...o, santiye_id: o.santiye_id || null }); faturaDuzen = null; await yenile();
+  }, btn('Vazgeç', () => { faturaDuzen = null; ciz(); })));
 }
 
 /* ---------- Puantaj ve yemek: kâğıt formların (GI-PNT-01 puantaj, GRM-YMK-01 yemek) karşılığı.
@@ -1824,7 +1847,8 @@ const sayiOrSifir = v => Number(v || 0);
 /* ---------- Şantiye muhasebesi (011): ortak gider ve virman, taşeron hakediş + yevmiye, asgari ücret bordrosu, proje kümülatifi.
    Hesaplar js/santiye-hesap.js'te. Asıl kayıt cari_hareketleri'dir; hakediş ve ödenen asgari oraya veritabanı tetikleyicisiyle yansır. ---------- */
 let smSec = { santiyeId: '', ay: '', taseronId: '', giderDuzen: null, hakedisDuzen: null, bordroDuzen: null };
-const OTO_KAYNAK = { hakedis: 'Hakedişten', bordro: 'Asgari bordrodan', yevmiye: 'Puantajdan' };
+const OTO_KAYNAK = { hakedis: 'Hakedişten', bordro: 'Asgari bordrodan', yevmiye: 'Puantajdan', cek: 'Çek kaydından', ciro: 'Ciro edilen çekten', daire: 'Daire satışından', taksit: 'Taksitten' };
+const KAYNAK_SAYFA = { hakedis: 'taseron', yevmiye: 'taseron', bordro: 'bordro', cek: 'cekler', ciro: 'cekler', daire: 'daireler', taksit: 'daireler' };
 const otoKaynak = k => OTO_KAYNAK[String(k || '').split(':')[0]] || null;
 const ayinSonGunu = ay => { const [y, m] = ay.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 const odeyenOnerileri = () => [...new Set([SH.GERMBA, ...veri.cariler.filter(c => c.tur === 'ortak').map(c => c.ad), ...veri.cari_hareketleri.map(h => h.odeyen).filter(Boolean)])];
@@ -2045,12 +2069,249 @@ function kumulatifSayfasi() {
     el('p', { class: 'soluk yazdirma-yok' }, 'Bir satıra tıklayınca o carinin tarihli dökümü açılır.')];
 }
 
-const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler, faturalar, posta, asistan, puantaj: puantajSayfasi, ortakGider: ortakGiderSayfasi, taseron: taseronSayfasi, bordro: bordroSayfasi, kumulatif: kumulatifSayfasi };
+/* ---------- Şantiye muhasebesi 2. aşama (012): çek takibi, daire satışı ve taksitler, vergi-SGK ödemeleri.
+   Hesaplar js/finans-hesap.js'te. Çek, daire ve taksit kayıtları cariye veritabanı tetikleyicisiyle yansır. ---------- */
+let fSec = { cekYon: '', cekDurum: 'portfoy', cekDuzen: null, ciroId: null, daireId: '', daireDuzen: null, cekleOdeId: null, vergiDuzen: null, vergiAy: '', vergiDurum: 'bekleyen' };
+const BANKA_ADLARI = [...BANKALAR.kamu, ...BANKALAR.ozel, ...BANKALAR.katilim];
+const santiyeSecenek = () => [['', 'Seçin'], ...veri.santiyeler.map(x => [x.id, x.ad])];
+const vadeRozet = (vade, kapali) => {
+  if (kapali) return tr(vade);
+  const k = FH.kalanGun(vade, bugun);
+  return el('span', {}, tr(vade), ' ', k < 0 ? rozet(`${-k} gün geçti`, 'k') : k <= 7 ? rozet(k === 0 ? 'bugün' : `${k} gün kaldı`, 's_') : null);
+};
+function f2Engel(baslik) {
+  const e = smEngel(baslik); if (e) return e;
+  if (veri.v12Yok) return [el('h1', {}, baslik), uyari('k', el('b', {}, 'Veritabanı güncellemesi yapılmamış. '), "Bu bölüm için Supabase SQL Editor'de supabase/migrations/012_asama2.sql bir kez çalıştırılmalı. Mevcut verilere dokunmaz.")];
+  return null;
+}
+const ozetKutular = l => el('div', { class: 'izgara' }, l.map(([a, t]) => kutu(el('div', { class: 'soluk' }, a), el('b', {}, typeof t === 'number' ? tl(t) + ' TL' : t))));
+
+/* --- Çek takibi --- */
+function cekSayfasi() {
+  const e = f2Engel('Çek takibi'); if (e) return e;
+  const s = fSec, ss = smSec;
+  const d = s.cekDuzen ? veri.cekler.find(x => x.id === s.cekDuzen) : null;
+  if (s.cekDuzen && !d) s.cekDuzen = null;
+  const cForm = form([
+    { ad: 'yon', etiket: 'Çek', tip: 'secim', secenek: Object.entries(FH.CEK_YON), deger: d?.yon || s.cekYon || 'verilen' },
+    { ad: 'santiye_id', etiket: 'Şantiye', tip: 'secim', zorunlu: true, secenek: santiyeSecenek(), deger: d?.santiye_id || ss.santiyeId },
+    { ad: 'cari_ad', etiket: 'Kime verildi / kimden alındı', zorunlu: true, ipucu: 'Örn. beton firması veya daire alıcısı', oneri: veri.cariler.map(x => x.ad).sort((a, b) => a.localeCompare(b, 'tr')), deger: d ? cariAdi(d.cari_id) : '' },
+    { ad: 'tutar', etiket: 'Tutar (TL)', tip: 'para', zorunlu: true, deger: d?.tutar },
+    { ad: 'tarih', etiket: 'Veriliş / alınış tarihi', tip: 'tarih', zorunlu: true, deger: d?.tarih || bugun },
+    { ad: 'vade', etiket: 'Vade', tip: 'tarih', zorunlu: true, deger: d?.vade },
+    { ad: 'banka', etiket: 'Banka', oneri: BANKA_ADLARI, deger: d?.banka },
+    { ad: 'cek_no', etiket: 'Çek no', deger: d?.cek_no },
+    { ad: 'duzenleyen', etiket: 'Düzenleyen (keşideci)', ipucu: 'Verdiğimiz çekte Germba', deger: d?.duzenleyen },
+    { ad: 'aciklama', etiket: 'Açıklama', deger: d?.aciklama },
+  ], d ? 'Değişikliği kaydet' : 'Çeki kaydet', async o => {
+    const cari = await cariBul(o.cari_ad);
+    const y = { yon: o.yon, santiye_id: o.santiye_id, cari_id: cari.id, tutar: o.tutar, tarih: o.tarih, vade: o.vade, banka: o.banka, cek_no: o.cek_no, duzenleyen: o.duzenleyen, aciklama: o.aciklama, durum: d?.durum || 'portfoy' };
+    const h = FH.dogrulaCek(y); if (h.length) throw new Error(h.join(' '));
+    await cariTurYaz(cari, y.yon === 'verilen' ? 'tedarikci' : 'musteri');
+    if (d) await S.guncelle('cekler', d.id, y); else await S.ekle('cekler', y);
+    s.cekDuzen = null; await yenile();
+  }, d ? btn('Vazgeç', () => { s.cekDuzen = null; ciz(); }) : null);
+
+  const ciroCek = s.ciroId ? veri.cekler.find(x => x.id === s.ciroId) : null;
+  const ciroForm = ciroCek ? kutu(el('h3', {}, `Ciro et: ${cariAdi(ciroCek.cari_id)} çeki, ${tl(ciroCek.tutar)} TL, vade ${tr(ciroCek.vade)}`), form([
+    { ad: 'cari_ad', etiket: 'Kime ciro edildi', zorunlu: true, oneri: veri.cariler.map(x => x.ad), ipucu: 'Örn. beton firması' },
+    { ad: 'santiye_id', etiket: 'Hangi şantiyenin borcuna', tip: 'secim', secenek: santiyeSecenek(), deger: ciroCek.santiye_id },
+    { ad: 'ciro_tarihi', etiket: 'Ciro tarihi', tip: 'tarih', zorunlu: true, deger: bugun },
+  ], 'Ciroyu kaydet', async o => {
+    const cari = await cariBul(o.cari_ad); await cariTurYaz(cari, 'tedarikci');
+    await S.guncelle('cekler', ciroCek.id, { durum: 'ciro', ciro_cari_id: cari.id, ciro_santiye_id: o.santiye_id || ciroCek.santiye_id, ciro_tarihi: o.ciro_tarihi });
+    s.ciroId = null; await yenile();
+  }, btn('Vazgeç', () => { s.ciroId = null; ciz(); }))) : null;
+
+  const oz = FH.cekOzet(veri.cekler, { santiyeId: ss.santiyeId, bugun });
+  const durumGuncelle = (c, alan, soru) => async () => { if (soru && !confirm(soru)) return; await S.guncelle('cekler', c.id, alan); await yenile(); };
+  const islemler = c => el('div', { class: 'satir yazdirma-yok' },
+    c.durum === 'portfoy' && c.yon === 'verilen' ? btn('Bankadan ödendi', durumGuncelle(c, { durum: 'odendi' }), 'kucuk ana') : null,
+    c.durum === 'portfoy' && c.yon === 'alinan' ? [btn('Tahsil edildi', durumGuncelle(c, { durum: 'tahsil' }), 'kucuk ana'), btn('Ciro et', () => { s.ciroId = c.id; ciz(); window.scrollTo(0, 0); }, 'kucuk')] : null,
+    c.durum === 'portfoy' ? btn('Karşılıksız', durumGuncelle(c, { durum: 'karsiliksiz' }, 'Çek karşılıksız işaretlensin mi? Carideki karşılığı (ve ciro kaydı) silinir.'), 'kucuk tehlike') : null,
+    c.durum !== 'portfoy' ? btn('Geri al', durumGuncelle(c, { durum: 'portfoy', ciro_cari_id: null, ciro_santiye_id: null, ciro_tarihi: null }), 'kucuk') : null,
+    btn('Düzenle', () => { s.cekDuzen = c.id; ciz(); window.scrollTo(0, 0); }, 'kucuk'),
+    btn('Sil', () => silOnayli('cekler', c.id, 'Çek silinsin mi? Carideki karşılığı da silinir.'), 'kucuk tehlike'));
+  const liste = veri.cekler.filter(c => (!ss.santiyeId || c.santiye_id === ss.santiyeId || c.ciro_santiye_id === ss.santiyeId) && (!s.cekYon || c.yon === s.cekYon) && (!s.cekDurum || c.durum === s.cekDurum))
+    .sort((a, b) => a.vade.localeCompare(b.vade));
+  const secim = (anahtar, secenek) => el('select', { onchange: ev => { s[anahtar] = ev.target.value; ciz(); } }, secenek.map(([v, y]) => el('option', { value: v, selected: s[anahtar] === v }, y)));
+  const takvim = FH.cekVadeTakvimi(veri.cekler.filter(c => !ss.santiyeId || c.santiye_id === ss.santiyeId));
+  return [el('h1', {}, 'Çek takibi'),
+    el('p', { class: 'soluk yazdirma-yok' }, 'Verdiğimiz çekler tedarikçinin carisine ödeme, aldığımız çekler (daire alıcılarından) alıcının carisine tahsilat olarak kendiliğinden yazılır. Alınan çek bir tedarikçiye ciro edilince onun carisine de ödeme yazılır. Karşılıksız çıkarsa bu kayıtlar geri alınır. Vadesi yaklaşan çekler sabah raporunda hatırlatılır.'),
+    ciroForm,
+    el('h2', { class: 'yazdirma-yok' }, d ? 'Çeki düzenle' : 'Yeni çek'), el('div', { class: 'yazdirma-yok' }, kutu(cForm)),
+    el('div', { class: 'satir filtre yazdirma-yok' }, smSantiyeSec(), btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana')),
+    ozetKutular([['Ödenecek verdiğimiz çek', oz.verilenAcik], ['Portföydeki aldığımız çek', oz.alinanPortfoy], ['Ciro edilen', oz.ciro], ['Karşılıksız', oz.karsiliksiz]]),
+    oz.gecmis.length ? uyari('k', el('b', {}, `Vadesi geçmiş ${oz.gecmis.length} çek: `), oz.gecmis.map(c => `${tr(c.vade)} ${cariAdi(c.cari_id)} ${tl(c.tutar)} TL`).join(' · ')) : null,
+    oz.yaklasan.length ? uyari('s_', el('b', {}, `7 gün içinde vadesi gelen ${oz.yaklasan.length} çek: `), oz.yaklasan.map(c => `${tr(c.vade)} ${FH.CEK_YON[c.yon]} ${tl(c.tutar)} TL`).join(' · ')) : null,
+    takvim.length ? [el('h2', {}, 'Vade takvimi (açık çekler)'), tablo(['Ay', 'Ödeyeceğimiz', 'Tahsil edeceğimiz'], takvim.map(x => [ayYazi(x.ay), x.verilen ? tl(x.verilen) : '—', x.alinan ? tl(x.alinan) : '—']), { sayisal: [1, 2] })] : null,
+    el('h2', {}, `Çekler (${liste.length})`),
+    el('div', { class: 'satir filtre yazdirma-yok' }, secim('cekYon', [['', 'Verilen ve alınan'], ...Object.entries(FH.CEK_YON)]), secim('cekDurum', [['', 'Tüm durumlar'], ...Object.entries(FH.CEK_DURUMLARI)])),
+    tablo(['Vade', 'Çek', 'Kime / kimden', 'Banka · no', 'Şantiye', 'Tutar', 'Durum', ''], liste.map(c => [vadeRozet(c.vade, c.durum !== 'portfoy'), FH.CEK_YON[c.yon],
+      el('span', {}, cariAdi(c.cari_id), c.ciro_cari_id ? el('div', { class: 'soluk' }, `→ ciro: ${cariAdi(c.ciro_cari_id)} (${tr(c.ciro_tarihi)})`) : null),
+      [c.banka, c.cek_no].filter(Boolean).join(' · ') || '—', santiyeAdi(c.santiye_id), tl(c.tutar),
+      rozet(FH.CEK_DURUMLARI[c.durum], { portfoy: 's_', karsiliksiz: 'k', iptal: 'k' }[c.durum] || 'y'), islemler(c)]),
+      { sayisal: [5], bos: 'Bu seçimde çek yok.', alt: ['Toplam', '', '', '', '', tl(liste.reduce((t, c) => t + Math.round(c.tutar * 100), 0) / 100), '', ''] })];
+}
+
+/* --- Daire satışı, malik ve taksitler --- */
+function daireSayfasi() {
+  const e = f2Engel('Daire satışı ve taksitler'); if (e) return e;
+  const s = fSec, ss = smSec;
+  const d = s.daireDuzen ? veri.daireler.find(x => x.id === s.daireDuzen) : null;
+  if (s.daireDuzen && !d) s.daireDuzen = null;
+  const dForm = form([
+    { ad: 'santiye_id', etiket: 'Şantiye', tip: 'secim', zorunlu: true, secenek: santiyeSecenek(), deger: d?.santiye_id || ss.santiyeId },
+    { ad: 'blok', etiket: 'Blok', ipucu: 'Örn. A', deger: d?.blok },
+    { ad: 'daire_no', etiket: 'Daire no', zorunlu: true, deger: d?.daire_no },
+    { ad: 'tur', etiket: 'Durum', tip: 'secim', secenek: Object.entries(FH.DAIRE_TURLERI), deger: d?.tur || 'satis' },
+    { ad: 'cari_ad', etiket: 'Alıcı / malik', oneri: veri.cariler.filter(c => c.tur === 'musteri' || !c.tur).map(c => c.ad), deger: d?.cari_id ? cariAdi(d.cari_id) : '' },
+    { ad: 'bedel', etiket: 'Satış bedeli / malikin ödeyeceği (TL)', tip: 'para', deger: d?.bedel },
+    { ad: 'satis_tarihi', etiket: 'Satış / sözleşme tarihi', tip: 'tarih', deger: d?.satis_tarihi },
+    { ad: 'aciklama', etiket: 'Açıklama', deger: d?.aciklama },
+  ], d ? 'Değişikliği kaydet' : 'Daireyi kaydet', async o => {
+    const cari = o.tur !== 'germba' && o.cari_ad ? await cariBul(o.cari_ad) : null;
+    const y = { santiye_id: o.santiye_id, blok: o.blok, daire_no: o.daire_no, tur: o.tur, cari_id: cari?.id || null, bedel: o.bedel, satis_tarihi: o.satis_tarihi, aciklama: o.aciklama };
+    const h = FH.dogrulaDaire(y); if (h.length) throw new Error(h.join(' '));
+    if (y.tur !== 'germba' && y.bedel > 0 && !confirm(`${o.blok ? o.blok + ' blok ' : ''}daire ${o.daire_no}: ${tl(y.bedel)} TL, ${cari.ad} carisine ${y.tur === 'malik' ? 'malik payı' : 'satış'} olarak yazılsın mı?`)) return;
+    await cariTurYaz(cari, 'musteri');
+    if (d) await S.guncelle('daireler', d.id, y); else { const [n] = await S.ekle('daireler', y); s.daireId = n.id; }
+    s.daireDuzen = null; await yenile();
+  }, d ? btn('Vazgeç', () => { s.daireDuzen = null; ciz(); }) : null);
+
+  const l = veri.daireler.filter(x => !ss.santiyeId || x.santiye_id === ss.santiyeId)
+    .sort((a, b) => santiyeAdi(a.santiye_id).localeCompare(santiyeAdi(b.santiye_id), 'tr') || String(a.blok || '').localeCompare(String(b.blok || ''), 'tr') || a.daire_no.localeCompare(b.daire_no, 'tr', { numeric: true }));
+  const oz = FH.daireOzet(veri.daireler, veri.taksitler, veri.cekler, ss.santiyeId);
+  const geciken = FH.gecikenTaksitler(veri.daireler.filter(x => !ss.santiyeId || x.santiye_id === ss.santiyeId), veri.taksitler, bugun);
+  const secili = s.daireId ? veri.daireler.find(x => x.id === s.daireId) : null;
+  return [el('h1', {}, 'Daire satışı ve taksitler'),
+    el('p', { class: 'soluk yazdirma-yok' }, 'Bloktaki daireleri girin: satılan daire alıcıya, yerinde dönüşümde hak sahibi malik olarak; satılmayanlar Germba\'da kalır. Satış bedeli alıcının carisine yazılır, ödenen her taksit tahsilat olarak düşer. Çekle ödenen taksit Çek takibine de eklenir; çek karşılıksız çıkarsa taksit ödenmemiş sayılır.'),
+    el('h2', { class: 'yazdirma-yok' }, d ? 'Daireyi düzenle' : 'Yeni daire'), el('div', { class: 'yazdirma-yok' }, kutu(dForm)),
+    el('div', { class: 'satir filtre yazdirma-yok' }, smSantiyeSec(), btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana')),
+    ozetKutular([['Daire', `${oz.toplam} (satış ${oz.satis}, malik ${oz.malik}, Germba ${oz.germba})`], ['Toplam bedel', oz.bedel], ['Tahsil edilen', oz.odenen], ['Kalan', oz.kalan]]),
+    geciken.length ? uyari('k', el('b', {}, `Vadesi geçmiş ${geciken.length} taksit: `), geciken.slice(0, 6).map(t => `${t.daire.blok ? t.daire.blok + ' ' : ''}D${t.daire.daire_no} ${cariAdi(t.daire.cari_id)} ${tr(t.vade)} ${tl(t.tutar)} TL`).join(' · ')) : null,
+    secili ? daireDetay(secili) : null,
+    el('h2', {}, `Daireler (${l.length})`),
+    tablo(['Şantiye', 'Blok · daire', 'Durum', 'Alıcı / malik', 'Bedel', 'Ödenen', 'Kalan', ''], l.map(x => { const st = FH.daireDurumu(x, veri.taksitler, veri.cekler);
+      return [santiyeAdi(x.santiye_id), el('b', {}, `${x.blok ? x.blok + ' · ' : ''}${x.daire_no}`), rozet(FH.DAIRE_TURLERI[x.tur], { satis: 'y', malik: 's_' }[x.tur] || ''), x.cari_id ? cariAdi(x.cari_id) : '—',
+        x.tur === 'germba' ? '—' : tl(st.bedel), x.tur === 'germba' ? '—' : tl(st.odenen), x.tur === 'germba' ? '—' : tl(st.kalan),
+        el('div', { class: 'satir yazdirma-yok' }, btn('Düzenle', () => { s.daireDuzen = x.id; ciz(); window.scrollTo(0, 0); }, 'kucuk'),
+          btn('Sil', () => silOnayli('daireler', x.id, 'Daire silinsin mi? Taksitleri ve carideki satış / tahsilat kayıtları da silinir.'), 'kucuk tehlike'))]; }),
+      { sayisal: [4, 5, 6], bos: 'Bu seçimde daire yok. Yukarıdan ekleyin.', tikla: j => { s.daireId = l[j].id; ciz(); window.scrollTo(0, 0); } }),
+    el('p', { class: 'soluk yazdirma-yok' }, 'Taksitleri görmek ve ödeme işaretlemek için daireye tıklayın.')];
+}
+
+function daireDetay(dr) {
+  const s = fSec, st = FH.daireDurumu(dr, veri.taksitler, veri.cekler);
+  const ad = `${dr.blok ? dr.blok + ' blok ' : ''}daire ${dr.daire_no}`;
+  if (dr.tur === 'germba') return kutu(el('h2', {}, `${santiyeAdi(dr.santiye_id)} · ${ad}`), el('p', {}, 'Bu daire Germba\'da, satılmadı. Satılınca Düzenle ile durumunu ve alıcıyı girin.'), btn('Kapat', () => { s.daireId = ''; ciz(); }, 'kucuk'));
+  const planForm = form([
+    { ad: 'toplam', etiket: 'Taksitlendirilecek tutar (TL)', tip: 'para', zorunlu: true, deger: st.plansiz || null },
+    { ad: 'adet', etiket: 'Taksit sayısı', tip: 'sayi', zorunlu: true, deger: 12 },
+    { ad: 'ilkVade', etiket: 'İlk vade', tip: 'tarih', zorunlu: true },
+  ], 'Taksit planı oluştur', async o => {
+    const p = FH.taksitPlani(o);
+    if (!confirm(`${p.length} taksit oluşturulacak: ${tl(p[0].tutar)} TL'den, ilk vade ${tr(p[0].vade)}, son vade ${tr(p[p.length - 1].vade)}. Onaylıyor musunuz?`)) return;
+    await S.ekle('taksitler', p.map(x => ({ daire_id: dr.id, vade: x.vade, tutar: x.tutar }))); await yenile();
+  });
+  const tekForm = form([{ ad: 'vade', etiket: 'Vade', tip: 'tarih', zorunlu: true }, { ad: 'tutar', etiket: 'Tutar (TL)', tip: 'para', zorunlu: true }, { ad: 'aciklama', etiket: 'Not (peşinat vb.)' }],
+    'Tek taksit ekle', async o => { if (!(o.tutar > 0)) throw new Error('Tutar sıfırdan büyük olmalı.'); await S.ekle('taksitler', { daire_id: dr.id, ...o }); await yenile(); });
+  const cekleTk = s.cekleOdeId ? st.taksitler.find(t => t.id === s.cekleOdeId) : null;
+  const cekForm = cekleTk ? kutu(el('h3', {}, `Çekle ödendi: ${tr(cekleTk.vade)} vadeli ${tl(cekleTk.tutar)} TL taksit`), form([
+    { ad: 'banka', etiket: 'Banka', oneri: BANKA_ADLARI }, { ad: 'cek_no', etiket: 'Çek no' }, { ad: 'duzenleyen', etiket: 'Düzenleyen', deger: cariAdi(dr.cari_id) },
+    { ad: 'vade', etiket: 'Çekin vadesi', tip: 'tarih', zorunlu: true, deger: cekleTk.vade }, { ad: 'tarih', etiket: 'Alınış tarihi', tip: 'tarih', zorunlu: true, deger: bugun },
+  ], 'Çeki kaydet ve taksiti kapat', async o => {
+    const y = { yon: 'alinan', santiye_id: dr.santiye_id, cari_id: dr.cari_id, tutar: cekleTk.tutar, tarih: o.tarih, vade: o.vade, banka: o.banka, cek_no: o.cek_no, duzenleyen: o.duzenleyen, durum: 'portfoy', aciklama: `${ad} taksiti` };
+    const h = FH.dogrulaCek(y); if (h.length) throw new Error(h.join(' '));
+    const [c] = await S.ekle('cekler', y);
+    await S.guncelle('taksitler', cekleTk.id, { odendi: true, odeme_tarihi: o.tarih, odeme_turu: 'cek', cek_id: c.id });
+    s.cekleOdeId = null; await yenile();
+  }, btn('Vazgeç', () => { s.cekleOdeId = null; ciz(); }))) : null;
+  const ode = (t, tur) => async () => { await S.guncelle('taksitler', t.id, { odendi: true, odeme_tarihi: bugun, odeme_turu: tur }); await yenile(); };
+  return kutu(el('div', { class: 'satir' }, el('h2', {}, `${santiyeAdi(dr.santiye_id)} · ${ad} · ${cariAdi(dr.cari_id)}`), btn('Kapat', () => { s.daireId = ''; s.cekleOdeId = null; ciz(); }, 'kucuk yazdirma-yok')),
+    ozetKutular([['Bedel', st.bedel], ['Ödenen', st.odenen], ['Kalan', st.kalan], ['Plana bağlanmamış', st.plansiz]]),
+    st.hesabaGecmedi ? uyari('s_', `${st.hesabaGecmedi} ödemenin hesaba geçtiği işaretlenmemiş. Banka hesabında görünce "Hesaba geçti" deyin.`) : null,
+    cekForm,
+    tablo(['Vade', 'Tutar', 'Durum', 'Ödeme', 'Hesaba geçti', ''], st.taksitler.map(t => {
+      const cek = t.cek_id ? veri.cekler.find(c => c.id === t.cek_id) : null;
+      return [vadeRozet(t.vade, t.odendi), tl(t.tutar),
+        st.gecerli(t) ? rozet(`Ödendi ${tr(t.odeme_tarihi)}`, 'y') : t.odendi ? rozet('Çek karşılıksız', 'k') : rozet('Bekliyor', 's_'),
+        t.odendi ? (FH.TAKSIT_ODEME[t.odeme_turu] || '—') + (cek ? ` (${FH.CEK_DURUMLARI[cek.durum]}, vade ${tr(cek.vade)})` : '') : '—',
+        t.odendi ? el('label', { class: 'onay yazdirma-yok' }, el('input', { type: 'checkbox', checked: !!t.hesaba_gecti, onchange: ev => calistir(async () => { await S.guncelle('taksitler', t.id, { hesaba_gecti: ev.target.checked }); await yenile(); }) }), 'Hesaba geçti') : '—',
+        el('div', { class: 'satir yazdirma-yok' },
+          t.odendi ? btn('Geri al', async () => { if (t.cek_id && !confirm('Bu taksit çekle ödenmiş. Ödeme geri alınır; çek kaydı Çek takibinde kalır, gerekirse oradan silin. Devam?')) return; await S.guncelle('taksitler', t.id, { odendi: false, odeme_tarihi: null, odeme_turu: null, cek_id: null, hesaba_gecti: false }); await yenile(); }, 'kucuk')
+            : [btn('EFT ile ödendi', ode(t, 'eft'), 'kucuk ana'), btn('Nakit', ode(t, 'nakit'), 'kucuk'), btn('Çekle', () => { s.cekleOdeId = t.id; ciz(); }, 'kucuk')],
+          btn('Sil', () => silOnayli('taksitler', t.id, 'Taksit silinsin mi?'), 'kucuk tehlike'))]; }),
+      { sayisal: [1], bos: 'Henüz taksit yok. Aşağıdan plan oluşturun veya tek taksit ekleyin.', alt: ['Toplam', tl(st.planli), '', '', '', ''] }),
+    el('div', { class: 'izgara yazdirma-yok' }, el('div', {}, el('h3', {}, 'Taksit planı'), planForm), el('div', {}, el('h3', {}, 'Tek taksit / peşinat'), tekForm)));
+}
+
+/* --- Vergi ve SGK ödemeleri --- */
+function vergiSayfasi() {
+  const e = f2Engel('Vergi ve SGK ödemeleri'); if (e) return e;
+  const s = fSec, ss = smSec;
+  const d = s.vergiDuzen ? veri.vergi_odemeleri.find(x => x.id === s.vergiDuzen) : null;
+  if (s.vergiDuzen && !d) s.vergiDuzen = null;
+  const vForm = form([
+    { ad: 'tur', etiket: 'Tür', tip: 'secim', secenek: Object.entries(FH.VERGI_TURLERI), deger: d?.tur || 'sgk_prim' },
+    { ad: 'santiye_id', etiket: 'Şantiye (varsa)', tip: 'secim', secenek: [['', 'Genel / şirket'], ...veri.santiyeler.map(x => [x.id, x.ad])], deger: d?.santiye_id || '' },
+    { ad: 'donem', etiket: 'Dönem (YYYY-AA)', ipucu: '2026-11', deger: d?.donem },
+    { ad: 'vade', etiket: 'Son ödeme günü', tip: 'tarih', zorunlu: true, deger: d?.vade },
+    { ad: 'ana_tutar', etiket: 'Ana tutar (TL)', tip: 'para', zorunlu: true, deger: d?.ana_tutar },
+    { ad: 'gecikme', etiket: 'Gecikme zammı (TL)', tip: 'para', deger: d?.gecikme },
+    { ad: 'komisyon', etiket: 'Komisyon (TL)', tip: 'para', deger: d?.komisyon },
+    { ad: 'odeyen', etiket: 'Kim ödedi', oneri: odeyenOnerileri(), deger: d?.odeyen || SH.GERMBA },
+    { ad: 'aciklama', etiket: 'Açıklama', deger: d?.aciklama },
+  ], d ? 'Değişikliği kaydet' : 'Ödemeyi kaydet', async o => {
+    if (o.donem && !/^\d{4}-\d{2}$/.test(o.donem)) throw new Error('Dönemi 2026-11 biçiminde yazın.');
+    if (!(o.ana_tutar >= 0)) throw new Error('Ana tutarı girin.');
+    const y = { ...o, santiye_id: o.santiye_id || null, gecikme: o.gecikme || 0, komisyon: o.komisyon || 0, odeyen: o.odeyen || SH.GERMBA };
+    if (d) await S.guncelle('vergi_odemeleri', d.id, y); else await S.ekle('vergi_odemeleri', y);
+    s.vergiDuzen = null; await yenile();
+  }, d ? btn('Vazgeç', () => { s.vergiDuzen = null; ciz(); }) : null);
+  const pForm = form([
+    { ad: 'tur', etiket: 'Yapılandırma türü', tip: 'secim', secenek: [['yapilandirma_7440', '7440 yapılandırma (ayın 25\'i)'], ['tecil_6183', '6183 tecil (ay sonu)']] },
+    { ad: 'santiye_id', etiket: 'Şantiye (varsa)', tip: 'secim', secenek: [['', 'Genel / şirket'], ...veri.santiyeler.map(x => [x.id, x.ad])] },
+    { ad: 'ilkAy', etiket: 'İlk taksit ayı (YYYY-AA)', zorunlu: true, ipucu: bugun.slice(0, 7), deger: bugun.slice(0, 7) },
+    { ad: 'adet', etiket: 'Taksit sayısı', tip: 'sayi', zorunlu: true },
+    { ad: 'tutar', etiket: 'Taksit tutarı (TL)', tip: 'para', zorunlu: true },
+    { ad: 'aciklama', etiket: 'Açıklama', ipucu: 'Örn. SGK prim borcu yapılandırması' },
+  ], 'Taksitleri oluştur', async o => {
+    const p = FH.vergiPlani(o);
+    if (!confirm(`${p.length} taksit oluşturulacak: ${tl(o.tutar)} TL, ilk ${tr(p[0].vade)}, son ${tr(p[p.length - 1].vade)}. Onaylıyor musunuz?`)) return;
+    await S.ekle('vergi_odemeleri', p.map(x => ({ ...x, santiye_id: o.santiye_id || null, aciklama: o.aciklama }))); await yenile();
+  });
+  const oz = FH.vergiOzet(veri.vergi_odemeleri, { bugun, santiyeId: ss.santiyeId });
+  const l = veri.vergi_odemeleri.filter(v => (!ss.santiyeId || !v.santiye_id || v.santiye_id === ss.santiyeId) && (!s.vergiAy || v.vade.startsWith(s.vergiAy))
+    && (s.vergiDurum === '' || (s.vergiDurum === 'bekleyen' ? !v.odendi : v.odendi))).sort((a, b) => a.vade.localeCompare(b.vade));
+  const secim = (anahtar, secenek) => el('select', { onchange: ev => { s[anahtar] = ev.target.value; ciz(); } }, secenek.map(([v, y]) => el('option', { value: v, selected: s[anahtar] === v }, y)));
+  return [el('h1', {}, 'Vergi ve SGK ödemeleri'),
+    el('p', { class: 'soluk yazdirma-yok' }, 'SGK prim, KDV tevkifatı, muhtasar ve yapılandırma taksitlerini son ödeme günüyle takip edin. 7440 yapılandırma taksitleri ayın 25\'inde, 6183 tecil taksitleri ay sonunda oluşturulur. Vadesine 5 gün kalan veya geçen ödeme sabah raporunda hatırlatılır. Vergi / SGK sicil numarası burada tutulmaz.'),
+    el('div', { class: 'izgara yazdirma-yok' }, el('div', {}, el('h2', {}, d ? 'Ödemeyi düzenle' : 'Tek ödeme'), kutu(vForm)), el('div', {}, el('h2', {}, 'Yapılandırma taksit planı'), kutu(pForm))),
+    el('div', { class: 'satir filtre yazdirma-yok' }, smSantiyeSec(), secim('vergiDurum', [['bekleyen', 'Ödenmemiş'], ['odenen', 'Ödenmiş'], ['', 'Hepsi']]),
+      el('input', { type: 'month', value: s.vergiAy, onchange: ev => { s.vergiAy = ev.target.value; ciz(); } }), s.vergiAy ? btn('Tüm aylar', () => { s.vergiAy = ''; ciz(); }, 'kucuk') : null,
+      btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana')),
+    ozetKutular([['Ödenmemiş toplam', oz.bekleyen], ['Vadesi geçen', String(oz.gecmis.length)], ['7 gün içinde', String(oz.yaklasan.length)], [`${bugun.slice(0, 4)} yılında ödenen`, oz.odenenBuYil]]),
+    oz.gecmis.length ? uyari('k', el('b', {}, 'Vadesi geçen: '), oz.gecmis.map(v => `${FH.VERGI_TURLERI[v.tur]} ${tr(v.vade)} ${tl(FH.vergiToplam(v))} TL`).join(' · ')) : null,
+    el('h2', {}, `Ödemeler (${l.length})`),
+    tablo(['Son gün', 'Tür', 'Dönem', 'Şantiye', 'Ana tutar', 'Gecikme + komisyon', 'Toplam', 'Durum', ''], l.map(v => [vadeRozet(v.vade, v.odendi),
+      FH.VERGI_TURLERI[v.tur] + (v.taksit_no ? ` ${v.taksit_no}/${v.taksit_sayisi || '?'}` : ''), v.donem ? ayYazi(v.donem) : '—', v.santiye_id ? santiyeAdi(v.santiye_id) : 'Genel',
+      tl(v.ana_tutar), Number(v.gecikme || 0) + Number(v.komisyon || 0) ? tl(Number(v.gecikme || 0) + Number(v.komisyon || 0)) : '—', tl(FH.vergiToplam(v)),
+      v.odendi ? rozet(`Ödendi ${tr(v.odeme_tarihi)}`, 'y') : rozet('Ödenecek', 's_'),
+      el('div', { class: 'satir yazdirma-yok' },
+        v.odendi ? btn('Geri al', async () => { await S.guncelle('vergi_odemeleri', v.id, { odendi: false, odeme_tarihi: null }); await yenile(); }, 'kucuk')
+          : btn('Ödendi', async () => { await S.guncelle('vergi_odemeleri', v.id, { odendi: true, odeme_tarihi: bugun }); await yenile(); }, 'kucuk ana'),
+        btn('Düzenle', () => { s.vergiDuzen = v.id; ciz(); window.scrollTo(0, 0); }, 'kucuk'), silBtn('vergi_odemeleri', v.id))]),
+      { sayisal: [4, 5, 6], bos: 'Bu seçimde ödeme yok.', alt: ['Toplam', '', '', '', '', '', tl(l.reduce((t, v) => t + Math.round(FH.vergiToplam(v) * 100), 0) / 100), '', ''] })];
+}
+
+const SAYFA = { panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, santiyeler, faturalar, posta, asistan, puantaj: puantajSayfasi, ortakGider: ortakGiderSayfasi, taseron: taseronSayfasi, bordro: bordroSayfasi, kumulatif: kumulatifSayfasi, cekler: cekSayfasi, daireler: daireSayfasi, vergi: vergiSayfasi };
 // Sol menü kategorilere ayrılır; yeni sayfa eklenince yalnız buraya bir satır eklenir
 const MENU = [
   ['Genel', [['panel', 'Panel'], ['asistan', 'Asistan']]],
   ['Para', [['hesaplar', 'Kartlar ve hesaplar'], ['hareketler', 'Para hareketleri']]],
   ['Şantiye', [['santiyeler', 'Şantiyeler ve cariler'], ['kumulatif', 'Proje kümülatifi'], ['ortakGider', 'Ortak gider ve virman'], ['taseron', 'Taşeron hakediş ve yevmiye'], ['bordro', 'Asgari ücret bordrosu'], ['puantaj', 'Puantaj ve yemek']]],
+  ['Finans', [['cekler', 'Çek takibi'], ['daireler', 'Daire satışı ve taksitler'], ['vergi', 'Vergi ve SGK ödemeleri']]],
   ['Belge ve iletişim', [['faturalar', 'Faturalar'], ['posta', 'Posta'], ['aktarim', 'Aktarım'], ['sohbetler', 'Sohbetler'], ['arsiv', 'Arşiv']]],
   ['Rapor', [['raporlar', 'Raporlar ve Excel'], ['ayarlar', 'Ayarlar']]],
 ];

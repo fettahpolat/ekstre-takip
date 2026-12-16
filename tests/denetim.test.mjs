@@ -80,3 +80,18 @@ test('denetim: asgari bordro, virman, taşeron yevmiyesi, fatura türü', () => 
   v.cari_hareketleri.push({ tur: 'borc', tutar: 1500, tarih: '2026-11-30', kaynak: 'yevmiye:s1:t1:2026-11' });
   assert.equal(denetle(v, '2026-12-16').some(x => x.konu === 'yevmiye'), false);
 });
+
+test('denetim: çek vadesi, vergi vadesi, geciken taksit', async () => {
+  const { denetle } = await import('../js/denetim.js');
+  const b = denetle({
+    cekler: [{ yon: 'verilen', durum: 'portfoy', vade: '2026-12-20', tutar: 100000 }, { yon: 'alinan', durum: 'portfoy', vade: '2026-12-15', tutar: 300000 }, { yon: 'verilen', durum: 'odendi', vade: '2026-12-10', tutar: 5 }],
+    vergi_odemeleri: [{ tur: 'yapilandirma_7440', vade: '2026-12-25', ana_tutar: 12500, odendi: false }, { tur: 'sgk_prim', vade: '2026-12-01', ana_tutar: 1, odendi: true, odeme_tarihi: '2026-12-01' }],
+    daireler: [{ id: 'd1' }], taksitler: [{ daire_id: 'd1', vade: '2026-12-01', tutar: 400000, odendi: false }],
+  }, '2026-12-16');
+  const k = b.map(x => x.konu);
+  assert.equal(k.filter(x => x === 'cek').length, 2);
+  assert.ok(b.find(x => x.konu === 'cek' && x.seviye === 'orta' && /verilen/.test(x.baslik)));
+  assert.equal(denetle({ vergi_odemeleri: [{ tur: 'yapilandirma_7440', vade: '2026-12-25', ana_tutar: 1, odendi: false }] }, '2026-12-16').length, 0);
+  assert.ok(denetle({ vergi_odemeleri: [{ tur: 'yapilandirma_7440', vade: '2026-12-25', ana_tutar: 1, odendi: false }] }, '2026-12-21').some(x => x.konu === 'vergi'));
+  assert.ok(b.some(x => x.konu === 'daire'));
+});

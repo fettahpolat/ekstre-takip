@@ -1,9 +1,10 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { sadelestir } from './belge.js';
 // Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir
-export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar', 'belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'postalar', 'faturalar', 'cari_hareketleri', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
-const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro']);
+export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar', 'belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'postalar', 'faturalar', 'cari_hareketleri', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
+const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri']);
 const V11 = new Set(['hakedisler', 'bordro']);   // 011_asama1.sql
+const V12 = new Set(['cekler', 'daireler', 'taksitler', 'vergi_odemeleri']);   // 012_asama2.sql
 const V9 = new Set(['isciler', 'puantaj', 'yemek_kayitlari']);   // 009_puantaj_yemek.sql
 const V8 = new Set(['faturalar']);   // 008_faturalar.sql
 const V6 = new Set(['postalar']);   // 006_posta.sql
@@ -47,6 +48,7 @@ export async function hepsiniOku() {
     for (let i = 0; ; i += 1000) {   // sunucu sayfa başına en çok 1000 satır verir
       const r = await sb.from(t).select('*').order('id').range(i, i + 999);
       // 002 güncellemesi yapılmadıysa yeni tablolar yoktur; eski özellikler çalışmaya devam etsin, ekran uyarı göstersin
+      if (r.error && V12.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v12Yok = true; break; }
       if (r.error && V11.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v11Yok = true; break; }
       if (r.error && V9.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v9Yok = true; break; }
       if (r.error && V8.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v8Yok = true; break; }

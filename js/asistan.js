@@ -4,7 +4,7 @@
 import { denetle } from './denetim.js';
 
 export const OKUNUR = ['hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'belgeler',
-  'santiyeler', 'cariler', 'cari_hareketleri', 'hakedisler', 'bordro', 'isciler', 'puantaj', 'faturalar', 'postalar', 'limit_gruplari', 'oranlar', 'sohbet_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
+  'santiyeler', 'cariler', 'cari_hareketleri', 'hakedisler', 'bordro', 'isciler', 'puantaj', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'faturalar', 'postalar', 'limit_gruplari', 'oranlar', 'sohbet_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
 
 // Önerilerde yazılabilecek tablo ve alanlar (silme yok)
 export const YAZILIR = {
@@ -60,6 +60,7 @@ VERİ YAPISI (tablolar)
 - santiyeler, cariler (ad, vkn), cari_hareketleri (santiye_id, cari_id, tarih, tur borc/odeme/pesin/satis/tahsilat, tutar, aciklama, fatura_id, ek): kalan = (borç + tahsilat) − (ödeme + satış faturası); peşin hem borç hem ödemedir; eksi kalan cari bize borçlu demektir. Karta bağlı ödemeler islemler tablosundadır (cari_tur).
 - cari_hareketleri ek sütunları: kategori (ortak gider kalemi), blok, odeyen (Germba değilse virman: Germba o kişiye borçlu), fatura_turu resmi/gayri_resmi/slip (gayri resmi resmi raporlara girmez), odeme_turu, kaynak (hakedis:/bordro:/yevmiye: ile başlıyorsa otomatik satır; öneriyle değiştirme). cariler.tur: taseron/tedarikci/ortak/personel/kurum/musteri.
 - hakedisler: taşeron hakedişi (santiye_id, cari_id, tarih, kalem, blok, birim, metraj, birim_fiyat, tutar); carisine otomatik borç yazılır. bordro: aylık asgari ücret (ay, ad, brans, cari_id taşeron, asgari_tutar, sgk_gun, sgk_tutar, durum bekliyor/odendi); ödenince taşeron carisinden düşer. isciler.cari_id: taşeron ekibi; puantaj: günlük yevmiye satırları.
+- cekler: yon verilen/alinan, cari_id (verilen: alan, alınan: veren), tutar, tarih, vade, durum (portfoy açık, ciro, tahsil, odendi, karsiliksiz, iptal), ciro_cari_id; carisine otomatik ödeme / tahsilat yazılır. daireler: santiye_id, blok, daire_no, tur (satis, malik, germba satılmadı), cari_id alıcı/malik, bedel. taksitler: daire_id, vade, tutar, odendi, odeme_turu, cek_id, hesaba_gecti. vergi_odemeleri: tur (sgk_prim, kdv_tevkifat, kdv, muhtasar, gecici, yapilandirma_7440 ayın 25'i, tecil_6183 ay sonu), donem, vade, ana_tutar, gecikme, komisyon, odendi. faturalar.odeme_durumu (odenmedi/kismi/odendi), mal_cinsi.
 - faturalar (EDM e-Fatura): yon gelen/giden, fatura_no, ettn, bildirim_tarihi, tarih, karsi_vkn, karsi_unvan, tip, matrah, kdv, toplam, odenecek, durum bildirim (yalnız posta bildirimi, tutar yok) / dosya (XML yüklendi) / islendi (cariye yazıldı), santiye_id, cari_id. Faturayı cariye işlemek Fettah'ın Faturalar sayfasındaki onayıyla olur; sen öneri yapma.
 - gelen_kutusu: aktarılan dosya ve mesajlar (durum onay_bekliyor/islendi/...); belgeler: arşivdeki dosyalar (yalnız bilgi)
 - postalar: Germba e-postası (gonderen_adres, konu, onizleme, seviye temiz/supheli/tehlikeli/engelli, guvenlik.nedenler, klasor)

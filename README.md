@@ -88,3 +88,12 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 - Gayri resmi kayıtlar kümülatife girer, resmi rapor ve listelere girmez.
 - Günlük denetim: ay bitiminden 10 gün sonra ödenmemiş asgari, son 30 günün virmanları, cariye işlenmemiş taşeron yevmiyesi, fatura türü seçilmemiş ortak giderler.
 - Deneme modunda tetikleyici olmadığı için hakediş ve asgari cariye yansımaz; canlı veritabanında yansır.
+
+## Çek, daire satışı, vergi-SGK (012)
+- Menüde Finans grubu: **Çek takibi**, **Daire satışı ve taksitler**, **Vergi ve SGK ödemeleri**. Hesaplar `js/finans-hesap.js` (saf, kuruşla).
+- `cekler`: verilen çek tedarikçinin carisine ödeme, alınan çek (daire alıcısından) alıcının carisine tahsilat yazar (`kaynak = cek:<id>`). Alınan çek ciro edilince ciro edilen carinin hesabına ödeme yazılır (`kaynak = ciro:<id>`). Karşılıksız / iptal olunca bu satırlar silinir.
+- `daireler` (satış, malik, Germba'da kalan) ve `taksitler`: satış bedeli alıcı / malik carisine satış (`daire:<id>`), ödenen taksit tahsilat (`taksit:<id>`) olarak yazılır. Çekle ödenen taksiti çek kaydı yazar; çek karşılıksız çıkarsa taksit ödenmemiş sayılır. Eşit taksit planı kuruş farkını son taksite ekler.
+- `vergi_odemeleri`: SGK prim, KDV tevkifatı, muhtasar, 7440 yapılandırma (ayın 25'i), 6183 tecil (ay sonu); ana tutar + gecikme zammı + komisyon. Şantiyesiz kayıt "genel" sayılır, her şantiye filtresinde görünür. Sicil numarası tutulmaz.
+- `faturalar`: `mal_cinsi`, `gib_turu` (e-fatura / e-arşiv / kâğıt), `odeme_durumu` (ödenmedi / kısmen / ödendi). Faturalar sayfasında Ayrıntı ve ödeme durumu süzgeci.
+- Günlük denetim: vadesi 7 gün içinde veya geçmiş verilen çek, vadesi gelip tahsil edilmeyen alınan çek, vadesine 5 gün kalan veya geçen vergi-SGK ödemesi, vadesi geçmiş daire taksiti.
+- Deneme modunda tetikleyici yoktur; çek, daire ve taksit cariye canlı veritabanında yansır.

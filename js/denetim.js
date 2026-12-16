@@ -131,6 +131,33 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   const turusuz = (v.cari_hareketleri || []).filter(h => h.kategori && !h.kaynak && !h.fatura_turu && bg - gun(h.tarih) >= 0 && bg - gun(h.tarih) <= 30);
   if (turusuz.length) ekle('bilgi', 'gider', `${turusuz.length} ortak gider kaydında fatura türü seçilmemiş`, 'Resmi, gayri resmi veya slip olarak işaretlenmezse masraf listesine doğru girmez.', 'ortakGider');
 
+  // 15) Verdiğimiz çekler: vadesi 7 gün içinde veya geçmiş, hâlâ "portföyde" (bankadan ödendi işaretlenmemiş). Hesapta karşılığı bulunmalı.
+  const tarihYaz = t => String(t).slice(0, 10).split('-').reverse().join('.');
+  const cekler = (v.cekler || []).filter(c => c.durum === 'portfoy');
+  const verilen = cekler.filter(c => c.yon === 'verilen' && gun(c.vade) - bg <= 7);
+  if (verilen.length) {
+    const gecmis = verilen.filter(c => gun(c.vade) < bg);
+    ekle(gecmis.length ? 'yuksek' : 'orta', 'cek', `${verilen.length} verilen çekin vadesi ${gecmis.length ? 'geldi veya geçti' : 'bu hafta'}: toplam ${tl(verilen.reduce((t, c) => t + kurus(c.tutar), 0))}`,
+      verilen.slice(0, 5).map(c => `${tarihYaz(c.vade)} ${tl(kurus(c.tutar))}`).join(' | ') + '. Bankada karşılığı olsun; ödenince Çek takibi sayfasında "Bankadan ödendi" deyin.', 'cekler');
+  }
+  // 16) Aldığımız çekler: vadesi gelmiş, hâlâ portföyde (bankaya tahsile verilmedi veya ciro edilmedi)
+  const alinan = cekler.filter(c => c.yon === 'alinan' && gun(c.vade) <= bg);
+  if (alinan.length) ekle('orta', 'cek', `${alinan.length} alınan çekin vadesi geldi, tahsil edilmedi görünüyor`,
+    `Toplam ${tl(alinan.reduce((t, c) => t + kurus(c.tutar), 0))}. Tahsil edildiyse veya ciro edildiyse Çek takibi sayfasında işaretleyin.`, 'cekler');
+  // 17) Vergi ve SGK: vadesi 5 gün içinde veya geçmiş, ödenmemiş (7440 yapılandırma ayın 25'i, 6183 tecil ay sonu)
+  const vergi = (v.vergi_odemeleri || []).filter(x => !x.odendi && gun(x.vade) - bg <= 5);
+  if (vergi.length) {
+    const gecen = vergi.filter(x => gun(x.vade) < bg);
+    const ad = { sgk_prim: 'SGK prim', kdv_tevkifat: 'KDV tevkifatı', kdv: 'KDV', muhtasar: 'Muhtasar', gecici: 'Geçici vergi', yapilandirma_7440: '7440 yapılandırma', tecil_6183: '6183 tecil', diger: 'Vergi' };
+    ekle(gecen.length ? 'yuksek' : 'orta', 'vergi', gecen.length ? `${gecen.length} vergi / SGK ödemesinin vadesi geçti` : `${vergi.length} vergi / SGK ödemesinin vadesi yaklaşıyor`,
+      vergi.slice(0, 5).map(x => `${ad[x.tur] || 'Vergi'} ${tarihYaz(x.vade)} ${tl(kurus(x.ana_tutar) + kurus(x.gecikme) + kurus(x.komisyon))}`).join(' | ') + (gecen.length ? '. Yapılandırma taksidi gecikirse yapılandırma bozulabilir.' : ''), 'vergi');
+  }
+  // 18) Daire satışı ve malik taksitleri: vadesi geçmiş, ödenmemiş
+  const daireVar = new Set((v.daireler || []).map(d => d.id));
+  const geciken = (v.taksitler || []).filter(t => !t.odendi && daireVar.has(t.daire_id) && gun(t.vade) < bg);
+  if (geciken.length) ekle('orta', 'daire', `${geciken.length} daire taksiti vadesinde ödenmedi`,
+    `Toplam ${tl(geciken.reduce((t, x) => t + kurus(x.tutar), 0))}. En eskisi ${tarihYaz(geciken.map(x => x.vade).sort()[0])}. Ödendiyse Daire satışı sayfasında işaretleyin.`, 'daireler');
+
   const sira = { yuksek: 0, orta: 1, bilgi: 2 };
   return b.sort((x, y) => sira[x.seviye] - sira[y.seviye]);
 }
