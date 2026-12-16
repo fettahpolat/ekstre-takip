@@ -117,3 +117,13 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 - Her satır içerikten üretilen `arsiv_anahtar` taşır (`cari_hareketleri`, `bordro`, `vergi_odemeleri`; kullanıcı başına tekil). Aynı dosya tekrar yüklenince eklenmez. Aynı şantiye, cari, tarih ve tutarla zaten kayıtlı satırlar "tekrar olabilir" diye işaretlenir ve varsayılan olarak atlanır.
 - Tarihi boş veya "?" olan, eksi tutarlı ve "Toplam" satırları aktarılmaz; nedenleri satır numarasıyla listelenir. Ay yazıp yıl yazmayan yevmiye/bordro satırları için blokta yıl girilebilir; "Aralık → Ocak" geçişinde yıl kendiliğinden artar, "GERMBA İNŞ. BELEN ŞUBAT 2025" gibi ara başlıklar ay olarak kullanılır.
 - Bordro satırları taşeron carisine bağlanmadan gelir (asgari ödemeler cari dosyalarında da yazılı olduğundan iki kez düşülmesin).
+
+## Cari kartı (015)
+Şantiyeler sayfasında bir cariye (veya Proje kümülatifinde bir satıra) tıklayınca carinin kartı açılır:
+- **Kümülatif:** tarihli döküm, kalan borç, iş / mal veya ödeme ekleme, düzenleme, silme, yazdırma (PDF).
+- **Ödemeler:** resmi, gayri resmi, slip ve asgari ayrı toplanır; ödeme şekli ve ödeyen kişi görünür.
+- **Asgariler:** aylara göre kişi sayısı, asgari toplamı, ödenen, ödenecek ve ödeme tarihi; aya tıklayınca kişiler açılır.
+- **Hakediş ve metraj:** iş kalemlerine göre toplam metraj ve tutar; hakediş ekleme ve düzenleme.
+- **Cari bilgileri:** ad, tür, branş (kalıpçı, demirci, duvarcı, sıvacı...) ve kısa not. Kaydı olmayan cari silinebilir.
+
+Şantiyeye cari eklerken yalnız ad, tür ve branş sorulur. `supabase/migrations/015_cari_kart.sql` carilere `brans` ve `notlar` sütunlarını ekler; çalıştırılmadıysa bu iki alan gizlenir, kart yine çalışır.

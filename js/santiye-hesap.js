@@ -14,6 +14,8 @@ export const ODEME_TURLERI = { eft: 'EFT / havale', nakit: 'Nakit', kart: 'Kredi
 export const BIRIMLER = { m2: 'm²', mtul: 'mtül', m3: 'm³', adet: 'adet', kg: 'kg', ton: 'ton', goturu: 'götürü' };
 export const CARI_TURLERI = { taseron: 'Taşeron', tedarikci: 'Tedarikçi', ortak: 'Ortak', personel: 'Personel', kurum: 'Kurum', musteri: 'Müşteri (daire alıcısı)', diger: 'Diğer' };
 export const GERMBA = 'Germba';
+// Taşeron branşları (öneri listesi; elle başka branş da yazılabilir)
+export const BRANSLAR = ['Kalıpçı', 'Demirci', 'Duvarcı', 'Sıvacı', 'Alçıcı', 'Alçıpancı', 'Fayansçı / seramikçi', 'Boyacı', 'Mantolamacı', 'Elektrikçi', 'Su tesisatçısı', 'Klimacı / mekanik', 'Çatıcı', 'İskeleci', 'Hafriyatçı', 'Parkeci', 'Doğramacı (PVC / alüminyum)', 'Mermerci', 'Asansörcü', 'Peyzajcı', 'Kaynakçı', 'Diğer'];
 
 export const germbaMi = odeyen => !odeyen || sade(odeyen) === sade(GERMBA);
 const odemeMi = h => h.tur === 'odeme' || h.tur === 'pesin';
@@ -143,4 +145,40 @@ export function projeKumulatif(hareketler, cariler, santiyeId) {
     .sort((a, b) => b.kalan - a.kalan || b.borc - a.borc);
   const t = satir.reduce((a, s) => ({ borc: a.borc + kurus(s.borc), odeme: a.odeme + kurus(s.odeme), gayri: a.gayri + kurus(s.gayriResmi) }), { borc: 0, odeme: 0, gayri: 0 });
   return { satir, toplam: { borc: tl(t.borc), odeme: tl(t.odeme), gayriResmi: tl(t.gayri), kalan: tl(t.borc - t.odeme) } };
+}
+
+/* Cari kartı: bir carinin (isteğe bağlı bir şantiyede) özeti, ödemelerin resmi / gayri resmi dağılımı, aylık asgariler ve hakediş kalemleri.
+   hareketler: cari_hareketleri (+ karttan türetilenler), bordro: asgari ücret bordrosu, hakedisler: metrajlı işler. */
+export const ODEME_SINIFI = { asgari: 'Asgari ücret', resmi: 'Resmi', gayri_resmi: 'Gayri resmi', slip: 'Slip / fiş', belirsiz: 'Belirtilmemiş' };
+export const odemeSinifi = h => (String(h.kaynak || '').startsWith('bordro:') ? 'asgari' : FATURA_TURLERI[h.fatura_turu] ? h.fatura_turu : 'belirsiz');
+
+export function cariKarti({ hareketler = [], bordro = [], hakedisler = [] }, { cariId, santiyeId } = {}) {
+  const uyar = x => x.cari_id === cariId && (!santiyeId || x.santiye_id === santiyeId);
+  const h = hareketler.filter(uyar);
+  const ozet = taseronOzet(h, { cariId });
+  const odemeler = h.filter(x => AZALTAN.has(x.tur)).sort((a, b) => String(b.tarih).localeCompare(String(a.tarih)));
+  const sinif = Object.fromEntries(Object.keys(ODEME_SINIFI).map(k => [k, 0]));
+  for (const o of odemeler) sinif[odemeSinifi(o)] += kurus(o.tutar);
+
+  const ay = new Map();
+  for (const b of bordro.filter(uyar)) {
+    const v = ay.get(b.ay) || { ay: b.ay, kisi: 0, toplam: 0, odenen: 0, bekleyen: 0, sgkGun: 0, tarihler: new Set(), satirlar: [] };
+    const t = kurus(b.asgari_tutar);
+    v.kisi++; v.toplam += t; v.sgkGun += Number(b.sgk_gun || 0);
+    if (b.durum === 'odendi') { v.odenen += t; if (b.odeme_tarihi) v.tarihler.add(b.odeme_tarihi); } else v.bekleyen += t;
+    v.satirlar.push(b); ay.set(b.ay, v);
+  }
+  const asgariAylik = [...ay.values()].sort((a, b) => b.ay.localeCompare(a.ay)).map(v => ({ ay: v.ay, kisi: v.kisi, toplam: tl(v.toplam), odenen: tl(v.odenen), bekleyen: tl(v.bekleyen), sgkGun: v.sgkGun,
+    tarihler: [...v.tarihler].sort(), satirlar: v.satirlar.sort((a, b) => String(a.ad).localeCompare(String(b.ad), 'tr')) }));
+
+  const hk = hakedisler.filter(uyar).sort((a, b) => String(b.tarih).localeCompare(String(a.tarih)));
+  const kalem = new Map();
+  for (const x of [...hk].reverse()) {   // ilk girilen yazılış kalem adı olur
+    const k = `${sade(x.kalem)}|${x.birim || 'm2'}`, v = kalem.get(k) || { kalem: String(x.kalem).trim(), birim: x.birim || 'm2', metraj: 0, tutar: 0, adet: 0 };
+    v.metraj += Number(x.metraj || 0); v.tutar += hakedisTutari(x); v.adet++; kalem.set(k, v);
+  }
+  const hakedisKalem = [...kalem.values()].map(v => ({ ...v, metraj: Math.round(v.metraj * 1000) / 1000, tutar: tl(v.tutar) })).sort((a, b) => b.tutar - a.tutar);
+
+  const santiyeler = [...new Set([...hareketler, ...bordro, ...hakedisler].filter(x => x.cari_id === cariId).map(x => x.santiye_id).filter(Boolean))];
+  return { ozet, odemeler, odemeSinif: Object.fromEntries(Object.entries(sinif).map(([k, v]) => [k, tl(v)])), asgariAylik, hakedisler: hk, hakedisKalem, santiyeler, adet: h.length };
 }

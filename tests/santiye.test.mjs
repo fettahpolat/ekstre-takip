@@ -83,3 +83,31 @@ test('proje kümülatifi: cari başına kalan ve gayri resmi ödeme', () => {
   assert.equal(t.gayriResmi, 20000);
   assert.equal(k.toplam.borc, 66000 + 250.5);
 });
+
+test('cari kartı: ödeme sınıfları, aylık asgari ve hakediş kalemleri', () => {
+  const bordro = [
+    { santiye_id: 's1', cari_id: 't1', ay: '2026-11', ad: 'B kişi', asgari_tutar: 11052.33, sgk_gun: 30, durum: 'odendi', odeme_tarihi: '2026-12-05' },
+    { santiye_id: 's1', cari_id: 't1', ay: '2026-11', ad: 'A kişi', asgari_tutar: 11052.34, sgk_gun: 30, durum: 'odendi', odeme_tarihi: '2026-12-05' },
+    { santiye_id: 's1', cari_id: 't1', ay: '2026-12', ad: 'A kişi', asgari_tutar: 11000, sgk_gun: 15, durum: 'bekliyor' },
+    { santiye_id: 's2', cari_id: 't1', ay: '2026-12', ad: 'C kişi', asgari_tutar: 5000, durum: 'bekliyor' },
+    { santiye_id: 's1', cari_id: 'x', ay: '2026-12', ad: 'D', asgari_tutar: 1, durum: 'bekliyor' },
+  ];
+  const hak = [
+    { santiye_id: 's1', cari_id: 't1', tarih: '2026-11-30', kalem: 'İç sıva', birim: 'm2', metraj: 100, birim_fiyat: 300 },
+    { santiye_id: 's1', cari_id: 't1', tarih: '2026-12-10', kalem: 'iç sıva ', birim: 'm2', metraj: 80.5, birim_fiyat: 300 },
+    { santiye_id: 's1', cari_id: 't1', tarih: '2026-12-11', kalem: 'Kartonpiyer', birim: 'mtul', metraj: 10, birim_fiyat: 50 },
+  ];
+  const k = S.cariKarti({ hareketler: H, bordro, hakedisler: hak }, { cariId: 't1', santiyeId: 's1' });
+  assert.deepEqual(k.odemeSinif, { asgari: 22104.67, resmi: 0, gayri_resmi: 20000, slip: 0, belirsiz: 0 });
+  assert.equal(k.odemeler[0].id, 'g');
+  assert.equal(k.ozet.kalan, 54000 + 12000 - 22104.67 - 20000);
+  assert.deepEqual(k.asgariAylik.map(a => [a.ay, a.kisi, a.toplam, a.odenen, a.bekleyen]), [['2026-12', 1, 11000, 0, 11000], ['2026-11', 2, 22104.67, 22104.67, 0]]);
+  assert.deepEqual(k.asgariAylik[1].tarihler, ['2026-12-05']);
+  assert.equal(k.asgariAylik[1].satirlar[0].ad, 'A kişi');
+  assert.deepEqual(k.hakedisKalem.map(x => [x.kalem, x.birim, x.metraj, x.tutar]), [['İç sıva', 'm2', 180.5, 54150], ['Kartonpiyer', 'mtul', 10, 500]]);
+  assert.deepEqual(k.santiyeler.sort(), ['s1', 's2']);
+  const t = S.cariKarti({ hareketler: H, bordro, hakedisler: hak }, { cariId: 't1' });
+  assert.equal(t.asgariAylik[0].kisi, 2);
+  assert.equal(S.odemeSinifi({ fatura_turu: 'slip' }), 'slip');
+  assert.equal(S.odemeSinifi({}), 'belirsiz');
+});
