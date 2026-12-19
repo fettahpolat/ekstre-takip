@@ -29,7 +29,7 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 - Tarayıcı (Playwright, deneme modu, boş config kopyası; masaüstü ve telefon): tarama, liste, konuşma açma, HTML çerçeve, izleme pikseli engeli ve resim şeridi, PDF önizleme, yanıt + geri al süresi + gönderim, Gönderilmiş, karantina, arama komutu, taslak, etiket oluşturma/uygulama/etiket klasörü, erteleme, çöp ve geri alma, planlı gönderim, ayarlar, kısayol yardımı, Esc ile pencere kapatma. Sayfa hatası yok; tek konsol uyarısı izleme pikselinin engellenmesi (beklenen).
 
 **Açık işler / sonraki adımlar:**
-- Canlıda: SQL Editor'de `017_posta_kutu.sql`, Edge Functions'ta `posta` fonksiyonunun yeni `index.ts` ile güncellenmesi (KURULUM, 017).
+- Canlıda `017_posta_kutu.sql` 2026-12-19'da uygulandı (8 sütun doğrulandı). Bekleyen: `posta` fonksiyonunun yeni `index.ts` ile Deploy edilmesi (Dashboard'a yapıştırma) ve dalın `main`'e alınması (site GitHub Pages'te `main`'den yayınlanır).
 - Gmail'e özgü Google hizmetleri (Meet, Chat, yapay zekâ ile akıllı yazma) yok. Etiket ve yıldız veritabanında tutulur; sunucuda klasör olarak görünmez (okundu ve yıldız sunucuya da yazılır).
 - Planlı postalar 10 dakikalık tarama aralığında gönderilir (dakikası dakikasına değil).
 
