@@ -127,3 +127,17 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 - **Cari bilgileri:** ad, tür, branş (kalıpçı, demirci, duvarcı, sıvacı...) ve kısa not. Kaydı olmayan cari silinebilir.
 
 Şantiyeye cari eklerken yalnız ad, tür ve branş sorulur. `supabase/migrations/015_cari_kart.sql` carilere `brans` ve `notlar` sütunlarını ekler; çalıştırılmadıysa bu iki alan gizlenir, kart yine çalışır.
+
+## Cari defteri: Excel gibi hücre hücre (016)
+Mustafa Kemal kalıpçı carilerinin Excel düzeninden (EFT, yevmiye, asgari, harcama sayfaları) çıkarıldı. Şantiyeler sayfasında bir cariye tıklayınca ilk sekme **Cari defteri** olur:
+- **Dört bölüm:** Ödemeler (ödeme yapan, ödeme alan, tutar, şekil, resmi/gayri) · Yevmiye ve işler (ay, tür: yevmiye/maaş/metraj/diğer, iş, gün, ücret, toplam) · Harcamalar (kişinin kendi parasıyla yaptığı, kendisine iade edilecek harcamalar; Excel'deki "Alacaklı") · Asgari ücret (bordro tablosu).
+- **Excel gibi:** hücreye tıklayıp yazılır, Enter kaydeder ve aşağı iner, Tab sağa geçer, Esc vazgeçer, Delete boşaltır, oklarla gezilir. `=5000-2250`, `31,5*3500` gibi dört işlem yazılabilir. Sayı `27.139,65` veya `27139.65`, tarih `14.09.2026`, ay `2026 ağustos` / `Kasım 2025` biçiminde okunur.
+- **Excel'den yapıştırma:** Excel'de satırları (başlık satırıyla veya başlıksız) seçip kopyalayın, defterde bir hücreyi seçip Ctrl+V. Başlık varsa sütunlar adına göre eşleşir ("Ödeme yapan", "Yömye Sayısı", "Toplam Alacak"...); "Toplam/Kalan" satırları ve zaten kayıtlı satırlar atlanır, eklenecekler onaya sunulur.
+- **Özet:** toplam alacak (yevmiye gün sayısıyla) − toplam ödenen (resmi, gayri resmi, asgari ayrı) = kalan, yönüyle yazılır ("Germba'nın borcu" / "fazla ödenmiş"). Excel'deki `ABS()` yönü gizliyordu. Germba yerine ödeyenler (virman) ayrıca gösterilir.
+- **Uyarılar:** ücreti girilmemiş yevmiye, 1900 gibi yanlış tarih, açıklamada soru ("bize mi ait?"), mükerrer olabilecek satır, ödenmemiş asgari, cariden başkasına yapılan ödeme.
+- **Kilitli satırlar:** başka sayfadan gelenler (asgari, hakediş, çek, banka, kart) 🔒 ile görünür; kaynağından düzenlenir.
+- **Excel'e indir:** Özet, Ödemeler, Yevmiye ve işler, Harcamalar, Asgari ücret sayfalarıyla .xlsx. Yazdır / PDF de var.
+- **İşlem geçmişi:** her ekleme, değişiklik ve silme `islem_gunlugu` tablosuna veritabanı tetikleyicisiyle yazılır (eski ve yeni değer). Kullanıcı günlüğü değiştiremez veya silemez. "Geri al" işlemi tersine çevirir.
+- **Aylık yevmiye çizelgesi** (Şantiye menüsü): Excel'deki "yömyeler" sayfası. Şantiye ve ay seçilir; her satır o kişinin carisine yevmiye alacağı olarak yazılır ("işlendi" işaretine gerek kalmaz). Önceki ay çalışıp bu ay satırı olmayanlar soluk taslak satır olarak gelir.
+- `cari_hareketleri` yeni sütunlar: `donem`, `kalem`, `miktar`, `birim`, `birim_fiyat`, `alan`. Tutar sıfır olabilir (ücreti bekleyen yevmiye), eksi olamaz.
+- Kod: `js/defter.js` (saf hesap; testleri `tests/defter.test.mjs`), `js/izgara.js` (veri bilmeyen ızgara), `js/defter-ui.js` (sayfa), `js/dom.js` (ortak DOM yardımcıları). Mimari: `docs/MIMARI.md`. Yapılan işler: `docs/ISLEM_GUNLUGU.md`.

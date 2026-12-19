@@ -69,21 +69,52 @@ export async function hepsiniOku() {
   if (!v.v11Yok) { const r = await sb.from('cari_hareketleri').select('arsiv_anahtar').limit(1); if (r.error) v.v14Yok = true; }
   // 015 yapılmadıysa carilerde branş ve not sütunu yoktur; cari kartı bu alanları gizler
   if (!v.v11Yok) { const r = await sb.from('cariler').select('brans').limit(1); if (r.error) v.v15Yok = true; }
+  // 016 yapılmadıysa cari defteri (miktar, birim fiyat, ay) ve işlem günlüğü yoktur; defter uyarı gösterir
+  if (!v.v11Yok) { const r = await sb.from('cari_hareketleri').select('miktar').limit(1); if (r.error) v.v16Yok = true; }
   return v;
+}
+/* İşlem günlüğü (016): canlıda veritabanı tetikleyicisi yazar (islem_gunlugu); deneme modunda aynı biçimde burada tutulur. */
+export const GUNLUKLU = new Set(['cari_hareketleri', 'bordro', 'hakedisler', 'cariler']);
+function gunlukYaz(tablo, islem, eski, yeni) {
+  if (!GUNLUKLU.has(tablo)) return;
+  const v = yerel(); v.islem_gunlugu ||= [];
+  const alanlar = islem === 'guncelle' ? Object.keys(yeni).filter(a => JSON.stringify(yeni[a] ?? null) !== JSON.stringify(eski[a] ?? null)).sort() : null;
+  if (islem === 'guncelle' && !alanlar.length) return;
+  v.islem_gunlugu.push({ id: (v.islem_gunlugu.at(-1)?.id || 0) + 1, zaman: new Date().toISOString(), tablo, kayit_id: (yeni || eski).id, islem, alanlar, eski: eski ? structuredClone(eski) : null, yeni: yeni ? structuredClone(yeni) : null });
+  if (v.islem_gunlugu.length > 5000) v.islem_gunlugu.splice(0, v.islem_gunlugu.length - 5000);
+}
+/* Günlükten okuma: { tablo, kayitIdler, limit } → en yeni önce */
+export async function gunlukOku({ tablo, kayitIdler, limit = 200 } = {}) {
+  if (DENEME) {
+    let l = [...(yerel().islem_gunlugu || [])];
+    if (tablo) l = l.filter(g => [].concat(tablo).includes(g.tablo));
+    if (kayitIdler) { const k = new Set(kayitIdler); l = l.filter(g => k.has(g.kayit_id)); }
+    return structuredClone(l.reverse().slice(0, limit));
+  }
+  let q = sb.from('islem_gunlugu').select('*');
+  if (tablo) q = q.in('tablo', [].concat(tablo));
+  if (kayitIdler) q = q.in('kayit_id', kayitIdler.slice(0, 300));
+  return hata(await q.order('zaman', { ascending: false }).order('id', { ascending: false }).limit(limit));
+}
+/* Tek tabloyu yeniden okur (bütün veriyi okumadan; tetikleyicinin değiştirdiği satırlar için) */
+export async function tabloOku(tablo) {
+  if (DENEME) return structuredClone(yerel()[tablo] || []);
+  const out = [];
+  for (let i = 0; ; i += 1000) { const p = hata(await sb.from(tablo).select('*').order('id').range(i, i + 999)); out.push(...p); if (p.length < 1000) return out; }
 }
 export async function ekle(tablo, satirlar) {
   const dizi = [].concat(satirlar);
   if (!dizi.length) return [];
   if (DENEME) {
     const y = dizi.map(s => ({ id: crypto.randomUUID(), ...(SAATLI.has(tablo) ? { olusturma: new Date().toISOString() } : {}), ...s }));
-    yerel()[tablo].push(...y); yaz(); return y;
+    yerel()[tablo].push(...y); for (const r of y) gunlukYaz(tablo, 'ekle', null, r); yaz(); return y;
   }
   const out = [];
   for (let i = 0; i < dizi.length; i += 500) out.push(...hata(await sb.from(tablo).insert(dizi.slice(i, i + 500)).select()));
   return out;
 }
 export async function guncelle(tablo, id, alanlar) {
-  if (DENEME) { Object.assign(yerel()[tablo].find(x => x.id === id), alanlar); yaz(); return; }
+  if (DENEME) { const r = yerel()[tablo].find(x => x.id === id); const eski = structuredClone(r); Object.assign(r, alanlar); gunlukYaz(tablo, 'guncelle', eski, r); yaz(); return; }
   hata(await sb.from(tablo).update(alanlar).eq('id', id));
 }
 export async function sil(tablo, id) {
@@ -109,6 +140,7 @@ export async function sil(tablo, id) {
     if (tablo === 'cariler') for (const y of v.yemek_kayitlari || []) if (y.cari_id === id) y.cari_id = null;
     if (tablo === 'cari_hareketleri') for (const f of v.faturalar || []) if (v.cari_hareketleri.some(h => h.id === id && h.fatura_id === f.id)) f.durum = 'dosya';
     if (tablo === 'para_hareketleri') for (const g of v.gelen_kutusu) if (g.hareket_id === id) g.hareket_id = null;
+    const silinen = v[tablo].find(x => x.id === id); if (silinen) gunlukYaz(tablo, 'sil', silinen, null);
     v[tablo] = v[tablo].filter(x => x.id !== id);
     yaz(); return;
   }

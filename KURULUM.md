@@ -179,3 +179,8 @@ Panelde **Faturalar** sayfası. EDM'den gelen her fatura postası kendiliğinden
 Panelde **Puantaj ve yemek** sayfası. İşçileri bir kez eklersiniz (ad, kategori, günlük ücret, mesai saat ücreti). Her gün şantiyeyi ve tarihi seçip çalışanları işaretlersiniz; saat boş kalırsa giriş-çıkıştan hesaplanır. Ay sonunda çizelge, toplam yevmiye ve tutar kendiliğinden çıkar, yazdırılabilir. Yemek sayısı şantiye, gün ve öğün başına girilir; aylık toplam ve tutar hesaplanır, puantajdaki işçi sayısıyla karşılaştırılır.
 1. Supabase > **SQL Editor**: `supabase/migrations/009_puantaj_yemek.sql` (008'den sonra). Yalnız yeni tablo ekler.
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (sabah denetimine yemek hatırlatması eklendi). Güncellenmezse hatırlatma yalnız panelde görünür.
+
+### Cari defteri ve işlem günlüğü (016 güncellemesi)
+Şantiyede bir cariye tıklayınca **Cari defteri (Excel gibi)** açılır: ödemeler, yevmiye ve işler, kişinin bizim yerimize yaptığı harcamalar ve asgari ücret, Excel'deki gibi hücre hücre düzenlenir. Menüde **Aylık yevmiye çizelgesi** şantiyenin bütün personelini ay ay gösterir. Her ekleme, değişiklik ve silme işlem günlüğüne yazılır ve geri alınabilir.
+1. Supabase > **SQL Editor**: `supabase/migrations/016_cari_defter.sql` (015'ten sonra). Yalnız sütun, tablo ve tetikleyici ekler; mevcut veriye dokunmaz. Yapılmazsa defter yalnız okunur.
+2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (denetime "ücreti girilmemiş yevmiye" ve "1900 tarihi" kuralı eklendi). Güncellenmezse uyarılar yalnız panelde görünür.

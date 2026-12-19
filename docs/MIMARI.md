@@ -1,0 +1,52 @@
+# Muhasebe Otomasyon: mimari
+
+Bu belge, sisteme yeni bir modül ekleyecek kişinin (yazılımcı veya yapay zekâ aracı) uyması gereken düzeni anlatır.
+
+## Seçilen mimari ve nedeni
+**Katmanlı, modüler monolit + "saf çekirdek, ince kabuk" (hexagonal / ports & adapters yaklaşımı).**
+
+- Uygulama tek bir statik site (derleme yok, çerçeve yok) ve Supabase (PostgreSQL + RLS + Edge Function). Tek kullanıcılı bir ön muhasebe için mikroservis veya ağır çerçeve gereksiz karmaşa olur; ama hesap kurallarının test edilebilir ve tek yerde olması şarttır.
+- Bu yüzden her modül üç katmana ayrılır:
+
+| Katman | Görev | Kural | Örnek |
+|---|---|---|---|
+| **Çekirdek (domain)** | Hesap, doğrulama, metin çözme, özet, uyarı | Saf fonksiyon: ağ, DOM, saat okuması yok; kuruşla (tam sayı) hesap; `npm test` ile test edilir | `js/defter.js`, `js/santiye-hesap.js`, `js/cari.js`, `js/denetim.js` |
+| **Kayıt (adaptör)** | Veriyi okumak/yazmak | Supabase veya deneme modu (localStorage) aynı arayüzle: `ekle`, `guncelle`, `sil`, `hepsiniOku`, `tabloOku`, `gunlukOku` | `js/store.js` |
+| **Arayüz (kabuk)** | Ekran, olaylar | Hesap yapmaz, çekirdeği çağırır; veri hiçbir yerde `innerHTML` ile basılmaz | `js/defter-ui.js`, `js/izgara.js`, `js/ui.js` |
+
+- **Veritabanı** kuralların son savunma hattıdır: CHECK kısıtları, RLS (`yalniz_sahip`), türetilen satırları yazan tetikleyiciler ve değiştirilemez işlem günlüğü.
+
+## Temel ilkeler
+1. **Tek asıl kayıt.** Para hareketinin asıl kaydı bir yerde tutulur. Cari borcu için asıl kayıt `cari_hareketleri`'dir. Hakediş, asgari bordro, çek, banka dağıtımı gibi kaynaklar cariye **tetikleyiciyle** satır yazar (`kaynak = <tür>:<id>`); bu satırlar arayüzde kilitlidir, kaynağından düzenlenir.
+2. **Hesaplanan değer saklanmaz.** Kalan borç, kümülatif, özet her açılışta satırlardan hesaplanır (Excel'deki `=SUM`, `=E6*F6` formüllerinin karşılığı).
+3. **Kuruşla hesap.** Tutarlar `Math.round(x * 100)` ile tam sayıya çevrilip toplanır; kuruş kaybı olmaz.
+4. **Her değişiklik günlüğe.** `islem_gunlugu` (016): `cari_hareketleri`, `bordro`, `hakedisler`, `cariler` tablolarındaki ekle/değiştir/sil, eski ve yeni değerle, tetikleyiciyle yazılır. Kullanıcı yalnız okuyabilir. Geri alma da yeni bir işlem olarak günlüğe düşer.
+5. **Gizlilik.** IBAN, TC kimlik, kart, vergi/SGK sicil numarası hiçbir sütuna, nota, teste veya belgeye yazılmaz. Testler yalnız uydurma veriyle yazılır.
+6. **Geriye uyum.** Her geçiş (`supabase/migrations/NNN_*.sql`) ikinci kez çalıştırılabilir, mevcut veriye dokunmaz. Geçiş çalıştırılmadıysa arayüz çökmez: `store.js` `vNNYok` bayrağı koyar, sayfa uyarı gösterip salt okunur kalır.
+7. **Gayri resmi kayıt** kümülatife girer, resmi rapor ve listelere (masraf listesi, fatura) asla girmez.
+
+## Cari defteri (016) akışı
+```
+Kullanıcı hücreye yazar ─► izgara.js (klavye, yapıştırma, odak)
+                           │ yaz(satırId, alan, metin)
+                           ▼
+                     defter-ui.js  ─► defter.js: hucreCoz (metin → değer, hata)
+                           │                     kayitHazirla (satır + tutar = miktar × birim fiyat, eksikler)
+                           ▼
+                       store.js  ─► Supabase (RLS, CHECK, tetikleyiciler, islem_gunlugu)
+                           │
+                           ▼  veri yerelde güncellenir (bütün veri yeniden okunmaz; bordro sonrası iki tablo okunur)
+                       ciz()  ─► defter.js: defter → ozet → uyarilar ─► ekran
+```
+- Bölümler: `odeme` (tur odeme), `is` (tur borc; Yevmiye/Maaş/Metraj/Diğer iş), `harcama` (tur borc, kategori "Harcama"), `asgari` (bordro tablosu).
+- Yeni satır, zorunlu alanlar dolana kadar tarayıcıda **taslak** kalır; dolunca kaydedilir.
+- Excel'den yapıştırma `yapistirCoz`: başlık satırı varsa sütun adına göre eşler (eş anlamlılar `BASLIK` tablosunda).
+
+## Yeni modül eklerken kontrol listesi
+1. `supabase/migrations/` altında sıradaki numarayla geçiş; RLS `yalniz_sahip`; gerekiyorsa `gunluk` tetikleyicisini yeni tabloya da bağlayın (`016_cari_defter.sql` sonundaki döngü).
+2. Hesapları saf bir `js/*-hesap.js` (veya modül adı) dosyasına yazın; `tests/*.test.mjs` ekleyin (uydurma veri).
+3. `store.js`: yeni tablo `TABLOLAR`'a (sıra: bağlı olunan önce), gerekiyorsa `SAATLI` ve `VNN` kümelerine.
+4. Arayüzü ayrı dosyada yazın (`js/<modul>-ui.js`), `ui.js`'te yalnız `SAYFA` ve `MENU` satırı ekleyin. Bağlamı `defterCtx()` gibi bir nesneyle verin.
+5. `js/denetim.js`'e günlük denetim kuralı; sonra `node tools/asistan-uret.mjs`.
+6. `tests/rls_NNN_test.sql` (yerel PostgreSQL ile çalıştırılır; yöntem `docs/ISLEM_GUNLUGU.md` içinde).
+7. README, KURULUM ve `docs/ISLEM_GUNLUGU.md` güncellenir; `.claude/skills/germba-muhasebe/SKILL.md` gerekiyorsa güncellenir.

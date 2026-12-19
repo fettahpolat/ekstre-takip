@@ -83,3 +83,22 @@ details summary{cursor:pointer;font-weight:600;margin:8px 0}
   .posta-satir>input{grid-area:s}.posta-satir .yildiz{grid-area:y}.posta-satir .posta-kimden{grid-area:k}.posta-satir .posta-tarih{grid-area:t}.posta-satir .posta-ozet{grid-area:o}
   .posta-satir .posta-isaret{display:none}
 }
+/* Cari defteri ve Excel gibi ızgara (016) */
+.izgara-ozet{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px}.izgara-ozet .kutu{margin-bottom:0}
+.kucuk-yazi{font-size:12px;margin-top:4px}
+.kutu.kalan.borclu{border-color:var(--sari);background:var(--sbg)}.kutu.kalan.fazla{border-color:var(--kirmizi);background:var(--kbg)}.kutu.kalan.kapali{border-color:var(--yesil);background:var(--ybg)}
+.izgara-kap{max-height:70vh;overflow:auto}
+table.hucreler{font-size:13.5px}table.hucreler th{position:sticky;top:0;background:var(--yuzey);z-index:1;box-shadow:0 1px 0 var(--cizgi)}
+table.hucreler td,table.hucreler th{border-right:1px solid var(--cizgi);padding:5px 8px;min-width:90px}
+table.hucreler td.genis,table.hucreler th.genis{min-width:220px;white-space:normal}table.hucreler td.dar,table.hucreler th.dar{min-width:60px}
+table.hucreler td.no,table.hucreler th.no{min-width:0;width:1%;color:var(--soluk);text-align:center;font-size:12px}
+table.hucreler td[data-alan]{cursor:cell}table.hucreler td[data-alan]:focus{outline:none}
+table.hucreler td.aktif{box-shadow:inset 0 0 0 2px var(--ana);background:color-mix(in srgb,var(--ana) 8%,var(--yuzey))}
+table.hucreler td.duzende{padding:0;box-shadow:inset 0 0 0 2px var(--ana)}
+.izgara-kutu{width:100%;min-width:80px;border:0;padding:5px 8px;font:inherit;background:var(--yuzey);color:var(--yazi);outline:none}
+table.hucreler tr.yeni td{background:color-mix(in srgb,var(--ana) 4%,var(--yuzey))}
+table.hucreler tr.kilitli td[data-alan]{color:var(--soluk);cursor:not-allowed}
+table.hucreler tr.uyarili td.no{color:var(--sari)}table.hucreler tr.taslak td[data-alan]{color:var(--soluk);font-style:italic}
+table.hucreler tfoot td{font-weight:600;background:var(--zemin)}
+.izgara-rozet{margin-left:6px;font-size:11px}.izgara-sil{padding:1px 7px}
+@media print{.izgara-kap{max-height:none;overflow:visible}table.hucreler td.no:last-child,table.hucreler th.no:last-child{display:none}}
