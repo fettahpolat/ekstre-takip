@@ -10,9 +10,9 @@ Bu belge, sisteme yeni bir modül ekleyecek kişinin (yazılımcı veya yapay ze
 
 | Katman | Görev | Kural | Örnek |
 |---|---|---|---|
-| **Çekirdek (domain)** | Hesap, doğrulama, metin çözme, özet, uyarı | Saf fonksiyon: ağ, DOM, saat okuması yok; kuruşla (tam sayı) hesap; `npm test` ile test edilir | `js/defter.js`, `js/santiye-hesap.js`, `js/cari.js`, `js/denetim.js` |
+| **Çekirdek (domain)** | Hesap, doğrulama, metin çözme, özet, uyarı | Saf fonksiyon: ağ, DOM, saat okuması yok; kuruşla (tam sayı) hesap; `npm test` ile test edilir | `js/defter.js`, `js/posta-kutu.js`, `js/santiye-hesap.js`, `js/cari.js`, `js/denetim.js` |
 | **Kayıt (adaptör)** | Veriyi okumak/yazmak | Supabase veya deneme modu (localStorage) aynı arayüzle: `ekle`, `guncelle`, `sil`, `hepsiniOku`, `tabloOku`, `gunlukOku` | `js/store.js` |
-| **Arayüz (kabuk)** | Ekran, olaylar | Hesap yapmaz, çekirdeği çağırır; veri hiçbir yerde `innerHTML` ile basılmaz | `js/defter-ui.js`, `js/izgara.js`, `js/ui.js` |
+| **Arayüz (kabuk)** | Ekran, olaylar | Hesap yapmaz, çekirdeği çağırır; veri hiçbir yerde `innerHTML` ile basılmaz | `js/defter-ui.js`, `js/izgara.js`, `js/posta-ui.js`, `js/ui.js` |
 
 - **Veritabanı** kuralların son savunma hattıdır: CHECK kısıtları, RLS (`yalniz_sahip`), türetilen satırları yazan tetikleyiciler ve değiştirilemez işlem günlüğü.
 

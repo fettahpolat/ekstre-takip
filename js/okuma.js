@@ -13,6 +13,23 @@ async function pdfjs() {
   return pdfModul;
 }
 
+/* Posta eki önizlemesi: PDF sayfaları tuvale çizilir (tarayıcının PDF görüntüleyicisi güvenlik ayarı yüzünden kullanılmaz).
+   kap: sayfaların ekleneceği öğe; en çok enCok sayfa çizilir. Dönüş: { sayfa, toplam } */
+export async function pdfCiz(buffer, kap, { enCok = 30, genislik = 900 } = {}) {
+  const lib = await pdfjs();
+  const pdf = await lib.getDocument({ data: new Uint8Array(buffer.slice(0)), isEvalSupported: false, verbosity: 0 }).promise;
+  const n = Math.min(pdf.numPages, enCok), oran = Math.min(2, window.devicePixelRatio || 1);
+  for (let i = 1; i <= n; i++) {
+    if (!kap.isConnected && i > 1) break;
+    const p = await pdf.getPage(i), vp0 = p.getViewport({ scale: 1 }), vp = p.getViewport({ scale: (genislik / vp0.width) * oran });
+    const tuval = document.createElement('canvas'); tuval.width = Math.round(vp.width); tuval.height = Math.round(vp.height);
+    tuval.style.width = genislik + 'px'; tuval.style.maxWidth = '100%'; tuval.style.height = 'auto';
+    kap.append(tuval);
+    await p.render({ canvasContext: tuval.getContext('2d'), canvas: tuval, viewport: vp }).promise;
+  }
+  return { sayfa: n, toplam: pdf.numPages };
+}
+
 /* pdf.js metin parçalarını satırlara toplar: aynı yükseklikteki parçalar bir satır, büyük boşluk = tablo sütunu (iki boşluk) */
 export function satirlaBirlestir(parcalar) {
   const l = parcalar.filter(p => p.str !== undefined).map(p => ({ s: p.str, x: p.transform[4], y: p.transform[5], w: p.width || 0, h: Math.abs(p.height || p.transform[3] || 8) }));
