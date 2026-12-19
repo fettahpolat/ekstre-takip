@@ -6,6 +6,17 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-19 · Posta ve asistan: "fonksiyon bulunamadı" hatası (CORS)
+**İstek:** Posta fonksiyonu güncellendikten sonra "İçerik getirilemedi: posta fonksiyonu Supabase'de bulunamadı veya kurulmamış" hatası.
+
+**Teşhis:** Fonksiyon kurulu (posta v8). Supabase kayıtlarında tarayıcıdan yalnız ön kontrol (OPTIONS, 204) istekleri var, ardından gelmesi gereken POST hiç yok (asistanda da aynı). Yani tarayıcı CORS cevabını kabul etmeyip isteği göndermiyor; `S.fonksiyon` bu "Failed to send" hatasını "bulunamadı" diye gösteriyor. `https://fettahpolat.github.io` kaynağıyla yapılan deneme (curl ve aynı adresi taklit eden Playwright) doğru cevap aldı; demek ki kullanıcının tarayıcısı farklı bir kaynak (adres) veya farklı başlık gönderiyor.
+
+**Yapılanlar:** `tools/posta-govde.ts`, `tools/asistan-govde.ts`: CORS istek yapan kaynağı yansıtır, istenen başlıkları kabul eder, ön kontrol 10 dakika önbelleğe alınır. Yetki değişmedi: istek yine sistem sahibinin oturum anahtarı (JWT) veya zamanlayıcı gizlisi olmadan çalışmaz. `node tools/posta-uret.mjs`, `node tools/asistan-uret.mjs` ile fonksiyonlar yeniden üretildi.
+
+**Doğrulama:** `npm test` 196 geçti; `kutu-fntest.mjs` HEPSİ GEÇTİ.
+
+**Açık işler:** `posta` ve `asistan` fonksiyonları Supabase panelinden yeni `index.ts` ile Deploy edilmeli. Zamanlayıcının 10:00'daki posta çağrıları 503 dönmüş; deploy sonrası tarama kayıtları izlenmeli.
+
 ## 2026-12-19 · 017 Gmail gibi posta kutusu (okuma, yanıt, gönderim, taslak, planlı, etiket, filtre)
 **İstek:** Gmail gibi bir posta kutusu; postalar görüntülenmiyor; birebir Gmail gibi, bütün özellikleriyle.
 
