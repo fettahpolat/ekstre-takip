@@ -180,6 +180,13 @@ Panelde **Puantaj ve yemek** sayfası. İşçileri bir kez eklersiniz (ad, kateg
 1. Supabase > **SQL Editor**: `supabase/migrations/009_puantaj_yemek.sql` (008'den sonra). Yalnız yeni tablo ekler.
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (sabah denetimine yemek hatırlatması eklendi). Güncellenmezse hatırlatma yalnız panelde görünür.
 
+### Posta kutusu: Gmail gibi okuma, yazma, gönderme (017 güncellemesi)
+Posta sayfası Gmail benzeri bir posta kutusu oldu: postalar HTML olarak (güvenli çerçevede) görünür, konuşmalar bir arada açılır, ekler önizlenir, siteden yanıt, iletme ve yeni posta gönderilir, taslak, planlı gönderim, erteleme, etiket ve filtre vardır.
+1. Supabase > **SQL Editor**: `supabase/migrations/017_posta_kutu.sql` (016'dan sonra). Yalnız `postalar` tablosuna sütun ekler; mevcut postalara dokunmaz. Yapılmazsa okuma çalışır ama etiket, taslak, planlı ve ertelenen klasörleri gizlenir.
+2. Supabase > **Edge Functions** > **posta**: `supabase/functions/posta/index.ts` içeriğinin tamamını yapıştırıp **Deploy** (Verify JWT kapalı kalsın).
+3. Gönderim için ek secret gerekmez: posta kullanıcı adı ve şifresiyle SMTP (port 465, SSL) kullanılır. Giden sunucu farklıysa isteğe bağlı `POSTA_SMTP_SUNUCU` ve `POSTA_SMTP_PORT` eklenir. (Supabase 25 ve 587 portlarını kapattığı için 465 kullanılır.)
+4. Gönderilen postalar sunucudaki **Sent** klasörüne de yazılır; telefondaki posta uygulamasında da görünür. Planlı postalar her 10 dakikalık taramada gönderilir.
+
 ### Cari defteri ve işlem günlüğü (016 güncellemesi)
 Şantiyede bir cariye tıklayınca **Cari defteri (Excel gibi)** açılır: ödemeler, yevmiye ve işler, kişinin bizim yerimize yaptığı harcamalar ve asgari ücret, Excel'deki gibi hücre hücre düzenlenir. Menüde **Aylık yevmiye çizelgesi** şantiyenin bütün personelini ay ay gösterir. Her ekleme, değişiklik ve silme işlem günlüğüne yazılır ve geri alınabilir.
 1. Supabase > **SQL Editor**: `supabase/migrations/016_cari_defter.sql` (015'ten sonra). Yalnız sütun, tablo ve tetikleyici ekler; mevcut veriye dokunmaz. Yapılmazsa defter yalnız okunur.

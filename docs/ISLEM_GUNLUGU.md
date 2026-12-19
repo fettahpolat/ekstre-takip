@@ -6,6 +6,33 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-19 · 017 Gmail gibi posta kutusu (okuma, yanıt, gönderim, taslak, planlı, etiket, filtre)
+**İstek:** Gmail gibi bir posta kutusu; postalar görüntülenmiyor; birebir Gmail gibi, bütün özellikleriyle.
+
+**Teşhis:** Canlı veritabanında postalar düzenli geliyordu (tarama ve zamanlayıcı çalışıyor). Sorun ekrandaydı: içerik yalnız düz metin ve bir düğmenin arkasındaydı; HTML, satır içi resim, ek açma, yanıt ve gönderim yoktu. Ayrıca sitenin güvenlik ayarı (CSP, `index.html`) satır içi stilleri engellediği için HTML posta açılsa da stilsiz görünecekti.
+
+**Yapılanlar:**
+- `js/posta-kutu.js` (saf çekirdek): adres çözme ve kişi listesi, konu kökü (Re/Fwd/YNT/İLT), konuşmalar (Message-ID, References, In-Reply-To; yoksa konu + karşı taraf), klasör kuralları (gelen, yıldızlı, ertelenen, önemli, gönderilmiş, planlanmış, taslak, tüm postalar, spam ve karantina, çöp, etiket), Gmail arama komutları (Türkçe karşılıklarıyla, tırnak, `-`, `OR`, tarih, boyut), filtre eşleme ve uygulama, HTML temizleme (betik, form, iframe, olay öznitelikleri, `javascript:`, CSS ifadeleri; `cid:` resimler gömülür, uzak resim tespiti), güvenli çerçeve belgesi (kendi CSP'si), yanıt/tümünü yanıtla/ilet taslağı (alıntı, References), gönderim denetimi (alıcı, 20 MB, unutulan ek uyarısı), erteleme seçenekleri, tarih ve boyut yazımı, kısayol listesi.
+- `supabase/migrations/017_posta_kutu.sql`: `postalar`'a `cc, yanit_kimligi, referanslar, etiketler, gonderildi, taslak (jsonb, < 1 MB), planli, ertele` ve iki dizin. İkinci kez çalıştırılabilir.
+- `js/posta-tarayici.js`: Sent klasörünü bulma/açma ve tarama, satır içi ek bilgisi, 017 başlıkları, filtreler taramada uygulanır (karantinadaki postaya değil); `getir` temizlenmiş HTML + ek listesi döner; yeni `ekGetir` (tehlikeli ek ancak onayla), `kaynakGetir`, `bayrakYaz` (okundu/yıldız sunucuya), `gonder` (Message-ID, Bcc yalnız zarfta, Sent'e ekleme), iletilen postanın güvenli ekleri, `planliGonder`.
+- `tools/posta-govde.ts` + `tools/posta-uret.mjs` → `supabase/functions/posta/index.ts`: nodemailer (SMTP 465), yeni işlemler `ek, kaynak, bayrak, gonder`; taramada gönderilenler ve planlı postalar; 017 çalıştırılmamışsa eski sütunlarla geriye uyum.
+- `js/posta-ui.js` (arayüz): üst arama çubuğu ve gelişmiş arama (filtreye çevirme), sol menü (Oluştur, klasör sayıları, renkli etiketler), liste (toplu seçim menüsü, arşiv/spam/sil/okundu/ertele/etiket/diğer, kategori sekmeleri, sayfalama, satır üstü hızlı düğmeler, ek çipleri), konuşma okuma (kartlar, kime ayrıntısı, güvenlik şeridi, güvenli çerçeve, uzak resimleri göster / bu gönderenden hep göster, ek kartları, PDF ve resim önizleme, orijinali göster, yazdır), yazma pencereleri (en çok 3, küçült/tam ekran, Cc/Bcc, kişi önerisi, biçim araç çubuğu, temizlenmiş yapıştırma, sürükle-bırak ek, otomatik taslak, planlı gönder, gönderimi geri al, Ctrl+Enter), ayarlar (ad, imza, geri alma süresi, sayfa boyu, resimler, konuşma görünümü, sekmeler, etiket ve filtre yönetimi, engelli/güvenilir gönderenler, bağlantı testi), Gmail klavye kısayolları, bildirim (Geri al), dakikalık yenileme, deneme modu örnekleri.
+- `js/ui.js`: eski posta sayfası kaldırıldı, `PK.postaSayfasi(postaCtx())` bağlandı. `js/store.js`: `v17Yok` bayrağı. `js/okuma.js`: `pdfCiz` (ek önizlemesi pdf.js ile tuvale).
+- `index.html` CSP: `style-src` için `'unsafe-inline'` (posta HTML'inin stilleri; betik kuralı değişmedi, site hiçbir yerde `innerHTML` kullanmaz), `img-src` için `blob:` ve `https:` (uzak resimler yalnız izin verilince; postanın kendi çerçevesi varsayılan olarak engeller).
+- `css/style.css`: `pk-*` stilleri (Gmail düzeni, karanlık tema, telefon görünümü, yazdırma).
+- Belgeler: README (017), KURULUM (017 adımları), `docs/MIMARI.md`, skill, `tools/posta-test/BENIOKU.md`.
+
+**Doğrulama:**
+- `npm test`: 196 test geçti (yeni `tests/posta-kutu.test.mjs`: 10 test).
+- `tests/rls_017_test.sql` yerel PostgreSQL'de: varsayılanlar, gönderilen/taslak/planlı/ertelenen/etiketli satır, büyük taslak reddi, yabancı kullanıcı göremez/ekleyemez/değiştiremez.
+- `tools/posta-test/kutu-fntest.mjs` (sahte IMAP + sahte SMTP): HEPSİ GEÇTİ (9 grup). Eski `fntest.mjs` ve `entegre.mjs` de geçti.
+- Tarayıcı (Playwright, deneme modu, boş config kopyası; masaüstü ve telefon): tarama, liste, konuşma açma, HTML çerçeve, izleme pikseli engeli ve resim şeridi, PDF önizleme, yanıt + geri al süresi + gönderim, Gönderilmiş, karantina, arama komutu, taslak, etiket oluşturma/uygulama/etiket klasörü, erteleme, çöp ve geri alma, planlı gönderim, ayarlar, kısayol yardımı, Esc ile pencere kapatma. Sayfa hatası yok; tek konsol uyarısı izleme pikselinin engellenmesi (beklenen).
+
+**Açık işler / sonraki adımlar:**
+- Canlıda: SQL Editor'de `017_posta_kutu.sql`, Edge Functions'ta `posta` fonksiyonunun yeni `index.ts` ile güncellenmesi (KURULUM, 017).
+- Gmail'e özgü Google hizmetleri (Meet, Chat, yapay zekâ ile akıllı yazma) yok. Etiket ve yıldız veritabanında tutulur; sunucuda klasör olarak görünmez (okundu ve yıldız sunucuya da yazılır).
+- Planlı postalar 10 dakikalık tarama aralığında gönderilir (dakikası dakikasına değil).
+
 ## 2026-12-19 · 016 Cari defteri (Excel gibi), aylık yevmiye çizelgesi, işlem günlüğü
 **İstek:** Mustafa Kemal şantiyesindeki personelin ve kalıpçıların Excel carileri (4 dosya) incelenip daha iyisi siteye her şantiye için eklensin; şantiye seçip cariye tıklayınca Excel'deki gibi her hücreye müdahale edilebilsin; uygun mimariyle kurulsun; her işlem kaydedilsin; skill güncellensin.
 

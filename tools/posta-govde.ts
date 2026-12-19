@@ -3,7 +3,9 @@
    Gizli anahtarlar (Supabase > Edge Functions > Secrets), değerlerini yalnız Fettah girer:
    POSTA_SUNUCU (mail.germbainsaat.com), POSTA_KULLANICI (info@germbainsaat.com), POSTA_SIFRE, isteğe bağlı POSTA_PORT (993),
    CRON_SECRET (bildirim ile aynı), isteğe bağlı TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID (karantina uyarısı), PANEL_ADRESI,
-   isteğe bağlı VIRUSTOTAL_KEY (eklerin yalnız SHA-256 özeti sorulur; dosyanın kendisi gönderilmez). */
+   isteğe bağlı VIRUSTOTAL_KEY (eklerin yalnız SHA-256 özeti sorulur; dosyanın kendisi gönderilmez).
+   Posta gönderme (017): aynı kullanıcı adı ve şifreyle SMTP. Sunucu POSTA_SUNUCU, port 465 (SSL). Farklıysa isteğe bağlı POSTA_SMTP_SUNUCU, POSTA_SMTP_PORT.
+   Supabase 25 ve 587 numaralı portlardan dışarı bağlantıya izin vermez; 465 kullanılır. */
 const env = (a) => Deno.env.get(a) || '';
 const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default || env('SUPABASE_SERVICE_ROLE_KEY');
 const izinli = () => (env('PANEL_ADRESI') || 'https://fettahpolat.github.io').split(',').map(s => s.trim());
@@ -18,7 +20,21 @@ function cors(istek) {
 function vtBagdastir(db, kullanici) {
   return {
     postaVar: async (h, o) => (al(await db.from('postalar').select('id').eq('user_id', kullanici).eq('hesap', h).eq('ozet', o).limit(1)) || []).length > 0,
-    postaEkle: async (s) => { al(await db.from('postalar').insert(s)); },
+    // 017 çalıştırılmamışsa yeni sütunlar (cc, yanıt başlıkları, gönderildi, etiket…) atılıp eski biçimle yazılır
+    postaEkle: async (s) => {
+      let r = await db.from('postalar').insert(s).select('id').single();
+      if (r.error && /column|PGRST204|schema cache/i.test(`${r.error.code} ${r.error.message}`)) {
+        const { cc, yanit_kimligi, referanslar, etiketler, gonderildi, taslak, planli, ertele, ...eski } = s;
+        r = await db.from('postalar').insert(eski).select('id').single();
+      }
+      return al(r);
+    },
+    postaBul: async (id) => (al(await db.from('postalar').select('*').eq('user_id', kullanici).eq('id', id).limit(1)) || [])[0] || null,
+    postaSil: async (id) => { al(await db.from('postalar').delete().eq('user_id', kullanici).eq('id', id)); },
+    postaGuncelle: async (id, a) => { al(await db.from('postalar').update(a).eq('user_id', kullanici).eq('id', id)); },
+    planlilar: async (simdi) => { const r = await db.from('postalar').select('*').eq('user_id', kullanici).not('taslak', 'is', null).lte('planli', simdi).limit(10); return r.error ? [] : r.data; },
+    dosyaOku: async (yol) => { const r = await db.storage.from('belgeler').download(yol); if (r.error) throw new Error('Taslak eki okunamadı: ' + r.error.message); return new Uint8Array(await r.data.arrayBuffer()); },
+    dosyaSil: async (yollar) => { await db.storage.from('belgeler').remove(yollar); },
     belgeBul: async (o) => (al(await db.from('belgeler').select('id').eq('user_id', kullanici).eq('ozet', o).limit(1)) || [])[0] || null,
     belgeEkle: async (s) => al(await db.from('belgeler').insert(s).select('id').single()),
     dosyaYaz: async (yol, bayt, tur) => { const r = await db.storage.from('belgeler').upload(yol, bayt, { contentType: tur, upsert: false }); if (r.error && !/exists|Duplicate/i.test(r.error.message)) throw new Error(r.error.message); },
@@ -48,6 +64,20 @@ async function telegramUyar(metin) {
   await fetch(`https://api.telegram.org/bot${env('TELEGRAM_BOT_TOKEN')}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ chat_id: env('TELEGRAM_CHAT_ID'), text: metin.slice(0, 3900) }) }).catch(() => {});
 }
+
+/* SMTP: posta derleme (nodemailer MailComposer) ve gönderme. Bcc başlığı postaya yazılmaz, yalnız zarfa eklenir. */
+const derle = (secenek) => new Promise((ok, red) => new MailComposer(secenek).compile().build((e, b) => (e ? red(e) : ok(new Uint8Array(b)))));
+function smtpGonderici(hesap) {
+  const port = Number(env('POSTA_SMTP_PORT') || 465);
+  const t = nodemailer.createTransport({ host: env('POSTA_SMTP_SUNUCU') || env('POSTA_SUNUCU'), port, secure: port === 465, requireTLS: port !== 465 && env('POSTA_TLS') !== 'kapali',
+    auth: { user: hesap, pass: env('POSTA_SIFRE') }, connectionTimeout: 20000, greetingTimeout: 20000, socketTimeout: 60000,
+    tls: env('POSTA_TLS') === 'kapali' ? { rejectUnauthorized: false } : undefined, ignoreTLS: env('POSTA_TLS') === 'kapali' });
+  return async (ham, zarf) => {
+    try { await t.sendMail({ envelope: zarf, raw: ham }); }
+    catch (e) { const m = String(e?.response || e?.message || e); throw new Error(/auth|535|credentials/i.test(m) ? 'Giden posta sunucusu (SMTP) giriş bilgilerini kabul etmedi.' : /ETIMEDOUT|ECONNREFUSED|timeout/i.test(m) ? `Giden posta sunucusuna bağlanılamadı (port ${port}). Gerekirse POSTA_SMTP_SUNUCU / POSTA_SMTP_PORT ayarlayın.` : `Posta gönderilemedi: ${m}`); }
+  };
+}
+const postaAyari = async (vt) => (await vt.ayarOku('posta_ayar')) || {};
 
 Deno.serve(async (istek) => {
   const c = cors(istek);
@@ -79,15 +109,24 @@ Deno.serve(async (istek) => {
     if (islem === 'test') return cevap({ tamam: true, hesap, klasorler: (await imap.list()).map(k => k.path) });
     if (islem === 'tara') {
       const k = (await vt.ayarOku('posta_kurallari')) || {};
-      const kurallar = { engelli: k.engelli || [], guvenilir: k.guvenilir || [], kendiAlanlar: [hesap.split('@')[1], ...(k.kendiAlanlar || [])] };
+      const kurallar = { engelli: k.engelli || [], guvenilir: k.guvenilir || [], kendiAlanlar: [hesap.split('@')[1], ...(k.kendiAlanlar || [])], filtreler: (await vt.ayarOku('posta_filtreleri')) || [] };
       const r = await tara({ imap, ayristir, db: vt, hesap, kullanici: sahip, kurallar, enCok: Number(govde.enCok) || 30, virusSorgu: virusSorgusu() });
+      // Gönderilmiş klasörü (telefondan gönderilenler de görünsün) ve zamanı gelen planlı postalar
+      try {
+        const g = await gonderilenKlasoru(imap, { olustur: false });
+        if (g) { const rg = await tara({ imap, ayristir, db: vt, hesap, kullanici: sahip, kurallar, enCok: 15, ilkGun: 30, klasor: g, durumAnahtari: 'posta_durum_gonderilen', gonderilen: true }); r.gonderilen = rg.yeni; if (rg.hata.length) r.hata.push(...rg.hata.map(x => 'Gönderilmiş: ' + x)); }
+      } catch (e) { r.hata.push('Gönderilmiş klasörü taranamadı: ' + e.message); }
+      try {
+        const pg = await planliGonder({ imap, ayristir, db: vt, hesap, kullanici: sahip, adim: (await postaAyari(vt)).ad || '', derle, gonderici: smtpGonderici(hesap) });
+        r.planli = pg.gonderilen; if (pg.hata.length) r.hata.push(...pg.hata.map(x => 'Planlı: ' + x));
+      } catch (e) { r.hata.push('Planlı gönderim: ' + e.message); }
       if (r.karantina) await telegramUyar(`🛡️ Posta güvenliği: ${r.karantina} tehlikeli/engelli posta karantinaya alındı (${hesap}). Muhasebe Otomasyon > Posta > Karantina bölümünden bakabilirsiniz.`);
       return cevap(r);
     }
     if (islem === 'ara') return cevap(await ara({ imap, olcut: govde.olcut || { gonderen: ['edm'] }, klasor: govde.klasor || 'INBOX' }));
     if (islem === 'gecmis') {
       const k = (await vt.ayarOku('posta_kurallari')) || {};
-      const kurallar = { engelli: k.engelli || [], guvenilir: k.guvenilir || [], kendiAlanlar: [hesap.split('@')[1], ...(k.kendiAlanlar || [])] };
+      const kurallar = { engelli: k.engelli || [], guvenilir: k.guvenilir || [], kendiAlanlar: [hesap.split('@')[1], ...(k.kendiAlanlar || [])], filtreler: (await vt.ayarOku('posta_filtreleri')) || [] };
       const r = await gecmisTara({ imap, ayristir, db: vt, hesap, kullanici: sahip, kurallar, olcut: govde.olcut || { gonderen: ['edm'] },
         klasor: govde.klasor || 'INBOX', enCok: Math.min(Number(govde.enCok) || 25, 40), bastan: !!govde.bastan });
       if (r.karantina) await telegramUyar(`🛡️ Posta güvenliği (geçmiş taraması): ${r.karantina} posta karantinaya alındı (${hesap}).`);
@@ -96,8 +135,37 @@ Deno.serve(async (istek) => {
     if (islem === 'getir') {
       const s = await satir();
       const g = await getir({ imap, ayristir, klasor: s.klasor, uid: s.uid });
-      if (!s.okundu) await db.from('postalar').update({ okundu: true }).eq('id', s.id);
+      if (!s.okundu) { await db.from('postalar').update({ okundu: true }).eq('id', s.id); await bayrakYaz({ imap, klasor: s.klasor, uidler: [s.uid], ekle: ['\\Seen'] }).catch(() => {}); }
+      // Eski postalarda konuşma başlıkları kayıtlı değilse ilk açılışta tamamlanır (017 yoksa sessizce geçer)
+      if (!s.yanit_kimligi && !s.referanslar && (g.yanit_kimligi || g.referanslar || g.cc.length))
+        await db.from('postalar').update({ yanit_kimligi: g.yanit_kimligi, referanslar: g.referanslar ? String(g.referanslar).slice(-2000) : null, cc: g.cc.map(adresYaz).join(', ').slice(0, 500) || null }).eq('id', s.id);
       return cevap(g);
+    }
+    if (islem === 'ek') { const s = await satir(); return cevap(await ekGetir({ imap, ayristir, klasor: s.klasor, uid: s.uid, no: govde.no, zorla: !!govde.zorla })); }
+    if (islem === 'kaynak') { const s = await satir(); return cevap(await kaynakGetir({ imap, klasor: s.klasor, uid: s.uid })); }
+    if (islem === 'bayrak') {
+      // { ids, okundu?: bool, yildiz?: bool } → \Seen ve \Flagged (veritabanını panel zaten günceller)
+      const satirlar = al(await db.from('postalar').select('id,klasor,uid').eq('user_id', sahip).in('id', (govde.ids || []).slice(0, 200))) || [];
+      const ekle = [], cikar = [];
+      if (govde.okundu === true) ekle.push('\\Seen'); if (govde.okundu === false) cikar.push('\\Seen');
+      if (govde.yildiz === true) ekle.push('\\Flagged'); if (govde.yildiz === false) cikar.push('\\Flagged');
+      let n = 0;
+      for (const k of [...new Set(satirlar.filter(x => x.uid).map(x => x.klasor))]) n += await bayrakYaz({ imap, klasor: k, uidler: satirlar.filter(x => x.klasor === k && x.uid).map(x => x.uid), ekle, cikar });
+      return cevap({ tamam: n });
+    }
+    if (islem === 'gonder') {
+      // { kime, cc, bcc, konu, html, ekler:[{ad,tur,veri(base64)}], yanit_kimligi, referanslar, iletilen_id, ekleri_ilet, taslak_id }
+      const ekler = (govde.ekler || []).map(e => ({ ad: e.ad, tur: e.tur, icerik: base64Coz(e.veri) }));
+      if (govde.iletilen_id && govde.ekleri_ilet !== false) {
+        const o = await vt.postaBul(govde.iletilen_id);
+        if (o?.uid) ekler.push(...await iletilenEkler({ imap, ayristir, klasor: o.klasor, uid: o.uid }));
+      }
+      const r = await gonder({ imap, db: vt, hesap, kullanici: sahip, adim: (await postaAyari(vt)).ad || '', derle, gonderici: smtpGonderici(hesap), posta: { ...govde, ekler } });
+      if (govde.taslak_id) {
+        const t = await vt.postaBul(govde.taslak_id);
+        if (t?.taslak) { await vt.postaSil(t.id); const yollar = (t.taslak.ekler || []).map(e => e.yol).filter(Boolean); if (yollar.length) await vt.dosyaSil(yollar).catch(() => {}); }
+      }
+      return cevap(r);
     }
     if (islem === 'tasi') {
       const s = await satir();
