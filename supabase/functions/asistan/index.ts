@@ -193,6 +193,15 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   if (tesFaturasiz.length) ekle('bilgi', 'tesellum', `${tesFaturasiz.length} malzeme tesellümünün faturası 30 günü geçti, gelmedi`,
     tesFaturasiz.slice(0, 5).map(t => `${tarihYaz(t.tarih)} ${t.malzeme}`).join(' | ') + '. Tedarikçiden faturayı isteyin.', 'tesellum');
 
+  // 23) Cari defteri (016): ücreti girilmemiş yevmiye / maaş satırları ve yanlış yazılmış tarih (1900 gibi)
+  const cariAd = id => (v.cariler || []).find(c => c.id === id)?.ad || '?';
+  const ucretsiz = (v.cari_hareketleri || []).filter(h => h.tur === 'borc' && (h.kategori === 'Yevmiye' || h.kategori === 'Maaş') && !(Number(h.tutar) > 0));
+  if (ucretsiz.length) ekle('orta', 'defter', `${ucretsiz.length} yevmiye / maaş satırında ücret girilmemiş`,
+    ucretsiz.slice(0, 5).map(h => `${cariAd(h.cari_id)} ${h.donem || tarihYaz(h.tarih)}`).join(' | ') + '. Ücret girilmezse carinin alacağı eksik görünür.', 'yevmiye');
+  const eskiTarih = (v.cari_hareketleri || []).filter(h => h.tarih && h.tarih < '2000-01-01');
+  if (eskiTarih.length) ekle('yuksek', 'defter', `${eskiTarih.length} cari satırının tarihi yanlış (2000 öncesi)`,
+    eskiTarih.slice(0, 5).map(h => `${cariAd(h.cari_id)} ${tarihYaz(h.tarih)} ${tl(kurus(h.tutar))}`).join(' | ') + '. Excel\'de tarih yazılmadan sayı girilince 1900 yılı çıkar; cari defterinden düzeltin.', 'santiyeler');
+
   const sira = { yuksek: 0, orta: 1, bilgi: 2 };
   return b.sort((x, y) => sira[x.seviye] - sira[y.seviye]);
 }
