@@ -6,6 +6,23 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-22 · Arşivden aktarıma maaş ve harcama tabloları
+**İstek:** Açık işlerden "Excel aktarımına maaş ve harcama (alacaklı) blok türleri".
+
+**Yapılanlar:**
+- `js/arsiv-aktar.js`: iki yeni blok türü. **Maaş** → `cari_hareketleri` `tur=borc`, `kategori=Maaş`, `donem`, 1 ay × tutar, tarih ay sonu ("Ad Soyad" sütunu varsa her satır kendi carisine). **Harcama** → `tur=borc`, `kategori=Harcama`, `odeyen`=kişi, `alan`=dükkân, belge boşsa `slip`; cari her zaman harcamayı yapan kişidir.
+- Tanıma: "Maaş / Aylık maaş / Aylık ücret" sütunu veya "maaş" adlı sayfa (ödeme yapan sütunu yoksa); "harcama" adlı sayfa, tablonun üstündeki "Alacaklı / Harcama" başlığı veya "Alacaklı" sütunu (kategori sütunu yoksa). Kategorili gider sayfası ortak gider kalır.
+- Aktarılmayanlar (nedeni listelenir): okunamayan ay, eksi tutar, tarihsiz harcama, ödemesini Germba'nın yaptığı harcama.
+- Düzeltme: "EFT", "yömyeler", "Asgari ödeme" gibi genel sayfa adları artık cari adı sanılmaz; ad dosya adından gelir.
+- `js/ui.js`: yeni türlerin cari ve yıl alanları, yeni kişi `personel` türüyle açılır, 016 yoksa açık hata.
+
+**Doğrulama:** `npm test` 201 test geçti (`tests/arsiv.test.mjs`'e 5 yeni). Tarayıcıda deneme modunda uydurma .xlsx ile: 4 tablo tanındı, 6 kayıt aktarıldı, cari kalanı doğru, sayfa hatası yok. Gerçek arşiv dosyasıyla denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- Gerçek bir cari dosyasıyla sütun adları kontrol edilmeli.
+- 016 ve 017'nin canlı adımları tamam (2026-12-22'de bakıldı: tablolar, `asistan` ve `posta` fonksiyonları canlıda, kod `main`'de).
+- Canlıdaki `posta` fonksiyonunun `cors()` bölümü depodakinden yeni (istek yapan adresi yansıtır). Depodan yeniden yüklenirse bu düzeltme kaybolur; önce `tools/posta-govde.ts`'e alınmalı.
+
 ## 2026-12-19 · 017 Gmail gibi posta kutusu (okuma, yanıt, gönderim, taslak, planlı, etiket, filtre)
 **İstek:** Gmail gibi bir posta kutusu; postalar görüntülenmiyor; birebir Gmail gibi, bütün özellikleriyle.
 

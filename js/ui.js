@@ -2659,6 +2659,7 @@ async function arsivYaz(tum) {
   const oz = AA.ozet(tum, veri.cariler);
   if (!secili.length) throw new Error('Aktarılacak yeni kayıt yok.');
   if (!arsivSec.santiyeId) throw new Error('Önce şantiyeyi seçin.');
+  if (veri.v16Yok && secili.some(k => 'donem' in k.satir || 'alan' in k.satir)) throw new Error('Maaş ve harcama aktarımı için Supabase SQL Editor\'de 016_cari_defter.sql bir kez çalıştırılmalı.');
   const soru = `${santiyeAdi(arsivSec.santiyeId)} şantiyesine aktarılacak:\n` +
     `• ${oz.cari_hareketleri.adet} cari hareketi (${tl(oz.cari_hareketleri.tutar)} TL)\n• ${oz.bordro.adet} bordro satırı\n• ${oz.vergi_odemeleri.adet} vergi/SGK ödemesi\n` +
     (oz.yeniCariler.length ? `• ${oz.yeniCariler.length} yeni cari açılacak\n` : '') + '\nExcel dosyalarınız değişmez. Devam edilsin mi?';
@@ -2666,7 +2667,7 @@ async function arsivYaz(tum) {
   const cariId = new Map(veri.cariler.map(c => [AA.sade(c.ad), c.id]));
   const turu = new Map();
   for (const k of secili) if (k.cariAd && !cariId.has(AA.sade(k.cariAd)) && !turu.has(AA.sade(k.cariAd)))
-    turu.set(AA.sade(k.cariAd), { ad: k.cariAd, tur: k.satir.kategori === 'Yevmiye' ? 'taseron' : k.satir.tur === 'pesin' ? 'tedarikci' : null });
+    turu.set(AA.sade(k.cariAd), { ad: k.cariAd, tur: k.satir.kategori === 'Yevmiye' ? 'taseron' : k.satir.kategori === 'Maaş' ? 'personel' : k.satir.tur === 'pesin' ? 'tedarikci' : null });
   if (turu.size) for (const c of await S.ekle('cariler', [...turu.values()].map(x => (x.tur ? x : { ad: x.ad })))) cariId.set(AA.sade(c.ad), c.id);
   const tablolar = { cari_hareketleri: [], bordro: [], vergi_odemeleri: [] };
   for (const k of secili) tablolar[k.tablo].push(k.cariAd ? { ...k.satir, cari_id: cariId.get(AA.sade(k.cariAd)) } : { ...k.satir });
@@ -2718,15 +2719,15 @@ function arsivAktarSayfasi() {
 
   const bloklar = s.dosyalar.flatMap(d => d.bloklar);
   const aktif = bloklar.filter(b => arsivAyar(b).tur !== 'atla'), pasif = bloklar.filter(b => arsivAyar(b).tur === 'atla');
-  const turSec = b => { const a = arsivAyar(b); return el('select', { onchange: ev => { a.tur = ev.target.value; if (a.tur === 'yevmiye') a.cariModu = 'sabit'; ciz(); } },
+  const turSec = b => { const a = arsivAyar(b); return el('select', { onchange: ev => { a.tur = ev.target.value; if (a.tur === 'yevmiye' || a.tur === 'harcama') a.cariModu = 'sabit'; ciz(); } },
     Object.entries(AA.BLOK_TURLERI).map(([v, y]) => el('option', { value: v, selected: a.tur === v }, y))); };
   const blokKutu = b => {
     const a = arsivAyar(b), r = blokSonuc.get(b.anahtar), ks = tum.filter(k => k.blok === b.anahtar);
     const say = d => ks.filter(k => k.durum === d).length;
-    const cariAlan = ['gider', 'odeme', 'yevmiye'].includes(a.tur) ? el('div', { class: 'satir' },
-      el('select', { onchange: ev => { a.cariModu = ev.target.value; ciz(); } }, [['satir', 'Cari: her satırdaki "Ödeme alan"'], ['sabit', 'Cari: tek cari']].map(([v, y]) => el('option', { value: v, selected: a.cariModu === v }, y))),
-      a.cariModu === 'sabit' ? el('input', { value: a.cariAd || '', placeholder: 'Cari adı', onchange: ev => { a.cariAd = ev.target.value.trim(); ciz(); } }) : null) : null;
-    const yilAlan = ['yevmiye', 'bordro', 'vergi'].includes(a.tur) ? el('label', {}, 'Yıl (ay yazıp yıl yazmayan satırlar için) ', el('input', { type: 'number', min: 2015, max: 2100, value: a.yil || '', style: 'width:6em', onchange: ev => { a.yil = ev.target.value; ciz(); } })) : null;
+    const cariAlan = ['gider', 'odeme', 'yevmiye', 'maas', 'harcama'].includes(a.tur) ? el('div', { class: 'satir' },
+      a.tur === 'harcama' ? el('span', { class: 'soluk' }, 'Harcamayı yapan kişi (cari)') : el('select', { onchange: ev => { a.cariModu = ev.target.value; ciz(); } }, [['satir', a.tur === 'maas' ? 'Cari: her satırdaki kişi' : 'Cari: her satırdaki "Ödeme alan"'], ['sabit', 'Cari: tek cari']].map(([v, y]) => el('option', { value: v, selected: a.cariModu === v }, y))),
+      a.cariModu === 'sabit' || a.tur === 'harcama' ? el('input', { value: a.cariAd || '', placeholder: 'Cari adı', onchange: ev => { a.cariAd = ev.target.value.trim(); ciz(); } }) : null) : null;
+    const yilAlan = ['yevmiye', 'maas', 'bordro', 'vergi'].includes(a.tur) ? el('label', {}, 'Yıl (ay yazıp yıl yazmayan satırlar için) ', el('input', { type: 'number', min: 2015, max: 2100, value: a.yil || '', style: 'width:6em', onchange: ev => { a.yil = ev.target.value; ciz(); } })) : null;
     const ornek = ks.slice(0, 6).map(k => {
       const x = k.satir;
       return k.tablo === 'bordro' ? [x.ay, x.ad, tl(x.asgari_tutar), x.odeyen, durumRozeti(k)]

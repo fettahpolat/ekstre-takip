@@ -112,7 +112,7 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 
 ## Excel arşivinden aktarım (014)
 - Menüde Belge ve iletişim grubuna **Arşivden aktar (Excel)** eklendi. Hesap `js/arsiv-aktar.js` (saf; testleri `tests/arsiv.test.mjs`, yalnız uydurma veriyle).
-- Dosyalar tarayıcıda okunur, değiştirilmez. Her sayfada başlık satırı bulunur; yan yana tablolar (ör. ödemeler + yevmiye) ayrı blok olur. Blok türü tahmin edilir ve değiştirilebilir: ortak gider, cari ödemesi, yevmiye (cari borcu), asgari ücret bordrosu, vergi/SGK ödemesi, aktarma.
+- Dosyalar tarayıcıda okunur, değiştirilmez. Her sayfada başlık satırı bulunur; yan yana tablolar (ör. ödemeler + yevmiye) ayrı blok olur. Blok türü tahmin edilir ve değiştirilebilir: ortak gider, cari ödemesi, yevmiye (cari borcu), maaş (cari alacağı), harcama (kişiye iade edilecek), asgari ücret bordrosu, vergi/SGK ödemesi, aktarma.
 - Aktarılmayanlar: masraf listesi, mizan, banka/kart ekstresi, hakediş takip, gelen fatura listesi, tahsilat ve kümülatif tabloları (bunlar sistemde başka yerden gelir veya kayıtlardan hesaplanır).
 - IBAN, TC kimlik, kart, hesap, sicil ve vergi no sütunları okunmaz; açıklamadaki bu tür numaralar `[gizli]` yapılır.
 - Her satır içerikten üretilen `arsiv_anahtar` taşır (`cari_hareketleri`, `bordro`, `vergi_odemeleri`; kullanıcı başına tekil). Aynı dosya tekrar yüklenince eklenmez. Aynı şantiye, cari, tarih ve tutarla zaten kayıtlı satırlar "tekrar olabilir" diye işaretlenir ve varsayılan olarak atlanır.

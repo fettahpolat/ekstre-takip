@@ -94,4 +94,4 @@ Yeni modül eklerken:
 - Supabase'de yeni migration sıradaki numarayla (017, 018...), RLS "yalniz_sahip"; para tablosuysa `gunluk` tetikleyicisi bağlanır.
 - Hesaplar saf JS dosyasında, kuruşla; testler `npm test`.
 - Her modül günlük denetime bir kural ekler (vadesi gelen çek, ayın 25'i yapılandırma, eksik dekont vb.).
-- Excel'den aktarım için yukarıdaki sütun adları eşleştirme anahtarıdır.
+- Excel'den aktarım için yukarıdaki sütun adları eşleştirme anahtarıdır. Arşivden aktar sayfası maaş (`kategori=Maaş`) ve harcama / alacaklı (`kategori=Harcama`) tablolarını da tanır; ödemesini Germba'nın yaptığı harcama kişiye alacak yazılmaz.
