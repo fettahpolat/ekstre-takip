@@ -6,6 +6,20 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-22 · Canlıdaki posta düzeltmesi depoya alındı
+**İstek:** Canlı `posta` fonksiyonu depodakinden yeniydi; depodan yeniden yüklenirse düzeltme kaybolurdu.
+
+**Yapılanlar:**
+- Canlı sürüm (10) ile depo satır satır karşılaştırıldı; tek fark `cors()`. Canlıdaki hâli aynen `tools/posta-govde.ts`'e alındı, `node tools/posta-uret.mjs` ile `supabase/functions/posta/index.ts` üretildi. Artık canlıyla aynı (dosya sonundaki boş satır dışında).
+- Mantık: istek yapan adres yansıtılır, site başka alan adından açılınca da posta çalışır. Yetki adrese değil oturum anahtarına bağlıdır; jetonsuz istek 401 alır, çerez kullanılmaz.
+- `tools/posta-test/kutu-fntest.mjs`: adres yansıtma ve jetonsuz isteğin reddi için denetim eklendi.
+
+**Doğrulama:** `kutu-fntest.mjs` "HEPSİ GEÇTİ" (sahte IMAP/SMTP), `npm test` 202 test geçti. Canlıya yükleme yapılmadı, gerek yok.
+
+**Açık işler / sonraki adımlar:**
+- `asistan` fonksiyonu (canlı ve depo) hâlâ yalnız `PANEL_ADRESI`'ndeki adreslere izin verir; site başka adresten açılırsa asistan sohbeti çalışmaz.
+- Canlıdaki `swift-endpoint`, `asistan`'ın yanlış adla yüklenmiş kopyası; silinmesine kullanıcı karar verecek.
+
 ## 2026-12-22 · Cari defterinde satırları elle sıralama
 **İstek:** Açık işlerden "satır sırasını elle değiştirme (sürükle-bırak)".
 

@@ -13,8 +13,12 @@ const al = (r) => { if (r.error) throw new Error(r.error.message); return r.data
 
 function cors(istek) {
   const o = istek.headers.get('origin') || '';
-  return { 'Access-Control-Allow-Origin': izinli().includes(o) ? o : izinli()[0], 'Vary': 'Origin',
-    'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info, x-cron-secret', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+  // Yetki CORS'a değil oturum anahtarına (JWT, yalnız sistem sahibi) ve zamanlayıcı gizlisine bağlıdır. Bu yüzden istek yapan adres
+  // yansıtılır: site PANEL_ADRESI dışında bir adresten (alan adı, www, yerel kopya) açılınca da tarayıcı isteği engellemez.
+  const izin = izinli().map(x => { try { return new URL(x).origin; } catch { return x.replace(/\/+$/, ''); } });
+  return { 'Access-Control-Allow-Origin': o || izin[0], 'Vary': 'Origin',
+    'Access-Control-Allow-Headers': istek.headers.get('access-control-request-headers') || 'authorization, content-type, apikey, x-client-info, x-cron-secret',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Max-Age': '600' };
 }
 
 function vtBagdastir(db, kullanici) {
