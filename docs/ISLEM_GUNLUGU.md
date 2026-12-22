@@ -15,7 +15,13 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 **Önceki işin durumu:** Posta fonksiyonu v10 doğru kodla yüklendi; tarayıcı istekleri 200, zamanlayıcı taraması çalışıyor (gönderilmiş klasöründen 124 posta alındı).
 
-**Açık işler:** Kullanıcının bilgisayarı bağlanınca kurulu modellere bakılıp (`--liste`) gerçek bir görevle denenmeli. Asistan fonksiyonu hâlâ eski sürüm (v9); CORS düzeltmesi için güncellenmeli.
+**İlk gerçek deneme (bilgisayar bağlandı):** Kurulu modeller `llama3` (8B) ve `qwen3.5:4b`, ekran kartı GTX 1080 Ti (11 GB). Görev: `adresGecerli` ve `boyutYaz` için test yazmak.
+- qwen3.5:4b (28 sn): fonksiyon adını yanlış yazdı (`adresGerci`), import hatalı, parantez hataları, `trim()` davranışını yanlış anladı. Hatalar geri bildirimle verildi; ikinci turda "düzelttim" dedi ama düzeltmedi.
+- llama3 8B (35 sn): adı ve parantezin bir kısmını düzeltti, import hâlâ hatalı; `boyutYaz(500)` için yanlış beklenti ekledi.
+- Son hali Claude düzeltti: `tests/posta-yardimci.test.mjs` (2 test). `npm test` 198 geçti.
+- Sonuç: bu küçük modeller ancak taslak yazabiliyor; her çıktı Claude denetiminden ve testten geçmeli. Kod için daha uygun bir model (ör. 11 GB karta sığan qwen2.5-coder:14b) önerildi; indirme kullanıcının onayına bağlı.
+
+**Açık işler:** Asistan fonksiyonu hâlâ eski sürüm (v9); CORS düzeltmesi için güncellenmeli.
 
 ## 2026-12-19 · Posta ve asistan: "fonksiyon bulunamadı" hatası (CORS)
 **İstek:** Posta fonksiyonu güncellendikten sonra "İçerik getirilemedi: posta fonksiyonu Supabase'de bulunamadı veya kurulmamış" hatası.

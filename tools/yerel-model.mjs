@@ -3,7 +3,7 @@
    yazdırır, çıktıyı okur, testten geçirir ve birleştirir. Yerel modelin çıktısı doğrudan depoya yazılmaz; önerisi bir dosyaya düşer.
 
    Kullanım (Ollama açıkken, kullanıcının bilgisayarında):
-     node tools/yerel-model.mjs --gorev gorev.md [--dosya js/a.js --dosya tests/a.test.mjs] [--model qwen2.5-coder:14b] [--cikti cevap.md]
+     node tools/yerel-model.mjs --gorev gorev.md [--dosya js/a.js --dosya tests/a.test.mjs] [--model qwen3.5:4b] [--cikti cevap.md]
      node tools/yerel-model.mjs --liste            # kurulu modelleri gösterir
    Ortam: OLLAMA_HOST (varsayılan http://127.0.0.1:11434), YEREL_MODEL (varsayılan model). */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -11,7 +11,7 @@ process.on('uncaughtException', e => { console.error('[yerel-model] ' + e.messag
 
 const arg = process.argv.slice(2), al = ad => { const l = []; arg.forEach((a, i) => { if (a === ad && arg[i + 1]) l.push(arg[i + 1]); }); return l; };
 const HOST = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replace(/\/+$/, '').replace(/^(?!https?:)/, 'http://');
-const model = al('--model')[0] || process.env.YEREL_MODEL || 'qwen2.5-coder:14b';
+const model = al('--model')[0] || process.env.YEREL_MODEL || 'qwen3.5:4b';
 
 // Yerel modele her görevde verilen proje kuralları (CLAUDE.md'nin özü)
 const KURALLAR = `Sen Germba İnşaat'ın ön muhasebe sitesi (ekstre-takip) için kod yazan bir yardımcısın. Kurallar:
@@ -50,7 +50,8 @@ const dosyalar = al('--dosya').map(y => {
 const kullanici = `${readFileSync(gorevYolu, 'utf8')}\n\n${dosyalar.length ? 'İlgili dosyalar:\n\n' + dosyalar.join('\n\n') : ''}`;
 
 const bas = Date.now();
-const j = await istek('/api/chat', { model, stream: false, options: { temperature: 0.2, num_ctx: Number(process.env.YEREL_BAGLAM || 32768) },
+// think:false — düşünen modeller (qwen3 vb.) uzun iç düşünce yazmasın; YEREL_DUSUN=1 ile açılır
+const j = await istek('/api/chat', { model, stream: false, think: process.env.YEREL_DUSUN === '1', options: { temperature: 0.2, num_ctx: Number(process.env.YEREL_BAGLAM || 16384) },
   messages: [{ role: 'system', content: KURALLAR }, { role: 'user', content: kullanici }] });
 const metin = j.message?.content || '';
 const cikti = al('--cikti')[0];
