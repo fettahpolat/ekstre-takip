@@ -1349,7 +1349,7 @@ function cariSayfasi(id) {
 }
 const sadelestirAd = x => String(x || '').trim().toLocaleLowerCase('tr').replace(/\s+/g, ' ');
 /* Cari defteri ve aylık yevmiye çizelgesi (016) js/defter-ui.js'te; bu bağlamla çalışır */
-const defterCtx = () => ({ veri, S, bugun, ciz, yenile, btn, kutu, uyari, rozet, tablo, santiyeAdi, cariAc, git,
+const defterCtx = () => ({ veri, S, bugun, ciz, yenile, btn, kutu, uyari, rozet, tablo, santiyeAdi, cariAc, git, ayarYaz,
   santiyeCariEkle: async (sid, cid) => {
     const l = santiyeCarileri(); if ((l[sid] || []).includes(cid)) return;
     await ayarYaz('santiye_carileri', { ...l, [sid]: [...(l[sid] || []), cid] }); veri.ayarlar = await S.tabloOku('ayarlar');

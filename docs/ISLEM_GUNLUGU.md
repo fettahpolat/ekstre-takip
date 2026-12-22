@@ -6,6 +6,21 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-22 · Cari defterinde satırları elle sıralama
+**İstek:** Açık işlerden "satır sırasını elle değiştirme (sürükle-bırak)".
+
+**Yapılanlar:**
+- Satır başındaki ⠿ tutamağı fareyle veya parmakla sürüklenir; Alt+↑ / Alt+↓ de taşır. Kilitli (🔒) satır da taşınır, içeriği değişmez. "Tarih sırasına dön" düğmesi elle sırayı siler.
+- Sıra kayıtlara değil `ayarlar` tablosuna yazılır: `defter_sira:<cari>:<şantiye>:<bölüm>` → satır kimlikleri listesi. Yeni veritabanı geçişi yok; işlem günlüğüne satır düşmez, tutarlar etkilenmez.
+- `js/defter.js`: `siraAnahtari`, `elleSirala` (yeni satırlar sona, silinenler yok sayılır), `siraTasi`. `js/izgara.js`: isteğe bağlı `tasi` (pointer olayları, kenarda kendiliğinden kaydırma, Esc). `js/defter-ui.js`, `css/style.css`, `js/ui.js` (`defterCtx`'e `ayarYaz`).
+- Excel'e indir ve yazdırma da elle verilen sırayı kullanır.
+
+**Doğrulama:** `npm test` 202 test geçti (1 yeni). Tarayıcıda deneme modunda masaüstü ve telefon (dokunma): taşıma, kilitli satır, Esc, klavye, listeyi kaydırarak sona taşıma, sayfa yenileme, yeni satır, tarih sırasına dönme. Sayfa hatası yok. Canlı Supabase ile denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- Tetikleyicinin silip yeniden yazdığı satır (ör. asgari ödemesi değişince) yeni kimlik alırsa listede sona düşer.
+- Aylık yevmiye çizelgesinde elle sıralama yok.
+
 ## 2026-12-22 · Arşivden aktarıma maaş ve harcama tabloları
 **İstek:** Açık işlerden "Excel aktarımına maaş ve harcama (alacaklı) blok türleri".
 

@@ -51,6 +51,8 @@ export function cariDefteri(ctx, { cari, santiyeId }) {
   const uyariOf = new Map(); for (const u of uy) if (u.satirId) uyariOf.set(u.satirId, [uyariOf.get(u.satirId), u.mesaj].filter(Boolean).join(' · '));
   if (!D.BOLUMLER[ds.bolum] && ds.bolum !== 'gecmis') ds.bolum = 'odeme';
   const bolum = ds.bolum;
+  const siraKaydi = d[bolum] && veri.ayarlar.find(a => a.anahtar === D.siraAnahtari({ ...baglam, bolum }));
+  if (siraKaydi) d[bolum] = D.elleSirala(d[bolum], siraKaydi.deger);
 
   const ozetKutu = el('div', { class: 'izgara-ozet' },
     ctx.kutu(el('div', { class: 'soluk' }, 'Toplam alacak'), el('b', {}, tl(oz.alacak) + ' TL'),
@@ -86,13 +88,15 @@ export function cariDefteri(ctx, { cari, santiyeId }) {
         : { [sut[0].ad]: 'Toplam', tutar: toplam('tutar') };
     const eksik = Object.keys(tas).length ? D.kayitHazirla(bolum, {}, tas, baglam).eksik : [];
     govde = [
-      el('p', { class: 'soluk yazdirma-yok' }, D.BOLUMLER[bolum].aciklama, ' ', el('span', { class: 'ipucu' }, 'Hücreye tıklayıp yazın; Enter kaydeder. Excel\'den satırları kopyalayıp bir hücreyi seçerek Ctrl+V ile yapıştırabilirsiniz.')),
+      el('p', { class: 'soluk yazdirma-yok' }, D.BOLUMLER[bolum].aciklama, ' ', el('span', { class: 'ipucu' }, 'Hücreye tıklayıp yazın; Enter kaydeder. Excel\'den satırları kopyalayıp bir hücreyi seçerek Ctrl+V ile yapıştırabilirsiniz. Satırın sırasını değiştirmek için başındaki ⠿ işaretini sürükleyin.')),
       eksik.length ? ctx.uyari('s_ yazdirma-yok', `Alttaki yeni satır taslak: ${eksik.join(', ')} girilince kaydedilir.`, ' ', ctx.btn('Taslağı sil', () => { delete ds.taslak[anahtar]; ctx.ciz(); }, 'kucuk')) : null,
+      siraKaydi ? el('p', { class: 'soluk yazdirma-yok' }, 'Satırlar sizin verdiğiniz sırada; yeni satırlar sona eklenir. ', ctx.btn('Tarih sırasına dön', () => tarihSirasi(ctx, siraKaydi), 'kucuk')) : null,
       izgara({
         id: `defter-${bolum}`, sutunlar: sut, satirlar, alt,
         yeniSatir: salt ? null : { deger: a => tas[a] ?? null, taslak: Object.keys(tas).length > 0, ipucu: 'Yeni satır…' },
         yaz: (rid, alan, metin) => hucreYaz(ctx, bolum, d, baglam, rid, alan, metin),
         yapistir: (rid, alan, metin) => yapistir(ctx, bolum, d, baglam, rid, alan, metin),
+        tasi: d[bolum].length > 1 ? (rid, hedef, sonra) => satirTasi(ctx, D.siraAnahtari({ ...baglam, bolum }), d[bolum].map(x => x.id), rid, hedef, sonra) : null,
         sil: salt ? null : async rid => { if (!confirm('Bu satır silinsin mi? Silinen satır "İşlem geçmişi"nden geri getirilebilir.')) return; await sil(ctx, TABLO[bolum], rid); ctx.ciz(); },
       })];
   }
@@ -100,6 +104,20 @@ export function cariDefteri(ctx, { cari, santiyeId }) {
     el('div', { class: 'yazdirma-baslik' }, el('h2', {}, `${cari.ad} · ${ctx.santiyeAdi(santiyeId)} · ${bolum === 'gecmis' ? 'İşlem geçmişi' : D.BOLUMLER[bolum].ad}`), el('p', { class: 'soluk' }, `Hazırlanma tarihi ${tr(bugun)}`)),
     govde];
 }
+
+/* Satır sırası: kayda dokunmaz, yalnız ayarlar tablosundaki sıra listesini yazar. Kayıt sürerken gelen ikinci taşıma yok sayılır (sıra eski listeyle ezilmesin). */
+let siraYaziliyor = false;
+async function siraYaz(ctx, f) {
+  if (siraYaziliyor) return;
+  siraYaziliyor = true;
+  try { await f(); ctx.veri.ayarlar = await ctx.S.tabloOku('ayarlar'); } finally { siraYaziliyor = false; }
+  ctx.ciz();
+}
+async function satirTasi(ctx, anahtar, idler, rid, hedef, sonra) {
+  const yeni = D.siraTasi(idler, rid, hedef, sonra);
+  if (yeni) await siraYaz(ctx, () => ctx.ayarYaz(anahtar, yeni));
+}
+const tarihSirasi = (ctx, kayit) => siraYaz(ctx, () => ctx.S.sil('ayarlar', kayit.id));
 
 /* Tek hücre yazma: metni çöz → satırı hazırla → kaydet. Yeni satırda zorunlu alanlar dolana kadar taslakta bekler. */
 async function hucreYaz(ctx, bolum, d, baglam, rid, alan, metin) {

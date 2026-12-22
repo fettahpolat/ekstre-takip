@@ -100,6 +100,9 @@ table.hucreler tr.yeni td{background:color-mix(in srgb,var(--ana) 4%,var(--yuzey
 table.hucreler tr.kilitli td[data-alan]{color:var(--soluk);cursor:not-allowed}
 table.hucreler tr.uyarili td.no{color:var(--sari)}table.hucreler tr.taslak td[data-alan]{color:var(--soluk);font-style:italic}
 table.hucreler tfoot td{font-weight:600;background:var(--zemin)}
+.tutamak{border:0;background:none;color:var(--soluk);cursor:grab;padding:2px 5px;margin:0 3px 0 -4px;font-size:14px;line-height:1;touch-action:none}.tutamak:active{cursor:grabbing}
+table.hucreler tr.suruklenen{opacity:.45}table.hucreler tr.birak-ust td{box-shadow:inset 0 3px 0 var(--ana)}table.hucreler tr.birak-alt td{box-shadow:inset 0 -3px 0 var(--ana)}
+@media print{.tutamak{display:none}}
 .izgara-rozet{margin-left:6px;font-size:11px}.izgara-sil{padding:1px 7px}
 @media print{.izgara-kap{max-height:none;overflow:visible}table.hucreler td.no:last-child,table.hucreler th.no:last-child{display:none}}
 /* ---------- Posta kutusu (js/posta-ui.js): Gmail benzeri düzen ---------- */

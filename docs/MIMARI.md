@@ -40,6 +40,7 @@ Kullanıcı hücreye yazar ─► izgara.js (klavye, yapıştırma, odak)
 ```
 - Bölümler: `odeme` (tur odeme), `is` (tur borc; Yevmiye/Maaş/Metraj/Diğer iş), `harcama` (tur borc, kategori "Harcama"), `asgari` (bordro tablosu).
 - Yeni satır, zorunlu alanlar dolana kadar tarayıcıda **taslak** kalır; dolunca kaydedilir.
+- Satır sırası: varsayılan tarih/ay; elle sıralanırsa `ayarlar` tablosunda `defter_sira:<cari>:<şantiye>:<bölüm>` listesi (`elleSirala`, `siraTasi`). Kayıtlara sıra sütunu eklenmez.
 - Excel'den yapıştırma `yapistirCoz`: başlık satırı varsa sütun adına göre eşler (eş anlamlılar `BASLIK` tablosunda).
 
 ## Yeni modül eklerken kontrol listesi
