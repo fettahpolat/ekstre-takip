@@ -6,6 +6,26 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-22 · Şantiye çalışma alanı ve SGK dosyası (018)
+**İstek:** Şantiyeye tıklayınca şantiye listesi çıksın; seçilen şantiyede yalnız o şantiyenin bölümleri, SGK dosyası ve carileri olsun; araştırma yapılsın ve site kullanıma alınsın.
+
+**Yapılanlar:**
+- **Şantiyeler** sayfası yalnız şantiye kartlarını gösterir (kalan borç, bekleyen iş). Karta tıklayınca o şantiyenin alanı açılır: Özet, Cariler, SGK dosyası, Taşeron ve işçi, Çek ve daire, Belge ve malzeme.
+- Mantık: eski sayfalar yeniden yazılmadı. `ui.js`'teki `kilit` (şantiye kimliği) açıkken aynı sayfalar o şantiyeye kilitlenir: şantiye seçicisi gizlenir, yeni kayıt o şantiyeye yazılır, şirket geneli kayıtlar gösterilmez. Menüdeki "Tüm şantiyeler" grubu eski toplu görünümleri kilitsiz açar.
+- **SGK dosyası:** ruhsat başına dosya, belge kontrol listesi ve yükleme, asgari işçilik tahmini, aylık bildirge ve prim durumu, bordrodan çalışan listesi. Kurallar ve kaynaklar: `docs/SGK_ARASTIRMASI.md`.
+- **Faturalar:** süzülen faturalar topluca şantiyeye bağlanabilir (cariye borç yazmaz; cariye işlenmiş olan değişmez). "Şantiyesi seçilmemiş" süzgeci eklendi.
+- Denetim 24. kural: biten inşaatın ilişiksizlik belgesi ve geçerliliği dolan belge. Fazla ödenmiş cari uyarısı artık "Tüm cariler"e gider.
+
+**Dosyalar:** `supabase/migrations/018_santiye_sgk.sql`, `js/santiye-sgk.js` ve `js/santiye-isler.js` (saf), `js/santiye-ui.js`, `js/ui.js`, `js/store.js`, `js/defter-ui.js`, `js/denetim.js`, `js/asistan.js`, `tools/asistan-govde.ts` (asistan fonksiyonu yeniden üretildi), `css/style.css`, testler.
+
+**Doğrulama:** `npm test` 212 test geçti (10 yeni). `tests/rls_018_test.sql` yerel PostgreSQL'de: ikinci çalıştırma zararsız, hatalı kayıtlar ve yabancı kullanıcı reddedildi, günlük yazıldı. Tarayıcıda deneme modunda, bilgisayar ve telefon boyutunda, iki şantiyeyle 20 sekmenin hepsi gezildi: öteki şantiyenin kaydı hiçbirinde görünmedi. Belge yükleme, prim kaydı, fatura bağlama ve 018 yapılmamış hâl denendi. Canlı Supabase ile denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- Canlıya alma: önce 018 Supabase'de çalıştırılacak, sonra PR birleştirilecek. 018 olmadan da site çalışır, yalnız dosya ve belge bölümü kapalı kalır.
+- `asistan` fonksiyonu yeniden yüklenene kadar 24. kural yalnız panelde görünür.
+- Gerçek veri girişi: şantiyeler, Excel arşivi, faturaların şantiyeye bağlanması.
+- Hangi yılın birim maliyetinin kullanılacağı ve prim ödeme günü mali müşavire sorulacak.
+
 ## 2026-12-22 · Canlıdaki posta düzeltmesi depoya alındı
 **İstek:** Canlı `posta` fonksiyonu depodakinden yeniydi; depodan yeniden yüklenirse düzeltme kaybolurdu.
 

@@ -256,6 +256,7 @@ async function defterExcel(ctx, cari, santiyeId, d, oz) {
 /* ---------- Şantiyenin aylık yevmiye çizelgesi (Excel'deki "yömyeler" sayfası) ----------
    Her satır bir personelin o ayki yevmiyesidir ve doğrudan o kişinin carisine yazılır ("işlendi" diye ayrıca işaretlemeye gerek yok).
    Önceki ay çalışıp bu ay satırı olmayanlar soluk "taslak" satır olarak gelir; gün yazılınca kaydedilir. */
+export const yevmiyeSantiyesi = id => { ds.yevSantiye = id; };   // şantiye çalışma alanı kilitler
 export function yevmiyeCizelgesi(ctx) {
   const { veri, bugun } = ctx;
   const baslik = el('h1', {}, 'Aylık yevmiye çizelgesi');
@@ -266,7 +267,7 @@ export function yevmiyeCizelgesi(ctx) {
   const santiyeId = ds.yevSantiye, ay = ds.yevAy;
   const salt = veri.v16Yok ? 'Düzenleme için Supabase SQL Editor\'de supabase/migrations/016_cari_defter.sql bir kez çalıştırılmalı.' : null;
   const secim = el('div', { class: 'satir filtre' },
-    el('label', {}, 'Şantiye', el('select', { onchange: e => { ds.yevSantiye = e.target.value; ctx.ciz(); } }, [['', 'Seçin'], ...veri.santiyeler.map(s => [s.id, s.ad])].map(([v, y]) => el('option', { value: v, selected: v === santiyeId }, y)))),
+    ctx.kilit ? null : el('label', {}, 'Şantiye', el('select', { onchange: e => { ds.yevSantiye = e.target.value; ctx.ciz(); } }, [['', 'Seçin'], ...veri.santiyeler.map(s => [s.id, s.ad])].map(([v, y]) => el('option', { value: v, selected: v === santiyeId }, y)))),
     el('label', {}, 'Ay', el('input', { type: 'month', value: ay, onchange: e => { if (e.target.value) { ds.yevAy = e.target.value; ctx.ciz(); } } })),
     ctx.btn('‹ Önceki ay', () => { ds.yevAy = D.oncekiAy(ay); ctx.ciz(); }, 'kucuk'),
     ctx.btn('Sonraki ay ›', () => { const [y, m] = ay.split('-').map(Number); ds.yevAy = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; ctx.ciz(); }, 'kucuk'));

@@ -64,6 +64,11 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 - 017 (Gmail gibi posta kutusu, `js/posta-ui.js`): HTML posta güvenli çerçevede (betik çalışmaz, uzak resimler izinle; izleme pikseli engellenir), konuşma görünümü, ek önizleme (PDF sayfaları, resim) ve indirme, yanıtla / tümünü yanıtla / ilet, yeni posta (biçimlendirme, Cc/Bcc, sürükle bırak ek, kişi önerisi), otomatik taslak, gönderimi geri al, planlı gönderim, erteleme, etiketler, filtreler, Gmail arama komutları (`from:`, `to:`, `subject:`, `has:attachment`, `is:unread`, `label:`, `before:`, `older_than:`, `larger:`, `-` ve `OR`), klavye kısayolları (`c`, `j/k`, `e`, `#`, `r`, `a`, `f`, `g i` …). Saf çekirdek `js/posta-kutu.js`; gönderim fonksiyonda SMTP 465 ile, gönderilen posta Sent klasörüne de yazılır.
 - Kod: `js/posta-analiz.js` (kurallar), `js/posta-kutu.js` (konuşma, arama, filtre, HTML temizleme, yanıt taslağı), `js/posta-tarayici.js` (IMAP/SMTP çekirdeği), `tools/posta-govde.ts` → `node tools/posta-uret.mjs` → `supabase/functions/posta/index.ts`.
 
+## Şantiye çalışma alanı ve SGK dosyası (018)
+- Şantiyeler listesinden seçilen şantiyede yalnız o şantiyenin kayıtları görünür: özet ve bekleyen işler, cariler, SGK dosyası, taşeron ve işçi, çek ve daire, belgeler. Toplu görünümler menüde "Tüm şantiyeler" altındadır.
+- SGK dosyası: ruhsat başına dosya, belge kontrol listesi, asgari işçilik tahmini, aylık bildirge ve prim durumu, çalışan listesi. Sicil ve kimlik numarası tutulmaz.
+- Kod: `js/santiye-isler.js`, `js/santiye-sgk.js` (saf), `js/santiye-ui.js`. Araştırma: `docs/SGK_ARASTIRMASI.md`.
+
 ## Asistan (007)
 - Panelde Asistan sayfası: Claude (Anthropic API, Supabase `asistan` fonksiyonu) veriyi okuma araçlarıyla sorgular, kurallı denetimi çalıştırır, düzeltme önerisi ve geliştirme isteği yazar. Öneriler yalnız kullanıcı onayıyla panelden uygulanır; yazılabilir tablo/alanlar `js/asistan.js` içindeki YAZILIR listesindedir, silme yoktur.
 - Günlük denetim `js/denetim.js`: eksik ekstre, onay bekleyenler, tehlikeli ve IBAN değişikliği postaları, mükerrer harcama, şantiyeye bağlanmamış Germba harcaması, fazla ödenmiş cari, dekontsuz hareket. Panelde ve her sabah Telegram'da.
