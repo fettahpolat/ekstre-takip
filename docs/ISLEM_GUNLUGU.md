@@ -18,7 +18,7 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 **Açık işler / sonraki adımlar:**
 - `asistan` fonksiyonu (canlı ve depo) hâlâ yalnız `PANEL_ADRESI`'ndeki adreslere izin verir; site başka adresten açılırsa asistan sohbeti çalışmaz.
-- Canlıdaki `swift-endpoint`, `asistan`'ın yanlış adla yüklenmiş kopyası; silinmesine kullanıcı karar verecek.
+- (Kapandı, 2026-12-22) Canlıdaki `swift-endpoint`, `asistan`'ın yanlış adla yüklenmiş kopyasıydı. Kod, zamanlanmış görev, veritabanı ve son 24 saatin kayıtlarında kullanan bulunmadı; kullanıcı panelden sildi. Canlıda `posta`, `asistan`, `bildirim` kaldı, silme sonrası posta taraması çalıştı.
 
 ## 2026-12-22 · Cari defterinde satırları elle sıralama
 **İstek:** Açık işlerden "satır sırasını elle değiştirme (sürükle-bırak)".
