@@ -21,7 +21,8 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Doğrulama:** `npm test` 212 test geçti (10 yeni). `tests/rls_018_test.sql` yerel PostgreSQL'de: ikinci çalıştırma zararsız, hatalı kayıtlar ve yabancı kullanıcı reddedildi, günlük yazıldı. Tarayıcıda deneme modunda, bilgisayar ve telefon boyutunda, iki şantiyeyle 20 sekmenin hepsi gezildi: öteki şantiyenin kaydı hiçbirinde görünmedi. Belge yükleme, prim kaydı, fatura bağlama ve 018 yapılmamış hâl denendi. Canlı Supabase ile denenmedi.
 
 **Açık işler / sonraki adımlar:**
-- Canlıya alma: önce 018 Supabase'de çalıştırılacak, sonra PR birleştirilecek. 018 olmadan da site çalışır, yalnız dosya ve belge bölümü kapalı kalır.
+- (Kapandı, 2026-12-22) 018 kullanıcının onayıyla canlı Supabase'de çalıştırıldı; mevcut kayıt sayıları değişmedi.
+- Yeni ekranların canlıda görünmesi için PR birleştirilecek.
 - `asistan` fonksiyonu yeniden yüklenene kadar 24. kural yalnız panelde görünür.
 - Gerçek veri girişi: şantiyeler, Excel arşivi, faturaların şantiyeye bağlanması.
 - Hangi yılın birim maliyetinin kullanılacağı ve prim ödeme günü mali müşavire sorulacak.
