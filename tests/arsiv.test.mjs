@@ -158,3 +158,80 @@ test('şantiye tahmini dosya adından', () => {
   assert.equal(A.santiyeTahmin('Belen Ortak Gider.xlsx', s), 'a');
   assert.equal(A.santiyeTahmin('gider.xlsx', s), null);
 });
+
+const maasSayfa = [
+  ['Sıra Nu.', 'Yıl', 'Ay', 'Maaş', 'Açıklama'],
+  [1, 2025, 'Kasım', '40.000,00', null],
+  [2, 2025, 'Aralık', 40000, 'prim dahil'],
+  [3, null, 'Ocak', 45000.55, null],
+  [4, null, 'Şubat', null, null],
+  [5, null, '?', 45000, null],
+  [null, null, 'Toplam', 125000.55, null],
+];
+
+test('maaş tablosu: cari alacağı olarak ay ay aktarılır', () => {
+  const [b] = A.dosyaAyristir('Bekçi Deneme cari.xlsx', [{ ad: 'maaş', satirlar: maasSayfa }]);
+  assert.deepEqual([b.tur, b.cariModu, b.cariAd], ['maas', 'sabit', 'Bekçi Deneme cari']);
+  const r = A.blokKayitlari(b, { santiyeId: 's1', cariAd: 'Bekçi Deneme' });
+  assert.equal(r.kayitlar.length, 3);
+  assert.deepEqual(r.kayitlar.map(k => [k.cariAd, k.satir.donem, k.satir.tarih, k.satir.tutar]),
+    [['Bekçi Deneme', '2025-11', '2025-11-30', 40000], ['Bekçi Deneme', '2025-12', '2025-12-31', 40000], ['Bekçi Deneme', '2026-01', '2026-01-31', 45000.55]]);
+  const s = r.kayitlar[1].satir;
+  assert.deepEqual([r.kayitlar[1].tablo, s.santiye_id, s.tur, s.kategori, s.miktar, s.birim, s.birim_fiyat], ['cari_hareketleri', 's1', 'borc', 'Maaş', 1, 'ay', 40000]);
+  assert.match(s.aciklama, /prim dahil/);
+  assert.match(s.arsiv_anahtar, /^arsiv:[0-9a-f]{16}#1$/);
+  assert.deepEqual(r.uyarilar.map(u => u.satirNo), [6]);
+});
+
+test('maaş: Ad Soyad sütunu varsa her satır kendi carisine; aylık ödeme tablosu maaş sayılmaz', () => {
+  const [b] = A.dosyaAyristir('Deneme personel.xlsx', [{ ad: 'maaşlar 2025', satirlar: [
+    ['Sıra No', 'Ad Soyad', 'Ay', 'Aylık Maaş'], [1, 'Ali Deneme', 'Mayıs', 30000], [2, 'Veli Deneme', 'Mayıs', 30000]] }]);
+  assert.deepEqual([b.tur, b.cariModu], ['maas', 'satir']);
+  assert.deepEqual(A.blokKayitlari(b, {}).kayitlar.map(k => [k.cariAd, k.satir.donem]), [['Ali Deneme', '2025-05'], ['Veli Deneme', '2025-05']]);
+  const [o] = A.dosyaAyristir('Ali Deneme cari.xlsx', [{ ad: 'maaş', satirlar: [
+    ['Sıra No', 'Ay', 'Ödeme Yapan', 'Ödeme Alan', 'Tutar', 'Tarih'], [1, 'Mayıs', 'Germba', 'Ali Deneme', 30000, '05.06.2025']] }]);
+  assert.equal(o.tur, 'odeme');
+});
+
+test('harcama tablosu: kişiye iade edilecek harcama, Germba ödemesi ve eksi tutar aktarılmaz', () => {
+  const [b] = A.dosyaAyristir('Usta Deneme cari.xlsx', [{ ad: 'harcama tablosu', satirlar: [
+    ['Sıra Nu.', 'Ödeme yapan', 'Ödeme Alan', 'Tutar', 'Tarih', 'Ödeme tipi', 'Fatura Türü', 'Açıklama'],
+    [1, 'Usta Deneme', 'Petrol Deneme', '1.250,50', '03.02.2026', 'kredi kartı', null, 'mazot'],
+    [2, null, 'Market Deneme', 300, '04.02.2026', 'nakit', 'Resmi', null],
+    [3, 'Germba Vakıf', 'Market Deneme', 500, '05.02.2026', 'EFT', null, null],
+    [4, 'Usta Deneme', 'Market Deneme', -100, '05.02.2026', null, null, null],
+    [5, 'Usta Deneme', 'Market Deneme', 100, '?', null, null, null],
+    [null, null, 'Toplam', 1550.5],
+  ] }]);
+  assert.deepEqual([b.tur, b.cariModu, b.cariAd], ['harcama', 'sabit', 'Usta Deneme cari']);
+  const r = A.blokKayitlari(b, { santiyeId: 's1', cariAd: 'Usta Deneme' });
+  assert.equal(r.kayitlar.length, 2);
+  const [a, c] = r.kayitlar.map(k => k.satir);
+  assert.deepEqual([r.kayitlar[0].cariAd, a.tur, a.kategori, a.tutar, a.tarih, a.odeyen, a.alan, a.odeme_turu, a.fatura_turu, a.aciklama],
+    ['Usta Deneme', 'borc', 'Harcama', 1250.5, '2026-02-03', 'Usta Deneme', 'Petrol Deneme', 'kart', 'slip', 'mazot']);
+  assert.deepEqual([c.alan, c.fatura_turu, c.odeme_turu], ['Market Deneme', 'resmi', 'nakit']);
+  assert.ok(c.aciklama);
+  assert.deepEqual(r.uyarilar.map(u => u.satirNo), [4, 5, 6]);
+  // "satır" seçilse bile dükkân cari yapılmaz
+  assert.equal(A.blokKayitlari(b, { cariModu: 'satir', cariAd: 'Usta Deneme' }).kayitlar[0].cariAd, 'Usta Deneme');
+});
+
+test('harcama: tablonun üstündeki "Alacaklı" başlığı yalnız o bloğu etkiler; kategorili gider sayfası gider kalır', () => {
+  const bl = A.dosyaAyristir('Usta Deneme cari.xlsx', [{ ad: 'EFT', satirlar: [
+    ['ÖDEMELER', null, null, null, null, null, 'ALACAKLI'],
+    ['Sıra No', 'Ödeme yapan', 'Ödeme Alan', 'Tutar', 'Tarih', null, 'Sıra No', 'Tutar', 'Tarih', 'Açıklama'],
+    [1, 'Germba', 'Usta Deneme', 5000, '01.02.2026', null, 1, 750, '02.02.2026', 'yakıt'],
+  ] }]);
+  assert.deepEqual(bl.map(b => [b.tur, b.cariAd]), [['odeme', 'Usta Deneme cari'], ['harcama', 'Usta Deneme cari']]);
+  assert.equal(A.blokKayitlari(bl[1], {}).kayitlar[0].satir.tutar, 750);
+  const [g] = A.dosyaAyristir('Deneme.xlsx', [{ ad: 'şantiye harcama', satirlar: [
+    ['Sıra No', 'Ödeme yapan', 'Ödeme Alan', 'Ödeme Kategorisi', 'Tutar', 'Tarih'], [1, 'Germba', 'Opet', 'Yakıt', 100, '01.02.2026']] }]);
+  assert.equal(g.tur, 'gider');
+});
+
+test('cari adı: EFT, yömyeler gibi genel sayfa adları cari sayılmaz, kişi adı sayılır', () => {
+  const ad = sayfa => A.dosyaAyristir('Usta Deneme.xlsx', [{ ad: sayfa, satirlar: [['Sıra No', 'Yıl', 'Ay', 'Yömye Sayısı', 'Tutar'], [1, 2026, 'Ocak', 10, 100]] }])[0].cariAd;
+  for (const s of ['EFT', 'yömyeler', 'Yevmiye 2026', 'Asgari ödeme', 'Sayfa1']) assert.equal(ad(s), 'Usta Deneme', s);
+  assert.equal(ad('Can Deneme'), 'Can Deneme');
+  assert.equal(ad('Can Deneme yevmiye'), 'Can Deneme yevmiye');
+});

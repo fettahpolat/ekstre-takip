@@ -120,3 +120,12 @@ test('denetim: sabit ödeme, masraf listesi, cariye atanmamış banka hareketi, 
   assert.equal(denetle(v, '2026-12-16').some(x => /masraf listesi hazır/.test(x.baslik)), false);
   assert.ok(denetle(v, '2027-01-02').some(x => /21\.12\.2026-31\.12\.2026/.test(x.baslik)) === false);
 });
+
+test('denetim: şantiye SGK dosyası (biten inşaat, geçerliliği dolan belge)', () => {
+  const v = { santiyeler: [{ id: 's', ad: 'Deneme' }], sgk_dosyalari: [{ santiye_id: 's', ad: 'A blok', durum: 'bitti' }, { santiye_id: 's', ad: 'B blok', durum: 'acik' }],
+    santiye_belgeleri: [{ santiye_id: 's', gecerlilik: '2026-12-01' }, { santiye_id: 's', gecerlilik: '2027-06-01' }] };
+  const b = denetle(v, '2026-12-22').filter(x => x.konu === 'sgk');
+  assert.equal(b.length, 2);
+  assert.match(b[0].ayrinti, /Deneme: A blok/);
+  assert.match(b[1].baslik, /^1 şantiye belgesinin/);
+});

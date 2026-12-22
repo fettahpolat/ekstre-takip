@@ -63,7 +63,7 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   for (const [a, k] of cari) if (k < -100) {
     const [s, c] = a.split('|');
     const sa = (v.santiyeler || []).find(x => x.id === s)?.ad || '?', ca = (v.cariler || []).find(x => x.id === c)?.ad || '?';
-    ekle('orta', 'cari', `${ca} (${sa}): işten ${tl(-k)} fazla ödenmiş görünüyor`, 'İş/mal kaydı eksik girilmiş olabilir veya fazla ödeme yapılmış.', 'santiyeler');
+    ekle('orta', 'cari', `${ca} (${sa}): işten ${tl(-k)} fazla ödenmiş görünüyor`, 'İş/mal kaydı eksik girilmiş olabilir veya fazla ödeme yapılmış.', 'cariler');
   }
   // 7) Belgesiz para hareketleri (son 30 gün)
   const belgesiz = (v.para_hareketleri || []).filter(h => !h.belge_id && h.nasil !== 'nakit' && bg - gun(h.tarih) <= 30);
@@ -195,7 +195,16 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
     ucretsiz.slice(0, 5).map(h => `${cariAd(h.cari_id)} ${h.donem || tarihYaz(h.tarih)}`).join(' | ') + '. Ücret girilmezse carinin alacağı eksik görünür.', 'yevmiye');
   const eskiTarih = (v.cari_hareketleri || []).filter(h => h.tarih && h.tarih < '2000-01-01');
   if (eskiTarih.length) ekle('yuksek', 'defter', `${eskiTarih.length} cari satırının tarihi yanlış (2000 öncesi)`,
-    eskiTarih.slice(0, 5).map(h => `${cariAd(h.cari_id)} ${tarihYaz(h.tarih)} ${tl(kurus(h.tutar))}`).join(' | ') + '. Excel\'de tarih yazılmadan sayı girilince 1900 yılı çıkar; cari defterinden düzeltin.', 'santiyeler');
+    eskiTarih.slice(0, 5).map(h => `${cariAd(h.cari_id)} ${tarihYaz(h.tarih)} ${tl(kurus(h.tutar))}`).join(' | ') + '. Excel\'de tarih yazılmadan sayı girilince 1900 yılı çıkar; cari defterinden düzeltin.', 'cariler');
+
+  // 24) Şantiye SGK dosyası (018): biten inşaatın ilişiksizlik belgesi, geçerliliği biten belge
+  const santAd = id => (v.santiyeler || []).find(s => s.id === id)?.ad || '?';
+  const iliskisiz = (v.sgk_dosyalari || []).filter(d => d.durum === 'bitti');
+  if (iliskisiz.length) ekle('orta', 'sgk', `${iliskisiz.length} biten inşaatın SGK ilişiksizlik belgesi alınmadı`,
+    iliskisiz.slice(0, 5).map(d => `${santAd(d.santiye_id)}: ${d.ad}`).join(' | ') + '. Şantiyenin SGK dosyası sekmesinden takip edin.', 'santiyeler');
+  const gecerlilik = (v.santiye_belgeleri || []).filter(b => b.gecerlilik && gun(b.gecerlilik) - bg <= 15);
+  if (gecerlilik.length) ekle(gecerlilik.some(b => gun(b.gecerlilik) < bg) ? 'orta' : 'bilgi', 'sgk', `${gecerlilik.length} şantiye belgesinin geçerliliği doldu veya dolmak üzere`,
+    gecerlilik.slice(0, 5).map(b => `${santAd(b.santiye_id)} ${tarihYaz(b.gecerlilik)}`).join(' | ') + '. Belgeyi yenileyip şantiyenin SGK dosyasına yükleyin.', 'santiyeler');
 
   const sira = { yuksek: 0, orta: 1, bilgi: 2 };
   return b.sort((x, y) => sira[x.seviye] - sira[y.seviye]);

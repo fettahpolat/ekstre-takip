@@ -6,6 +6,73 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-22 · Şantiye çalışma alanı ve SGK dosyası (018)
+**İstek:** Şantiyeye tıklayınca şantiye listesi çıksın; seçilen şantiyede yalnız o şantiyenin bölümleri, SGK dosyası ve carileri olsun; araştırma yapılsın ve site kullanıma alınsın.
+
+**Yapılanlar:**
+- **Şantiyeler** sayfası yalnız şantiye kartlarını gösterir (kalan borç, bekleyen iş). Karta tıklayınca o şantiyenin alanı açılır: Özet, Cariler, SGK dosyası, Taşeron ve işçi, Çek ve daire, Belge ve malzeme.
+- Mantık: eski sayfalar yeniden yazılmadı. `ui.js`'teki `kilit` (şantiye kimliği) açıkken aynı sayfalar o şantiyeye kilitlenir: şantiye seçicisi gizlenir, yeni kayıt o şantiyeye yazılır, şirket geneli kayıtlar gösterilmez. Menüdeki "Tüm şantiyeler" grubu eski toplu görünümleri kilitsiz açar.
+- **SGK dosyası:** ruhsat başına dosya, belge kontrol listesi ve yükleme, asgari işçilik tahmini, aylık bildirge ve prim durumu, bordrodan çalışan listesi. Kurallar ve kaynaklar: `docs/SGK_ARASTIRMASI.md`.
+- **Faturalar:** süzülen faturalar topluca şantiyeye bağlanabilir (cariye borç yazmaz; cariye işlenmiş olan değişmez). "Şantiyesi seçilmemiş" süzgeci eklendi.
+- Denetim 24. kural: biten inşaatın ilişiksizlik belgesi ve geçerliliği dolan belge. Fazla ödenmiş cari uyarısı artık "Tüm cariler"e gider.
+
+**Dosyalar:** `supabase/migrations/018_santiye_sgk.sql`, `js/santiye-sgk.js` ve `js/santiye-isler.js` (saf), `js/santiye-ui.js`, `js/ui.js`, `js/store.js`, `js/defter-ui.js`, `js/denetim.js`, `js/asistan.js`, `tools/asistan-govde.ts` (asistan fonksiyonu yeniden üretildi), `css/style.css`, testler.
+
+**Doğrulama:** `npm test` 212 test geçti (10 yeni). `tests/rls_018_test.sql` yerel PostgreSQL'de: ikinci çalıştırma zararsız, hatalı kayıtlar ve yabancı kullanıcı reddedildi, günlük yazıldı. Tarayıcıda deneme modunda, bilgisayar ve telefon boyutunda, iki şantiyeyle 20 sekmenin hepsi gezildi: öteki şantiyenin kaydı hiçbirinde görünmedi. Belge yükleme, prim kaydı, fatura bağlama ve 018 yapılmamış hâl denendi. Canlı Supabase ile denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- (Kapandı, 2026-12-22) 018 kullanıcının onayıyla canlı Supabase'de çalıştırıldı; mevcut kayıt sayıları değişmedi.
+- Yeni ekranların canlıda görünmesi için PR birleştirilecek.
+- `asistan` fonksiyonu yeniden yüklenene kadar 24. kural yalnız panelde görünür.
+- Gerçek veri girişi: şantiyeler, Excel arşivi, faturaların şantiyeye bağlanması.
+- Hangi yılın birim maliyetinin kullanılacağı ve prim ödeme günü mali müşavire sorulacak.
+
+## 2026-12-22 · Canlıdaki posta düzeltmesi depoya alındı
+**İstek:** Canlı `posta` fonksiyonu depodakinden yeniydi; depodan yeniden yüklenirse düzeltme kaybolurdu.
+
+**Yapılanlar:**
+- Canlı sürüm (10) ile depo satır satır karşılaştırıldı; tek fark `cors()`. Canlıdaki hâli aynen `tools/posta-govde.ts`'e alındı, `node tools/posta-uret.mjs` ile `supabase/functions/posta/index.ts` üretildi. Artık canlıyla aynı (dosya sonundaki boş satır dışında).
+- Mantık: istek yapan adres yansıtılır, site başka alan adından açılınca da posta çalışır. Yetki adrese değil oturum anahtarına bağlıdır; jetonsuz istek 401 alır, çerez kullanılmaz.
+- `tools/posta-test/kutu-fntest.mjs`: adres yansıtma ve jetonsuz isteğin reddi için denetim eklendi.
+
+**Doğrulama:** `kutu-fntest.mjs` "HEPSİ GEÇTİ" (sahte IMAP/SMTP), `npm test` 202 test geçti. Canlıya yükleme yapılmadı, gerek yok.
+
+**Açık işler / sonraki adımlar:**
+- `asistan` fonksiyonu (canlı ve depo) hâlâ yalnız `PANEL_ADRESI`'ndeki adreslere izin verir; site başka adresten açılırsa asistan sohbeti çalışmaz.
+- (Kapandı, 2026-12-22) Canlıdaki `swift-endpoint`, `asistan`'ın yanlış adla yüklenmiş kopyasıydı. Kod, zamanlanmış görev, veritabanı ve son 24 saatin kayıtlarında kullanan bulunmadı; kullanıcı panelden sildi. Canlıda `posta`, `asistan`, `bildirim` kaldı, silme sonrası posta taraması çalıştı.
+
+## 2026-12-22 · Cari defterinde satırları elle sıralama
+**İstek:** Açık işlerden "satır sırasını elle değiştirme (sürükle-bırak)".
+
+**Yapılanlar:**
+- Satır başındaki ⠿ tutamağı fareyle veya parmakla sürüklenir; Alt+↑ / Alt+↓ de taşır. Kilitli (🔒) satır da taşınır, içeriği değişmez. "Tarih sırasına dön" düğmesi elle sırayı siler.
+- Sıra kayıtlara değil `ayarlar` tablosuna yazılır: `defter_sira:<cari>:<şantiye>:<bölüm>` → satır kimlikleri listesi. Yeni veritabanı geçişi yok; işlem günlüğüne satır düşmez, tutarlar etkilenmez.
+- `js/defter.js`: `siraAnahtari`, `elleSirala` (yeni satırlar sona, silinenler yok sayılır), `siraTasi`. `js/izgara.js`: isteğe bağlı `tasi` (pointer olayları, kenarda kendiliğinden kaydırma, Esc). `js/defter-ui.js`, `css/style.css`, `js/ui.js` (`defterCtx`'e `ayarYaz`).
+- Excel'e indir ve yazdırma da elle verilen sırayı kullanır.
+
+**Doğrulama:** `npm test` 202 test geçti (1 yeni). Tarayıcıda deneme modunda masaüstü ve telefon (dokunma): taşıma, kilitli satır, Esc, klavye, listeyi kaydırarak sona taşıma, sayfa yenileme, yeni satır, tarih sırasına dönme. Sayfa hatası yok. Canlı Supabase ile denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- Tetikleyicinin silip yeniden yazdığı satır (ör. asgari ödemesi değişince) yeni kimlik alırsa listede sona düşer.
+- Aylık yevmiye çizelgesinde elle sıralama yok.
+
+## 2026-12-22 · Arşivden aktarıma maaş ve harcama tabloları
+**İstek:** Açık işlerden "Excel aktarımına maaş ve harcama (alacaklı) blok türleri".
+
+**Yapılanlar:**
+- `js/arsiv-aktar.js`: iki yeni blok türü. **Maaş** → `cari_hareketleri` `tur=borc`, `kategori=Maaş`, `donem`, 1 ay × tutar, tarih ay sonu ("Ad Soyad" sütunu varsa her satır kendi carisine). **Harcama** → `tur=borc`, `kategori=Harcama`, `odeyen`=kişi, `alan`=dükkân, belge boşsa `slip`; cari her zaman harcamayı yapan kişidir.
+- Tanıma: "Maaş / Aylık maaş / Aylık ücret" sütunu veya "maaş" adlı sayfa (ödeme yapan sütunu yoksa); "harcama" adlı sayfa, tablonun üstündeki "Alacaklı / Harcama" başlığı veya "Alacaklı" sütunu (kategori sütunu yoksa). Kategorili gider sayfası ortak gider kalır.
+- Aktarılmayanlar (nedeni listelenir): okunamayan ay, eksi tutar, tarihsiz harcama, ödemesini Germba'nın yaptığı harcama.
+- Düzeltme: "EFT", "yömyeler", "Asgari ödeme" gibi genel sayfa adları artık cari adı sanılmaz; ad dosya adından gelir.
+- `js/ui.js`: yeni türlerin cari ve yıl alanları, yeni kişi `personel` türüyle açılır, 016 yoksa açık hata.
+
+**Doğrulama:** `npm test` 201 test geçti (`tests/arsiv.test.mjs`'e 5 yeni). Tarayıcıda deneme modunda uydurma .xlsx ile: 4 tablo tanındı, 6 kayıt aktarıldı, cari kalanı doğru, sayfa hatası yok. Gerçek arşiv dosyasıyla denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- Gerçek bir cari dosyasıyla sütun adları kontrol edilmeli.
+- 016 ve 017'nin canlı adımları tamam (2026-12-22'de bakıldı: tablolar, `asistan` ve `posta` fonksiyonları canlıda, kod `main`'de).
+- Canlıdaki `posta` fonksiyonunun `cors()` bölümü depodakinden yeni (istek yapan adresi yansıtır). Depodan yeniden yüklenirse bu düzeltme kaybolur; önce `tools/posta-govde.ts`'e alınmalı.
+
 ## 2026-12-19 · 017 Gmail gibi posta kutusu (okuma, yanıt, gönderim, taslak, planlı, etiket, filtre)
 **İstek:** Gmail gibi bir posta kutusu; postalar görüntülenmiyor; birebir Gmail gibi, bütün özellikleriyle.
 

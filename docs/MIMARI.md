@@ -20,7 +20,7 @@ Bu belge, sisteme yeni bir modül ekleyecek kişinin (yazılımcı veya yapay ze
 1. **Tek asıl kayıt.** Para hareketinin asıl kaydı bir yerde tutulur. Cari borcu için asıl kayıt `cari_hareketleri`'dir. Hakediş, asgari bordro, çek, banka dağıtımı gibi kaynaklar cariye **tetikleyiciyle** satır yazar (`kaynak = <tür>:<id>`); bu satırlar arayüzde kilitlidir, kaynağından düzenlenir.
 2. **Hesaplanan değer saklanmaz.** Kalan borç, kümülatif, özet her açılışta satırlardan hesaplanır (Excel'deki `=SUM`, `=E6*F6` formüllerinin karşılığı).
 3. **Kuruşla hesap.** Tutarlar `Math.round(x * 100)` ile tam sayıya çevrilip toplanır; kuruş kaybı olmaz.
-4. **Her değişiklik günlüğe.** `islem_gunlugu` (016): `cari_hareketleri`, `bordro`, `hakedisler`, `cariler` tablolarındaki ekle/değiştir/sil, eski ve yeni değerle, tetikleyiciyle yazılır. Kullanıcı yalnız okuyabilir. Geri alma da yeni bir işlem olarak günlüğe düşer.
+4. **Her değişiklik günlüğe.** `islem_gunlugu` (016): `cari_hareketleri`, `bordro`, `hakedisler`, `cariler`, `sgk_dosyalari`, `santiye_belgeleri` tablolarındaki ekle/değiştir/sil, eski ve yeni değerle, tetikleyiciyle yazılır. Kullanıcı yalnız okuyabilir. Geri alma da yeni bir işlem olarak günlüğe düşer.
 5. **Gizlilik.** IBAN, TC kimlik, kart, vergi/SGK sicil numarası hiçbir sütuna, nota, teste veya belgeye yazılmaz. Testler yalnız uydurma veriyle yazılır.
 6. **Geriye uyum.** Her geçiş (`supabase/migrations/NNN_*.sql`) ikinci kez çalıştırılabilir, mevcut veriye dokunmaz. Geçiş çalıştırılmadıysa arayüz çökmez: `store.js` `vNNYok` bayrağı koyar, sayfa uyarı gösterip salt okunur kalır.
 7. **Gayri resmi kayıt** kümülatife girer, resmi rapor ve listelere (masraf listesi, fatura) asla girmez.
@@ -40,7 +40,13 @@ Kullanıcı hücreye yazar ─► izgara.js (klavye, yapıştırma, odak)
 ```
 - Bölümler: `odeme` (tur odeme), `is` (tur borc; Yevmiye/Maaş/Metraj/Diğer iş), `harcama` (tur borc, kategori "Harcama"), `asgari` (bordro tablosu).
 - Yeni satır, zorunlu alanlar dolana kadar tarayıcıda **taslak** kalır; dolunca kaydedilir.
+- Satır sırası: varsayılan tarih/ay; elle sıralanırsa `ayarlar` tablosunda `defter_sira:<cari>:<şantiye>:<bölüm>` listesi (`elleSirala`, `siraTasi`). Kayıtlara sıra sütunu eklenmez.
 - Excel'den yapıştırma `yapistirCoz`: başlık satırı varsa sütun adına göre eşler (eş anlamlılar `BASLIK` tablosunda).
+
+## Şantiye çalışma alanı (018)
+- `sayfa = ['santiye', id, sekme]` iken `ciz()` → `kilitUygula()` `kilit` değişkenini o şantiyeye kurar ve sayfa durumlarındaki `santiyeId`'leri eşitler. Sekme düzeni `js/santiye-isler.js` `SEKMELER`'dedir; anahtarlar `SAYFA` ile aynıdır.
+- `git('bordro')` şantiye içindeyken o şantiyenin sekmesine gider; `menudenGit('bordro')` şantiyeden çıkıp toplu görünümü açar.
+- Şantiyeyle ilgili yeni sayfa: şantiye seçicisini `kilit` varken gizleyin, listeyi `kilitUyar` ile süzün, `SEKMELER`'e ekleyin. `form()` içindeki `santiye_id` alanı kilitliyken kendiliğinden gizlenir ve doldurulur.
 
 ## Yeni modül eklerken kontrol listesi
 1. `supabase/migrations/` altında sıradaki numarayla geçiş; RLS `yalniz_sahip`; gerekiyorsa `gunluk` tetikleyicisini yeni tabloya da bağlayın (`016_cari_defter.sql` sonundaki döngü).

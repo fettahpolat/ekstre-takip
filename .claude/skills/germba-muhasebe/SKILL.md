@@ -78,6 +78,7 @@ Tüm tablolar "Sıra Nu." ile başlar; tutar, tarih, açıklama hep vardır. Aç
 - Şantiyede cariye tıklayınca ilk sekme **Cari defteri (Excel gibi)**: Ödemeler · Yevmiye ve işler · Harcamalar (iade edilecek) · Asgari ücret · İşlem geçmişi. Hücre hücre düzenlenir, Excel'den Ctrl+V ile yapıştırılır (başlık satırı eşlenir), Excel'e indirilir.
 - Asıl kayıt `cari_hareketleri`: ödeme `tur=odeme`; yevmiye/maaş/metraj `tur=borc` + `kategori` (Yevmiye/Maaş/Metraj/Diğer iş) + `donem` (YYYY-AA), `kalem`, `miktar`, `birim`, `birim_fiyat` (tutar = miktar × birim fiyat); harcama `tur=borc`, `kategori=Harcama`, `odeyen`=kişi; `alan` = ödemeyi fiilen alan. Asgari `bordro` tablosunda; ödendi olunca tetikleyici cariye ödeme yazar.
 - Kalan = alacak − ödenen, yönüyle ("Germba'nın borcu" / "fazla ödenmiş"); Excel'deki ABS() kullanılmaz. Eksi tutar girilmez: kişi bizim yerimize başkasına ödediyse "Harcamalar"a yazılır.
+- Satırlar ⠿ tutamağıyla elle sıralanabilir; sıra yalnız görünümdür (`ayarlar`), hesabı etkilemez.
 - **Aylık yevmiye çizelgesi** sayfası şantiyenin "yömyeler" sayfasıdır; satır doğrudan kişinin carisine yazılır ("işlendi" işaretine gerek yok).
 - Her değişiklik `islem_gunlugu`'na tetikleyiciyle yazılır (geri alınabilir, silinemez).
 - Kod: `js/defter.js` (saf), `js/izgara.js` (ızgara), `js/defter-ui.js` (sayfa). Mimari: `docs/MIMARI.md`.
@@ -88,10 +89,11 @@ Tüm tablolar "Sıra Nu." ile başlar; tutar, tarih, açıklama hep vardır. Aç
 - Mimari: saf çekirdek (`js/*-hesap.js`, `js/defter.js`) + kayıt adaptörü (`js/store.js`) + arayüz (`js/*-ui.js`); yeni sayfa için `ui.js`'e yalnız SAYFA ve MENU satırı eklenir.
 
 ## Otomasyonda nasıl karşılanır
-Sitede var olanlar: para hareketleri, cari, gelen kutusu (WhatsApp/dekont/Excel), sohbet arama, dekont okuma (OCR), ekstre PDF, şantiye carileri (004-005), posta (006, 010), asistan ve günlük denetim (007), faturalar (008), puantaj ve yemek (009), ortak gider-hakediş-asgari-kümülatif (011), çek-daire-vergi (012), masraf-tesellüm-banka-yapı denetim (013), Excel arşivinden aktarım (014), cari kartı (015), cari defteri ve işlem günlüğü (016), Gmail gibi posta kutusu (017: okuma, yanıt, gönderim, taslak, planlı, etiket, filtre).
+Sitede var olanlar: para hareketleri, cari, gelen kutusu (WhatsApp/dekont/Excel), sohbet arama, dekont okuma (OCR), ekstre PDF, şantiye carileri (004-005), posta (006, 010), asistan ve günlük denetim (007), faturalar (008), puantaj ve yemek (009), ortak gider-hakediş-asgari-kümülatif (011), çek-daire-vergi (012), masraf-tesellüm-banka-yapı denetim (013), Excel arşivinden aktarım (014), cari kartı (015), cari defteri ve işlem günlüğü (016), Gmail gibi posta kutusu (017: okuma, yanıt, gönderim, taslak, planlı, etiket, filtre), şantiye çalışma alanı ve SGK dosyası (018).
+Şantiye çalışma alanı: Şantiyeler listesinden seçilen şantiyede yalnız o şantiyenin cari, bordro, taşeron, çek, daire ve belgeleri görünür. SGK dosyası yapı ruhsatı başına açılır; taşeron ayrı dosya açmaz, ana dosyada alt işveren olur. Asgari işçilik tahmini m² × birim maliyet × oranın %75'idir ve mali müşavire onaylatılır. Kurallar ve kaynaklar: `docs/SGK_ARASTIRMASI.md`.
 Posta kutusunda: muhasebe ekleri (fatura, dekont, ekstre) taramada belge arşivine ve Aktarım onayına düşer; tehlikeli posta karantinada kalır, bağlantıları ve resimleri kapalıdır. Banka/IBAN değişikliği bildiren posta yanıtlanmadan önce telefonla teyit edilir. Gönderilen postaya IBAN ve kimlik numarası elle yazılır, sisteme (taslak, filtre, etiket adı) kaydedilmez.
 Yeni modül eklerken:
-- Supabase'de yeni migration sıradaki numarayla (017, 018...), RLS "yalniz_sahip"; para tablosuysa `gunluk` tetikleyicisi bağlanır.
+- Supabase'de yeni migration sıradaki numarayla (018, 019...), RLS "yalniz_sahip"; para tablosuysa `gunluk` tetikleyicisi bağlanır.
 - Hesaplar saf JS dosyasında, kuruşla; testler `npm test`.
 - Her modül günlük denetime bir kural ekler (vadesi gelen çek, ayın 25'i yapılandırma, eksik dekont vb.).
-- Excel'den aktarım için yukarıdaki sütun adları eşleştirme anahtarıdır.
+- Excel'den aktarım için yukarıdaki sütun adları eşleştirme anahtarıdır. Arşivden aktar sayfası maaş (`kategori=Maaş`) ve harcama / alacaklı (`kategori=Harcama`) tablolarını da tanır; ödemesini Germba'nın yaptığı harcama kişiye alacak yazılmaz.

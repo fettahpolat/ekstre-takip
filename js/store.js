@@ -1,8 +1,9 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { sadelestir } from './belge.js';
 // Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir
-export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar', 'belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'postalar', 'faturalar', 'cari_hareketleri', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
-const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri']);
+export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar', 'belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'postalar', 'faturalar', 'cari_hareketleri', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
+const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri']);
+const V18 = new Set(['sgk_dosyalari', 'santiye_belgeleri']);   // 018_santiye_sgk.sql
 const V11 = new Set(['hakedisler', 'bordro']);   // 011_asama1.sql
 const V13 = new Set(['tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri']);   // 013_asama3.sql
 const V12 = new Set(['cekler', 'daireler', 'taksitler', 'vergi_odemeleri']);   // 012_asama2.sql
@@ -49,6 +50,7 @@ export async function hepsiniOku() {
     for (let i = 0; ; i += 1000) {   // sunucu sayfa başına en çok 1000 satır verir
       const r = await sb.from(t).select('*').order('id').range(i, i + 999);
       // 002 güncellemesi yapılmadıysa yeni tablolar yoktur; eski özellikler çalışmaya devam etsin, ekran uyarı göstersin
+      if (r.error && V18.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v18Yok = true; break; }
       if (r.error && V13.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v13Yok = true; break; }
       if (r.error && V12.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v12Yok = true; break; }
       if (r.error && V11.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v11Yok = true; break; }
@@ -76,7 +78,7 @@ export async function hepsiniOku() {
   return v;
 }
 /* İşlem günlüğü (016): canlıda veritabanı tetikleyicisi yazar (islem_gunlugu); deneme modunda aynı biçimde burada tutulur. */
-export const GUNLUKLU = new Set(['cari_hareketleri', 'bordro', 'hakedisler', 'cariler']);
+export const GUNLUKLU = new Set(['cari_hareketleri', 'bordro', 'hakedisler', 'cariler', 'sgk_dosyalari', 'santiye_belgeleri']);
 function gunlukYaz(tablo, islem, eski, yeni) {
   if (!GUNLUKLU.has(tablo)) return;
   const v = yerel(); v.islem_gunlugu ||= [];
@@ -132,9 +134,13 @@ export async function sil(tablo, id) {
       const b = v.belgeler.find(x => x.id === id);
       for (const h of v.para_hareketleri) if (h.belge_id === id) h.belge_id = null;
       for (const g of v.gelen_kutusu) if (g.belge_id === id) g.belge_id = null;
+      for (const g of v.santiye_belgeleri || []) if (g.belge_id === id) g.belge_id = null;
       if (b) await dosyaSil(b.yol);
     }
     if (tablo === 'santiyeler' && v.cari_hareketleri.some(x => x.santiye_id === id)) throw new Error('Bu şantiyede cari hareketi var; önce onları silin.');
+    if (tablo === 'santiyeler' && [...(v.sgk_dosyalari || []), ...(v.santiye_belgeleri || [])].some(x => x.santiye_id === id)) throw new Error('Bu şantiyenin SGK dosyası veya belgesi var; önce onları silin.');
+    if (tablo === 'sgk_dosyalari' && (v.santiye_belgeleri || []).some(x => x.sgk_dosya_id === id)) throw new Error('Bu SGK dosyasına bağlı belgeler var; önce onları silin.');
+    if (tablo === 'cariler') for (const g of v.santiye_belgeleri || []) if (g.cari_id === id) g.cari_id = null;
     if (tablo === 'cariler' && v.cari_hareketleri.some(x => x.cari_id === id)) throw new Error('Bu cariye ait hareket var; önce onları silin.');
     if (tablo === 'santiyeler' && [...(v.puantaj || []), ...(v.yemek_kayitlari || [])].some(x => x.santiye_id === id)) throw new Error('Bu şantiyede puantaj veya yemek kaydı var; önce onları silin.');
     if (tablo === 'isciler' && (v.puantaj || []).some(x => x.isci_id === id)) throw new Error('Bu işçinin puantajı var; silmek yerine pasif yapın.');

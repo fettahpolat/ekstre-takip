@@ -180,6 +180,12 @@ Panelde **Puantaj ve yemek** sayfası. İşçileri bir kez eklersiniz (ad, kateg
 1. Supabase > **SQL Editor**: `supabase/migrations/009_puantaj_yemek.sql` (008'den sonra). Yalnız yeni tablo ekler.
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (sabah denetimine yemek hatırlatması eklendi). Güncellenmezse hatırlatma yalnız panelde görünür.
 
+### Şantiye çalışma alanı ve SGK dosyası (018 güncellemesi)
+Menüde **Şantiyeler**'e tıklayınca şantiye listesi, bir şantiyeye tıklayınca yalnız o şantiyenin bölümleri açılır.
+1. Supabase > **SQL Editor**: `supabase/migrations/018_santiye_sgk.sql` (017'den sonra). Yalnız iki yeni tablo ekler; mevcut veriye dokunmaz. Yapılmazsa SGK dosyası ve belge bölümü kapalı kalır, geri kalanı çalışır.
+2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (ilişiksizlik ve belge geçerliliği uyarısı). Güncellenmezse uyarı yalnız panelde görünür.
+3. Başlangıç: şantiyeleri ekleyin; şantiyede **Belge ve malzeme > Excel'den aktar** ile eski dosyaları alın; **Faturalar** sayfasında firmaya göre süzüp faturaları şantiyeye bağlayın; **SGK dosyası**'nı açıp belgeleri yükleyin.
+
 ### Posta kutusu: Gmail gibi okuma, yazma, gönderme (017 güncellemesi)
 Posta sayfası Gmail benzeri bir posta kutusu oldu: postalar HTML olarak (güvenli çerçevede) görünür, konuşmalar bir arada açılır, ekler önizlenir, siteden yanıt, iletme ve yeni posta gönderilir, taslak, planlı gönderim, erteleme, etiket ve filtre vardır.
 1. Supabase > **SQL Editor**: `supabase/migrations/017_posta_kutu.sql` (016'dan sonra). Yalnız `postalar` tablosuna sütun ekler; mevcut postalara dokunmaz. Yapılmazsa okuma çalışır ama etiket, taslak, planlı ve ertelenen klasörleri gizlenir.

@@ -213,3 +213,25 @@ test('günlük denetim: ücretsiz yevmiye ve 1900 tarihi', async () => {
   assert.match(b.find(x => x.seviye === 'yuksek').baslik, /tarihi yanlış/);
   assert.match(b.find(x => x.seviye === 'orta').ayrinti, /Ali Usta 2026-11/);
 });
+
+test('elle sıralama: anahtar, sıra uygulama ve satır taşıma', () => {
+  assert.equal(D.siraAnahtari({ cariId: 'c1', santiyeId: 's1', bolum: 'odeme' }), 'defter_sira:c1:s1:odeme');
+  const l = ['a', 'b', 'c', 'd'].map(id => ({ id }));
+  const ids = x => x.map(y => y.id).join('');
+  // liste yoksa veya boşsa tarih sırası korunur, girdi değişmez
+  assert.equal(ids(D.elleSirala(l, null)), 'abcd');
+  assert.equal(ids(D.elleSirala(l, [])), 'abcd');
+  // listede olmayan yeni satırlar kendi aralarındaki sırayla sona gelir; silinmiş ve tekrar eden kimlikler yok sayılır
+  assert.equal(ids(D.elleSirala(l, ['c', 'silinmis', 'a', 'c'])), 'cabd');
+  assert.equal(ids(l), 'abcd');
+  assert.deepEqual(D.siraTasi(['a', 'b', 'c', 'd'], 'a', 'c', true), ['b', 'c', 'a', 'd']);
+  assert.deepEqual(D.siraTasi(['a', 'b', 'c', 'd'], 'a', 'c', false), ['b', 'a', 'c', 'd']);
+  assert.deepEqual(D.siraTasi(['a', 'b', 'c', 'd'], 'd', 'a', false), ['d', 'a', 'b', 'c']);
+  assert.deepEqual(D.siraTasi(['a', 'b', 'c'], 'a', 'b', true), ['b', 'a', 'c']);   // bir alta
+  assert.deepEqual(D.siraTasi(['a', 'b', 'c'], 'c', 'b', false), ['a', 'c', 'b']);   // bir üste
+  // değişiklik yoksa veya kimlik bulunamazsa null
+  assert.equal(D.siraTasi(['a', 'b', 'c'], 'a', 'a', true), null);
+  assert.equal(D.siraTasi(['a', 'b', 'c'], 'a', 'b', false), null);
+  assert.equal(D.siraTasi(['a', 'b', 'c'], 'x', 'b', false), null);
+  assert.equal(D.siraTasi(['a', 'b', 'c'], 'a', 'x', false), null);
+});
