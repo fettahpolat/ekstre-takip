@@ -14,3 +14,9 @@ Germba İnşaat'ın ön muhasebe sitesi. Statik site (derleme yok) + Supabase. A
 - Hesaplar saf dosyada ve kuruşla; `npm test` geçmeden iş bitmiş sayılmaz. Veritabanı değişikliği sıradaki numarayla `supabase/migrations/NNN_*.sql`, ikinci kez çalıştırılabilir; `tests/rls_NNN_test.sql` yerel PostgreSQL ile denenir.
 - `js/denetim.js` veya `js/asistan.js` değişirse: `node tools/asistan-uret.mjs`.
 - `js/config.js` canlı Supabase adresini taşır; tarayıcı denemesi için config'i boş bir kopyada çalıştırın (deneme modu), asıl dosyayı değiştirmeyin.
+
+## Yerel modellerle çalışma (Ollama)
+Kullanıcının kuralı: Claude orkestratördür; geliştirme işlerini parçalara böler, parçaları kullanıcının bilgisayarındaki Ollama modellerine yazdırır, çıktıyı okuyup `npm test` ve yukarıdaki kurallarla denetler, sonra birleştirir.
+- Araç: `node tools/yerel-model.mjs --gorev gorev.md --dosya js/x.js --cikti cevap.md` (`--liste` kurulu modelleri gösterir; `OLLAMA_HOST`, `YEREL_MODEL`). Yerel modelin cevabı depoya doğrudan yazılmaz.
+- Yerel modele küçük ve sınırlı işler verilir (tek dosya, test, belge, çeviri); para hesabı, güvenlik, veritabanı ve RLS değişikliği Claude tarafından denetlenmeden birleştirilmez.
+- Ollama yalnız kullanıcının bilgisayarında çalışır: bulut oturumunda bilgisayar bağlı değilse (Remote Control) bu araç çalışmaz.

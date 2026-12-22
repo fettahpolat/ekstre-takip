@@ -6,6 +6,17 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-22 · Yerel modellerle (Ollama) orkestratör çalışma düzeni
+**İstek:** Claude orkestratör gibi çalışsın, projeyi geliştirmek için işleri yerel modellere (kullanıcının bilgisayarındaki Ollama) versin.
+
+**Yapılanlar:** `tools/yerel-model.mjs`: görev dosyası ve ilgili dosyalarla Ollama'nın `/api/chat` ucuna istek atar, proje kurallarını sistem metni olarak verir, cevabı dosyaya yazar; `--liste` ile modelleri gösterir, Ollama kapalıysa sade hata verir. `CLAUDE.md`'ye çalışma kuralı eklendi.
+
+**Doğrulama:** Sahte Ollama sunucusuyla `--liste` ve görev çalıştırma denendi; Ollama yokken hata iletisi kontrol edildi. Gerçek modelle denenmedi (bulut oturumunda kullanıcının bilgisayarı bağlı değil).
+
+**Önceki işin durumu:** Posta fonksiyonu v10 doğru kodla yüklendi; tarayıcı istekleri 200, zamanlayıcı taraması çalışıyor (gönderilmiş klasöründen 124 posta alındı).
+
+**Açık işler:** Kullanıcının bilgisayarı bağlanınca kurulu modellere bakılıp (`--liste`) gerçek bir görevle denenmeli. Asistan fonksiyonu hâlâ eski sürüm (v9); CORS düzeltmesi için güncellenmeli.
+
 ## 2026-12-19 · Posta ve asistan: "fonksiyon bulunamadı" hatası (CORS)
 **İstek:** Posta fonksiyonu güncellendikten sonra "İçerik getirilemedi: posta fonksiyonu Supabase'de bulunamadı veya kurulmamış" hatası.
 
