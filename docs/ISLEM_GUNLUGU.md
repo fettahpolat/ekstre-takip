@@ -6,6 +6,25 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-23 · Faturayı şantiyelere bölme, çift kayıt önleme (022)
+**İstek:** Gece boyu geliştirme, 3. tur.
+
+**Yapılanlar:**
+- Dosyası yüklenmiş fatura, dosya yeniden yüklenmeden cariye işlenir (tek tek ya da toplu).
+- Bir fatura birden çok şantiyeye bölünür; payların toplamı kuruşu kuruşuna tutmalıdır.
+- **Hata düzeltildi:** adı iki türlü yazılmış aynı firma (aynı vergi numarası) Fatura firmaları ekranında iki kez çıkıyor, iki cari açılabiliyordu.
+- **Hata düzeltildi:** işleme yarıda kalıp yeniden denenince fatura cariye iki kez yazılabiliyordu; veritabanı da engeller (022).
+- "Yalnız dosyaları kaydet" seçilen şantiyeyi artık saklar. Yeni açılan cariye tür ve gider kalemi kendiliğinden yazılır.
+- Toplu işlemede ekranda ilerleme görünür.
+- Denetime 26. kural: işlenmiş faturanın tutarı caridekiyle tutmuyorsa uyarır.
+
+**Dosyalar:** `js/fatura-islem.js`, `js/fatura.js`, `js/firma.js`, `js/ui.js`, `js/store.js`, `js/denetim.js`, `css/style.css`, `supabase/migrations/022_fatura_tek.sql`, `tests/fatura-islem.test.mjs`, `tests/rls_022_test.sql`.
+
+**Doğrulama:** `npm test` geçti; 022 yerel PostgreSQL'de denendi, canlıya uygulandı. Tarayıcıda uydurma XML ile kaydetme, toplu işleme, bölme ve hatalı bölmenin reddi denendi.
+
+**Açık işler / sonraki adımlar:**
+- Gerçek EDM arşiviyle ilk yükleme kullanıcı tarafından yapılacak.
+
 ## 2026-12-23 · Patron paneli, borç yaşları, aylık rapor, baskı düzeltmesi (021)
 **İstek:** Gece boyu geliştirme, 2. tur.
 

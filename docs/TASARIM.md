@@ -28,6 +28,7 @@ Amaç: bir inşaatın parasını, ilk bütçeden daire satışına kadar tek yer
 - **Nakit akışı** yalnız vadesi bilinen kayıtları sayar. Çekle ödenecek taksit çekten sayılır. Geciken çıkış ilk haftadan düşer, geciken giriş katılmaz.
 - **Kapalı ay:** o şantiyenin cari kaydında şantiye, cari, tarih, tür ve tutar değişmez; ekleme ve silme olmaz. Kuralı veritabanı korur (`kapali_ay_koru`), arayüz değil. Kart harcamasından türeyen satırlar `islemler` tablosundadır, kilitlenmez; değişirse kapanışta "Sonradan değişti" görünür.
 - **KDV hazırlığı:** yalnız 0015 kodlu vergi KDV'dir. Gelen faturanın KDV'si tam indirilir, bizim kestiğimiz tevkifat KDV 2 olarak ayrıca görünür; giden faturada kesilen tevkifat hesaplanandan düşer. Tutarı bilinmeyen ve dövizli fatura toplama girmez, uyarılır. Beyanname değildir.
+- **Fatura cariye bir kez yazılır.** Şantiyelere bölünebilir; payların toplamı ödenecek tutara eşittir. Veritabanı aynı faturayı aynı şantiyeye ikinci kez almaz.
 - **Borç yaşı:** ödeme en eski borçtan düşülür. Aynı carinin şantiyeleri birlikte netleşir; şantiye içinde yalnız oradaki hesap sayılır.
 - **Malzeme fiyatı** = satır tutarı / miktar (KDV hariç, iskonto düşülmüş).
 - **Mutabakat** gerçek hesaptır, gayri resmi ödeme de düşülür; resmi dosyaya konmaz.
