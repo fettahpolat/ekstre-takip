@@ -54,11 +54,24 @@ async function calistir(f) { try { await f(); } catch (e) { alert('Hata: ' + e.m
 function tablo(basliklar, satirlar, { sayisal = [], tikla, bos = 'Kayıt yok.', alt } = {}) {
   if (!satirlar.length) return kutu(el('span', { class: 'soluk' }, bos));
   const td = (c, i) => el('td', { class: sayisal.includes(i) ? 's' : null }, c ?? '—');
-  return el('div', { class: 'tablo' }, el('table', {},
+  const satirYap = (s, j) => el('tr', tikla ? { class: 'tikla', tabIndex: 0, onclick: () => tikla(j), onkeydown: e => e.key === 'Enter' && tikla(j) } : {}, (typeof s === 'function' ? s() : s).map(td));   // satır fonksiyonsa ancak çizilirken hazırlanır
+  const uzun = satirlar.length > TABLO_ILK + 50, govde = el('tbody', {}, (uzun ? satirlar.slice(0, TABLO_ILK) : satirlar).map(satirYap));
+  const kap = el('div', { class: 'tablo' }, el('table', {},
     el('thead', {}, el('tr', {}, basliklar.map((b, i) => el('th', { class: sayisal.includes(i) ? 's' : null }, b)))),
-    el('tbody', {}, satirlar.map((s, j) => el('tr', tikla ? { class: 'tikla', tabIndex: 0, onclick: () => tikla(j), onkeydown: e => e.key === 'Enter' && tikla(j) } : {}, s.map(td)))),
+    govde,
     alt ? el('tfoot', {}, el('tr', {}, alt.map(td))) : null));
+  // Uzun tablo parça parça çizilir (binlerce satırda sayfa saniyelerce donmasın); yazdırırken hepsi açılır
+  if (satirlar.length > TABLO_ILK + 50) {
+    let n = TABLO_ILK; const not = el('span', { class: 'soluk' });
+    const ac = adet => { const son = Math.min(satirlar.length, n + adet); govde.append(...satirlar.slice(n, son).map((x, i) => satirYap(x, n + i))); n = son; yaz(); };
+    const kalan = el('div', { class: 'tablo-devam' }, not, btn('500 satır daha', () => ac(500), 'kucuk'), btn('Hepsini göster', () => ac(satirlar.length), 'kucuk'));
+    const yaz = () => { not.textContent = `${satirlar.length.toLocaleString('tr-TR')} satırın ilk ${n.toLocaleString('tr-TR')} tanesi gösteriliyor; toplamlar hepsini kapsar.`; if (n >= satirlar.length) kalan.remove(); };
+    kalan.hepsiniAc = () => ac(satirlar.length); yaz(); kap.append(kalan);
+  }
+  return kap;
 }
+const TABLO_ILK = 200;
+addEventListener('beforeprint', () => document.querySelectorAll('.tablo-devam').forEach(x => x.hepsiniAc()));
 
 // alanlar: {ad, etiket, tip: metin|para|tarih|ay|saat|sayi|secim|onay|uzun, secenek, deger, zorunlu, oneri}
 function form(alanlar, dugme, kaydet, ...ekDugme) {
@@ -1210,7 +1223,7 @@ function cariListesi() {
   const dokum = C.kumulatif(secili);
   const baslik = [f.cariId ? cariAdi(f.cariId) : 'Tüm cariler', f.santiyeId ? santiyeAdi(f.santiyeId) : 'tüm şantiyeler'].join(' · ');
   const dokumTablo = tablo(['Tarih', ...(f.santiyeId ? [] : ['Şantiye']), ...(f.cariId ? [] : ['Cari']), 'Açıklama', ...ekler, 'İş / mal / tahsilat', 'Ödeme / satış', 'Kalan', ''],
-    dokum.map(h => [tr(h.tarih), ...(f.santiyeId ? [] : [santiyeAdi(h.santiye_id)]), ...(f.cariId ? [] : [cariAdi(h.cari_id)]), h.aciklama, ...ekler.map(a => h.ek?.[a] ?? ''),
+    dokum.map(h => () => [tr(h.tarih), ...(f.santiyeId ? [] : [santiyeAdi(h.santiye_id)]), ...(f.cariId ? [] : [cariAdi(h.cari_id)]), h.aciklama, ...ekler.map(a => h.ek?.[a] ?? ''),
       C.ARTIRAN.has(h.tur) ? tl(h.tutar) : '', C.AZALTAN.has(h.tur) ? tl(h.tutar) : '', tl(h.bakiye),
       otoKaynak(h.kaynak) ? el('div', { class: 'satir yazdirma-yok' }, rozet(otoKaynak(h.kaynak)), btn('Kaynağına git', () => git(KAYNAK_SAYFA[h.kaynak.split(':')[0]] || 'taseron'), 'kucuk'), h.kaynak.startsWith('yevmiye:') ? silBtn('cari_hareketleri', h.id) : null)
         : h.kaynak ? el('div', { class: 'satir yazdirma-yok' }, rozet(h.kaynak === 'kart' ? 'Karttan' : 'Ekstreden'), btn(h.kaynak === 'kart' ? 'Harcamaya git' : 'Ekstreye git', () => { const x = h.kaynak === 'kart' ? veri.islemler.find(i => i.id === h.kaynak_id) : null; const e = h.kaynak === 'ekstre' ? veri.ekstreler.find(i => i.id === h.kaynak_id) : null; git('donem', h.hesap_id, e ? e.donem : (veri.ekstreler.filter(k => k.hesap_id === h.hesap_id && k.kesim_tarihi >= x.tarih).map(k => k.donem).sort()[0] || x.tarih.slice(0, 7))); }, 'kucuk'))
@@ -1974,7 +1987,7 @@ function ortakGiderSayfasi() {
     el('p', { class: 'soluk' }, 'Bu kişiler Germba yerine ödeme yapmış; Germba onlara bu tutarı borçlu. İade edince carisine ödeme olarak girin.'),
     tablo(['Kişi', 'Ödeme sayısı', 'Son ödeme', 'Toplam (TL)'], vir.map(x => [el('b', {}, x.kisi), String(x.adet), tr(x.son), tl(x.tutar)]), { sayisal: [1, 3], bos: 'Germba dışında ödeme yapan yok.' }),
     el('h2', {}, `Gider kayıtları (${satirlar.length})`),
-    tablo(['Tarih', 'Şantiye', 'Kalem', 'Kime', 'Kim ödedi', 'Fatura', 'Tutar', ''], satirlar.map(h => [tr(h.tarih), santiyeAdi(h.santiye_id), h.kategori + (h.blok ? ` · ${h.blok}` : ''), cariAdi(h.cari_id),
+    tablo(['Tarih', 'Şantiye', 'Kalem', 'Kime', 'Kim ödedi', 'Fatura', 'Tutar', ''], satirlar.map(h => () => [tr(h.tarih), santiyeAdi(h.santiye_id), h.kategori + (h.blok ? ` · ${h.blok}` : ''), cariAdi(h.cari_id),
       SH.germbaMi(h.odeyen) ? SH.GERMBA : rozet(h.odeyen, 's_'), h.fatura_turu ? SH.FATURA_TURLERI[h.fatura_turu] : rozet('Seçilmedi', 'k'), tl(h.tutar) + (h.tur === 'borc' ? ' (veresiye)' : ''),
       h.kaynak ? el('div', { class: 'satir yazdirma-yok' }, rozet(otoKaynak(h.kaynak) || 'Otomatik'), btn('Kaynağına git', () => git(KAYNAK_SAYFA[h.kaynak.split(':')[0]] || 'ortakGider'), 'kucuk'))
         : el('div', { class: 'satir yazdirma-yok' }, btn('Düzenle', () => { s.giderDuzen = h.id; ciz(); window.scrollTo(0, 0); }, 'kucuk'), silBtn('cari_hareketleri', h.id))]),
@@ -2447,7 +2460,9 @@ function tesellumSayfasi() {
   const oz = IH.tesellumOzet(veri.tesellum, { santiyeId: ss.santiyeId, bugun });
   const liste = veri.tesellum.filter(t => !ss.santiyeId || t.santiye_id === ss.santiyeId).sort((a, b) => b.tarih.localeCompare(a.tarih));
   const faturaSec = t => {
-    const adaylar = veri.faturalar.filter(f => f.yon === 'gelen' && (!f.cari_id || f.cari_id === t.cari_id));
+    // Aynı firmanın faturaları: carisi seçilmişse cari, seçilmemişse vergi numarası tutmalı (numarası bilinmeyen caride hepsi)
+    const vkn = veri.cariler.find(c => c.id === t.cari_id)?.vkn;
+    const adaylar = veri.faturalar.filter(f => f.id === t.fatura_id || (f.yon === 'gelen' && f.durum !== 'yok' && (f.cari_id ? f.cari_id === t.cari_id : !vkn || !f.karsi_vkn || f.karsi_vkn === vkn)));
     return el('select', { onchange: ev => calistir(async () => { await S.guncelle('tesellum', t.id, { fatura_id: ev.target.value || null }); await yenile(); }) },
       [['', 'Fatura bekleniyor'], ...adaylar.map(f => [f.id, `${f.fatura_no} · ${tr(f.tarih || f.bildirim_tarihi)}${f.odenecek ? ' · ' + tl(f.odenecek) + ' TL' : ''}`])]
         .map(([v, y]) => el('option', { value: v, selected: (t.fatura_id || '') === v }, y)));
@@ -2459,7 +2474,7 @@ function tesellumSayfasi() {
     ozetKutular([['Toplam tesellüm', oz.toplam], ['Faturası gelmeyen', oz.faturasizToplam], ['Faturasız kayıt', String(oz.faturasiz.length)], ['30 günü geçen', String(oz.eskiFaturasiz.length)]]),
     oz.malzeme.length ? [el('h2', {}, 'Malzeme bazında'), tablo(['Malzeme', 'Miktar', 'Kayıt', 'Tutar'], oz.malzeme.map(x => [x.malzeme, `${String(x.miktar).replace('.', ',')} ${IH.TESELLUM_BIRIM[x.birim] || x.birim}`, String(x.adet), x.tutar ? tl(x.tutar) : '—']), { sayisal: [3] })] : null,
     el('h2', {}, `Tesellümler (${liste.length})`),
-    tablo(['Tarih', 'Şantiye', 'Tedarikçi', 'Malzeme', 'Miktar', 'İrsaliye', 'Tutar', 'Fatura', ''], liste.map(t => [tr(t.tarih), santiyeAdi(t.santiye_id), cariAdi(t.cari_id),
+    tablo(['Tarih', 'Şantiye', 'Tedarikçi', 'Malzeme', 'Miktar', 'İrsaliye', 'Tutar', 'Fatura', ''], liste.map(t => () => [tr(t.tarih), santiyeAdi(t.santiye_id), cariAdi(t.cari_id),
       t.malzeme + (t.blok ? ` · ${t.blok}` : ''), `${String(t.miktar).replace('.', ',')} ${IH.TESELLUM_BIRIM[t.birim] || t.birim}`, t.irsaliye_no || '—',
       t.tutar != null ? tl(t.tutar) + (t.cariye_yaz && !t.fatura_id ? ' (cariye yazıldı)' : '') : '—', faturaSec(t),
       el('div', { class: 'satir yazdirma-yok' }, btn('Düzenle', duzenle('tesDuzen', t.id), 'kucuk'), btn('Sil', () => silOnayli('tesellum', t.id, 'Tesellüm silinsin mi? Cariye yazıldıysa o satır da silinir.'), 'kucuk tehlike'))]),

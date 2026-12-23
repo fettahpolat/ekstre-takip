@@ -337,3 +337,4 @@ main>.satir+.kutu{margin-top:10px}
 .ilerleme{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9;background:var(--ana);color:var(--anayazi);padding:10px 18px;border-radius:99px;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:92vw}
 .yalniz-baski{display:none}
 @media print{.yalniz-baski{display:grid}}
+.tablo-devam{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px;border-top:1px solid var(--cizgi);position:sticky;left:0}
