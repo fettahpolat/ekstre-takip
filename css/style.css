@@ -317,3 +317,12 @@ main:has(> .pk){max-width:none;padding:0}
 progress{width:100%;accent-color:var(--ana)}
 main>.satir+.kutu{margin-top:10px}
 @media print{.belge-kontrol .belge-kutu{display:flex!important}}
+/* Yönetim ekranları (js/yonetim-ui.js) */
+.doluluk{height:8px;min-width:90px;border-radius:4px;background:var(--cizgi);overflow:hidden;margin-bottom:3px}
+.doluluk span{display:block;height:100%;background:var(--yesil)}
+.doluluk.sinirda span{background:var(--sari)}
+.doluluk.asildi span{background:var(--kirmizi)}
+.imzalar{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin:40px 0 72px;text-align:center}
+.imzalar div{border-top:1px solid var(--cizgi);padding-top:8px}
+@media print{.doluluk{-webkit-print-color-adjust:exact;print-color-adjust:exact}.imzalar{break-inside:avoid}.imzalar div{border-color:#000}}
+.filtre+.izgara,.filtre+.uyari{margin-top:12px}

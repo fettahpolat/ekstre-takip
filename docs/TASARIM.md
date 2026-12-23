@@ -1,0 +1,37 @@
+# Şantiye muhasebe programı: baştan sona tasarım
+
+Amaç: bir inşaatın parasını, ilk bütçeden daire satışına kadar tek yerde izlemek. Her kayıt bir kez girilir; toplamlar kayıtlardan hesaplanır.
+
+## Akış
+| Adım | Soru | Nerede | Durum |
+|---|---|---|---|
+| 1. Bütçe | Bu inşaat kaça mal olacak? | Bütçe ve kâr / zarar | 019 |
+| 2. Sözleşme | Kiminle, kaça anlaştık? | Sözleşmeler | 013 |
+| 3. Günlük | Bugün sahada ne oldu? | Şantiye günlüğü, Puantaj ve yemek | 019, 009 |
+| 4. İş ve mal | Kim ne yaptı, ne aldık? | Hakediş ve yevmiye, Malzeme tesellüm, Faturalar | 011, 013, 008 |
+| 5. Hakediş hesabı | Taşerona şimdi ne ödenir? | Hakediş icmali (teminat) | 019 |
+| 6. Ödeme | Kime, neyle ödedik? | Cari defteri, Çekler, Banka dağıtımı, Kartlar | 012, 013, 016 |
+| 7. SGK ve vergi | Bildirim ve prim tamam mı? | SGK dosyası, Bordro, Vergi | 018, 011, 012 |
+| 8. Satış | Hangi daire satıldı, taksit geldi mi? | Daireler ve taksitler | 012 |
+| 9. Nakit | Önümüzdeki haftalarda para yetiyor mu? | Nakit akışı | 019 (tablo gerekmez) |
+| 10. Mutabakat | Cariyle hesabımız tutuyor mu? | Cari mutabakatı | 019 (tablo gerekmez) |
+| 11. Kapanış | Ay tamam mı, kilitlensin mi? | Ay kapanışı | 019 |
+| 12. Sonuç | Kâr mı ettik? | Bütçe ve kâr / zarar | 019 |
+
+## Hesap kuralları
+- **Maliyet, ödeme değildir.** Maliyet = cariye yazılan iş ve mal (`borc`, `pesin`) + şantiyenin SGK primi (ödenmemiş olsa da). Ödeme yalnız borcu azaltır. Girilen işten fazla ödeme yapılan cariler ekranda uyarılır; maliyet orada eksik görünür.
+- **Kalem:** taşeron işi branşına, gider kendi kategorisine gider (`maliyetKalemi`). Bütçedeki ad aynıysa eşleşir; büyük/küçük harf önemsizdir.
+- **İnşaat sonu tahmini:** her kalemde bütçe ile gerçekleşenin büyüğü.
+- **Satış geliri:** satış bedeli; tahsil edilen ayrıca gösterilir. Germba'nın kendi dairesi satış sayılmaz.
+- **Teminat** borçtan düşmez, yalnız "şimdi ödenebilecek" tutardan düşer; serbest bırakılınca ödenebilir olur.
+- **Nakit akışı** yalnız vadesi bilinen kayıtları sayar. Çekle ödenecek taksit çekten sayılır. Geciken çıkış ilk haftadan düşer, geciken giriş katılmaz.
+- **Kapalı ay:** o şantiyenin cari kaydında şantiye, cari, tarih, tür ve tutar değişmez; ekleme ve silme olmaz. Kuralı veritabanı korur (`kapali_ay_koru`), arayüz değil. Kart harcamasından türeyen satırlar `islemler` tablosundadır, kilitlenmez; değişirse kapanışta "Sonradan değişti" görünür.
+- **Mutabakat** gerçek hesaptır, gayri resmi ödeme de düşülür; resmi dosyaya konmaz.
+
+## Bilerek yapılmayanlar
+| Konu | Neden | Ne zaman |
+|---|---|---|
+| Resmi defter, beyanname, e-Fatura kesme | Mali müşavirin yazılımında; bu site ön muhasebe | Yapılmayacak |
+| Depo ve malzeme tüketimi | Her torba çıkışını yazacak depocu gerekir; eksik girilirse yanlış sonuç verir | Sahada düzenli kayıt tutulabilirse |
+| Birden çok kullanıcı ve yetki | Bütün satır güvenliği tek sahibe göre kurulu; ayrı ve dikkatli bir geçiş ister | İkinci kişi kullanacağı zaman |
+| Hakedişte stopaj ve KDV tevkifatı | Oranı işin türüne göre değişir | Mali müşavir oranları verince |

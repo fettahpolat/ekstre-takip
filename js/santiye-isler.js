@@ -1,13 +1,17 @@
 /* Şantiye çalışma alanının saf hesapları: sekme düzeni, özet ve o şantiyede bekleyen işler. Ağ ve DOM yok. */
 import { cekOzet, vergiOzet, gecikenTaksitler } from './finans-hesap.js';
+import { turet } from './cari.js';
+import { butceDurumu } from './butce.js';
+import { kapanmamisAylar } from './ay-kapanis.js';
 import { aylikSgk, belgeDurumu, iscilikHesabi } from './santiye-sgk.js';
 
 // [grup, [[sayfa anahtarı, ad], ...]]: anahtarlar js/ui.js SAYFA ile aynıdır; şantiye içinde o şantiyeye kilitli açılır
 export const SEKMELER = [
   ['Özet', [['ozet', 'Özet']]],
-  ['Cariler', [['cariler', 'Cariler ve kayıtlar'], ['ortakGider', 'Ortak gider ve virman'], ['kumulatif', 'Proje kümülatifi'], ['ortaklik', 'Ortaklık hesabı']]],
+  ['Bütçe ve takip', [['butce', 'Bütçe ve kâr / zarar'], ['nakit', 'Nakit akışı'], ['ayKapanis', 'Ay kapanışı'], ['santiyeGunlugu', 'Şantiye günlüğü']]],
+  ['Cariler', [['cariler', 'Cariler ve kayıtlar'], ['mutabakat', 'Mutabakat'], ['ortakGider', 'Ortak gider ve virman'], ['kumulatif', 'Proje kümülatifi'], ['ortaklik', 'Ortaklık hesabı']]],
   ['SGK dosyası', [['sgk', 'SGK dosyası'], ['bordro', 'Asgari ücret bordrosu'], ['vergi', 'Prim ve vergi ödemeleri']]],
-  ['Taşeron ve işçi', [['taseron', 'Hakediş ve yevmiye'], ['yevmiye', 'Aylık yevmiye'], ['puantaj', 'Puantaj ve yemek']]],
+  ['Taşeron ve işçi', [['taseron', 'Hakediş ve yevmiye'], ['icmal', 'Hakediş icmali'], ['yevmiye', 'Aylık yevmiye'], ['puantaj', 'Puantaj ve yemek']]],
   ['Çek ve daire', [['cekler', 'Çekler'], ['daireler', 'Daireler ve taksitler'], ['aylik', 'Sabit ödemeler']]],
   ['Belge ve malzeme', [['sozlesmeler', 'Sözleşmeler'], ['santiyeFatura', 'Faturalar'], ['tesellum', 'Malzeme tesellüm'], ['yapiDenetim', 'Yapı denetim'], ['masraf', 'Masraf listesi'], ['arsivAktar', "Excel'den aktar"]]],
 ];
@@ -33,6 +37,13 @@ export function santiyeIsleri(v, santiyeId, bugun) {
   const primsiz = aylikSgk(v.bordro || [], v.vergi_odemeleri || [], { santiyeId, bugun, tatiller: v.tatiller || [] }).filter(a => a.gecikti && a.primDurum === 'kayit_yok');
   if (primsiz.length) ekle('orta', `${primsiz.length} ayın SGK prim ödemesi kayıtlı değil`, 'sgk');
 
+  if (!v.v19Yok && v.ay_kapanislari) {
+    const hareketler = [...(v.cari_hareketleri || []), ...(v.v5Yok ? [] : turet(v))];
+    const asilan = (v.butce_kalemleri || []).some(burada) ? butceDurumu({ butce: v.butce_kalemleri, hareketler, cariler: v.cariler, vergi: v.vergi_odemeleri, daireler: v.daireler }, santiyeId).gider.filter(x => x.durum === 'asildi') : [];
+    if (asilan.length) ekle('yuksek', `Bütçesi aşılan kalem: ${asilan.map(x => x.kalem).join(', ')}`, 'butce');
+    const ay = kapanmamisAylar({ ...v, cari_hareketleri: hareketler }, { santiyeId, bugun });
+    if (ay.length) ekle('bilgi', `${ay.length} biten ay kapatılmadı`, 'ayKapanis');
+  }
   if (!v.v18Yok) {
     const dosyalar = (v.sgk_dosyalari || []).filter(burada), belgeler = (v.santiye_belgeleri || []).filter(burada);
     if (!dosyalar.length) ekle('bilgi', 'SGK dosyası henüz açılmadı', 'sgk');
