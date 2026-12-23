@@ -186,6 +186,9 @@ Menüde **Şantiyeler**'e tıklayınca şantiye listesi, bir şantiyeye tıklay�
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (ilişiksizlik ve belge geçerliliği uyarısı). Güncellenmezse uyarı yalnız panelde görünür.
 3. Başlangıç: şantiyeleri ekleyin; şantiyede **Belge ve malzeme > Excel'den aktar** ile eski dosyaları alın; **Faturalar** sayfasında firmaya göre süzüp faturaları şantiyeye bağlayın; **SGK dosyası**'nı açıp belgeleri yükleyin.
 
+### Fatura vergileri ve firmalar (020 güncellemesi)
+Supabase > **SQL Editor**: `supabase/migrations/020_fatura_derin.sql` (019'dan sonra). Faturaya ve cariye sütun ekler; mevcut veriyi değiştirmez.
+
 ### Bütçe, nakit akışı ve ay kapanışı (019 güncellemesi)
 1. Supabase > **SQL Editor**: `supabase/migrations/019_yonetim.sql` (018'den sonra). Üç yeni tablo, hakedişe iki sütun ve kapalı ay kilidi ekler; mevcut veriyi değiştirmez. Yapılmazsa bütçe, ay kapanışı ve şantiye günlüğü uyarı gösterir, geri kalanı çalışır.
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (kapatılmamış ay uyarısı). Güncellenmezse uyarı yalnız panelde görünür.

@@ -6,6 +6,30 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-23 · Fatura derinliği, KDV hazırlığı, malzeme fiyatları (020)
+**İstek:** Site gece boyunca kullanıcı, müteahhit ve mali müşavir gözüyle geliştirilsin; hatalar bulunup düzeltilsin.
+
+**Yapılanlar:**
+- **Hata düzeltildi:** e-Fatura okunurken bütün vergiler KDV sayılıyordu; elektrik ve telefon faturasında tüketim ve iletişim vergisi de KDV'ye giriyordu. Artık yalnız 0015 kodlu vergi KDV'dir; öteki vergiler ve tevkifat ayrı saklanır.
+- **Hata düzeltildi:** yedek dosyası artık yalnız kayıt tablolarını yazar; ekran bayrakları karışmaz.
+- **Hata düzeltildi:** sabah denetimi her tablodan en çok 1000 satır okuyabiliyordu; artık sayfa sayfa okur.
+- **Fatura firmaları:** firma bir kez tanımlanır (tür, gider kalemi, şantiye); cari kartı açılır, bekleyen faturaları şantiyeye bağlanır, sonraki faturalarda öneri gelir. Cariye borç yazmaz.
+- **KDV hazırlığı:** ayın hesaplanan, indirilecek, devreden ve KDV 2 tutarı; mali müşavir için Excel paketi. Tutarı bilinmeyen fatura varsa uyarır.
+- **Malzeme fiyatları:** e-fatura satırlarından miktar, birim fiyat değişimi ve en ucuz firma. Ek giriş istemez.
+- **Ara:** bütün kayıtlarda ad, numara ve tutar araması.
+- Fatura yüklemede birden çok dosya, tek tek XML ve PDF seçilebilir.
+- Aktarım: tutarı okunamayan ekler (reklam, proje) toplu olarak listeden çıkarılır; dosya silinmez.
+- Vergi sayfasında yaklaşan beyan ve ödeme günleri.
+- Faturadan gelen maliyet bütçede firmanın gider kalemine girer.
+
+**Dosyalar:** `supabase/migrations/020_fatura_derin.sql`, `js/kdv.js`, `js/malzeme.js`, `js/firma.js` (saf), `js/musavir-ui.js`, `js/fatura.js`, `js/excel.js`, `js/ui.js`, `js/store.js`, `js/butce.js`, `js/isletme-hesap.js`, `js/santiye-isler.js`, `js/asistan.js`, `tests/musavir.test.mjs`, `tests/rls_020_test.sql`.
+
+**Doğrulama:** `npm test` 228 test geçti. 020 yerel PostgreSQL'de iki kez çalıştı, canlıya uygulandı. Tarayıcıda uydurma XML ile uçtan uca denendi: firma tanıtma, yükleme, cariye işleme, KDV, Excel, malzeme, bütçe, arama. Bütün sayfalarda her düğmeye basan gezinti hatasız. Gerçek EDM dosyasıyla denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- Gerçek bir EDM dosyası yüklenip KDV toplamı mali müşavirin beyannamesiyle karşılaştırılacak.
+- Bütçede maliyet KDV dahildir; KDV hariç görünüm istenirse eklenecek.
+
 ## 2026-12-23 · Şantiye muhasebe programının tamamlanması (019)
 **İstek:** Sistem gerçek bir şantiye muhasebe programı olsun; baştan sona tasarlansın ve proje bitirilsin.
 
@@ -24,7 +48,7 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 **Açık işler / sonraki adımlar:**
 - (Kapandı, 2026-12-23) 019 kullanıcının onayıyla canlı Supabase'de çalıştırıldı; mevcut kayıt sayıları değişmedi.
-- Yeni ekranların canlıda görünmesi için PR açılıp birleştirilecek.
+- (Kapandı, 2026-12-23) PR 4 birleştirildi, site yayında.
 - `asistan` fonksiyonu yeniden yüklenene kadar 24. ve 25. kural yalnız panelde görünür.
 - Gerçek veri girişi: şantiyeler, Excel arşivi, faturaların bağlanması, bütçe kalemleri.
 - Mali müşavire: hakedişte stopaj ve tevkifat oranları, birim maliyet yılı, prim ödeme günü.

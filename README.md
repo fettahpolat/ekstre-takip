@@ -69,6 +69,9 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 - SGK dosyası: ruhsat başına dosya, belge kontrol listesi, asgari işçilik tahmini, aylık bildirge ve prim durumu, çalışan listesi. Sicil ve kimlik numarası tutulmaz.
 - Kod: `js/santiye-isler.js`, `js/santiye-sgk.js` (saf), `js/santiye-ui.js`. Araştırma: `docs/SGK_ARASTIRMASI.md`.
 
+## Fatura firmaları, KDV hazırlığı ve malzeme fiyatları (020)
+Faturası gelen firma bir kez tanıtılır; faturaları şantiyeye bağlanır. Yüklenen e-faturalardan ayın KDV'si, müşavir için Excel paketi ve malzeme fiyat geçmişi çıkar. **Ara** sayfası bütün kayıtlarda ad, numara ve tutar arar.
+
 ## Bütçe, nakit akışı ve ay kapanışı (019)
 - Şantiyede **Bütçe ve takip:** bütçe ile gerçekleşen maliyet, kâr / zarar, nakit akışı, ay kapanışı, şantiye günlüğü. **Taşeron ve işçi > Hakediş icmali** teminatlı hesap özeti, **Cariler > Mutabakat** imzalatılacak döküm verir. Şirket geneli nakit akışı ve şantiyelerin kâr / zararı menüde Finans altındadır.
 - Kapatılan ayın cari kayıtlarını veritabanı kilitler; ay yeniden açılabilir.

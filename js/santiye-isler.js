@@ -13,7 +13,7 @@ export const SEKMELER = [
   ['SGK dosyası', [['sgk', 'SGK dosyası'], ['bordro', 'Asgari ücret bordrosu'], ['vergi', 'Prim ve vergi ödemeleri']]],
   ['Taşeron ve işçi', [['taseron', 'Hakediş ve yevmiye'], ['icmal', 'Hakediş icmali'], ['yevmiye', 'Aylık yevmiye'], ['puantaj', 'Puantaj ve yemek']]],
   ['Çek ve daire', [['cekler', 'Çekler'], ['daireler', 'Daireler ve taksitler'], ['aylik', 'Sabit ödemeler']]],
-  ['Belge ve malzeme', [['sozlesmeler', 'Sözleşmeler'], ['santiyeFatura', 'Faturalar'], ['tesellum', 'Malzeme tesellüm'], ['yapiDenetim', 'Yapı denetim'], ['masraf', 'Masraf listesi'], ['arsivAktar', "Excel'den aktar"]]],
+  ['Belge ve malzeme', [['sozlesmeler', 'Sözleşmeler'], ['santiyeFatura', 'Faturalar'], ['tesellum', 'Malzeme tesellüm'], ['malzeme', 'Malzeme fiyatları'], ['yapiDenetim', 'Yapı denetim'], ['masraf', 'Masraf listesi'], ['arsivAktar', "Excel'den aktar"]]],
 ];
 export const SEKME_ANAHTARLARI = new Set(SEKMELER.flatMap(([, l]) => l.map(([k]) => k)));
 export const sekmeGrubu = sekme => SEKMELER.find(([, l]) => l.some(([k]) => k === (sekme === 'cari' ? 'cariler' : sekme))) || SEKMELER[0];

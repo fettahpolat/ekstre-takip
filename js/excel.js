@@ -82,6 +82,25 @@ export async function masrafExcel(m, { baslik, dosya, cariAdi, santiyeAdi }) {
   await indir(dosya, await wb.xlsx.writeBuffer(), XLSX);
 }
 
+/* Mali müşavir paketi: ayın KDV özeti, faturaları, fişleri, bordrosu ve vergi / SGK ödemeleri. Gayri resmi kayıt girmez. */
+export async function musavirExcel({ r, yillik, fisler, bordro, vergi, cariAdi, santiyeAdi, ayAdi }) {
+  const wb = new window.ExcelJS.Workbook(), gun = t => (t ? T(String(t).slice(0, 10)) : null);
+  const bilgi = wb.addWorksheet('Bilgi'); bilgi.getColumn(1).width = 34; bilgi.getColumn(2).width = 70; bilgi.getColumn(2).alignment = { horizontal: 'left' };
+  [['Dönem', ayAdi], ['Hesaplanan KDV', r.hesaplanan], ['İndirilecek KDV (fişler dahil)', r.indirilecek], ['Önceki aydan devreden', r.devreden], ['Ödenecek KDV', r.odenecek], ['Sonraki aya devreden', r.sonrakiDevreden], ['KDV 2 (sorumlu sıfatıyla)', r.kdv2],
+    ['Tutarı eksik fatura', r.tutarsiz.length], ['Not', 'Ön hazırlıktır, beyanname yerine geçmez. Tutarı eksik ve dövizli faturalar toplama girmemiştir.']].forEach(x => { const s = bilgi.addRow(x); if (typeof x[1] === 'number' && x[0] !== 'Tutarı eksik fatura') s.getCell(2).numFmt = TL; });
+  bilgi.getColumn(1).font = { bold: true };
+  const fatura = [['Tarih', x => gun(x.tarih || x.bildirim_tarihi), TARIH], ['Fatura no', x => x.fatura_no], ['Firma', x => x.karsi_unvan || ''], ['Vergi no', x => x.karsi_vkn || ''], ['Tür', x => x.tip || ''], ['Şantiye', x => santiyeAdi(x.santiye_id)],
+    ['Matrah', x => x.matrah, TL, 1], ['KDV', x => x.kdv, TL, 1], ['Tevkifat', x => x.tevkifat || 0, TL, 1], ['Diğer vergi', x => x.diger_vergi || 0, TL, 1], ['Toplam', x => x.toplam, TL, 1], ['Ödenecek', x => x.odenecek, TL, 1]];
+  sayfa(wb, 'Gelen faturalar', fatura, r.gelen); sayfa(wb, 'Giden faturalar', fatura, r.giden);
+  sayfa(wb, 'Orana göre', [['Yön', x => x.yon], ['KDV %', x => x.oran], ['Matrah', x => x.matrah, TL, 1], ['KDV', x => x.kdv, TL, 1]], [...r.oranlar.giden.map(o => ({ yon: 'Giden', ...o })), ...r.oranlar.gelen.map(o => ({ yon: 'Gelen ve fiş', ...o }))]);
+  sayfa(wb, 'Fişler', [['Tarih', x => gun(x.tarih), TARIH], ['Belge no', x => x.belge_no || ''], ['Firma', x => cariAdi(x.cari_id)], ['Şantiye', x => santiyeAdi(x.santiye_id)], ['Gider kalemi', x => x.kategori], ['KDV %', x => x.oran], ['Matrah', x => x.matrah, TL, 1], ['KDV', x => x.kdv, TL, 1], ['Toplam', x => x.toplam, TL, 1]], fisler);
+  sayfa(wb, 'Bordro', [['Ad', x => x.ad], ['Şantiye', x => santiyeAdi(x.santiye_id)], ['Taşeron', x => (x.cari_id ? cariAdi(x.cari_id) : '')], ['SGK günü', x => x.sgk_gun, null, 1], ['Asgari ücret', x => x.asgari_tutar, TL, 1], ['SGK primi', x => x.sgk_tutar, TL, 1], ['Durum', x => (x.durum === 'odendi' ? 'Ödendi' : 'Bekliyor')]], bordro);
+  sayfa(wb, 'Vergi ve SGK', [['Tür', x => x.tur], ['Dönem', x => x.donem || ''], ['Son gün', x => gun(x.vade), TARIH], ['Ana tutar', x => x.ana_tutar, TL, 1], ['Gecikme', x => x.gecikme, TL, 1], ['Ödendi', x => (x.odendi ? 'Evet' : 'Hayır')]], vergi);
+  sayfa(wb, 'Tutarı eksik', [['Tarih', x => gun(x.tarih || x.bildirim_tarihi), TARIH], ['Yön', x => (x.yon === 'giden' ? 'Giden' : 'Gelen')], ['Fatura no', x => x.fatura_no], ['Firma', x => x.karsi_unvan || '']], [...r.tutarsiz, ...r.dovizli]);
+  sayfa(wb, 'Yıl', [['Ay', x => x.ay], ['Hesaplanan', x => x.hesaplanan, TL, 1], ['İndirilecek', x => x.indirilecek, TL, 1], ['Devreden', x => x.devreden, TL], ['Ödenecek', x => x.odenecek, TL, 1], ['Sonraki aya', x => x.sonrakiDevreden, TL]], yillik);
+  await indir(`musavir-paketi-${r.ay}.xlsx`, await wb.xlsx.writeBuffer(), XLSX);
+}
+
 /* ---------- Geçmiş kayıtları toplu yükleme ---------- */
 export const SABLON = {
   Ekstreler: ['hesap', 'donem', 'kesim_tarihi', 'son_odeme_tarihi', 'donem_borcu', 'asgari_tutar', 'nakit_tutar', 'faizsiz_tutar', 'gercek_faiz', 'gercek_kkdf', 'gercek_bsmv', 'gercek_ucret', 'aciklama'],
