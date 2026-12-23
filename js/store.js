@@ -76,6 +76,8 @@ export async function hepsiniOku() {
   if (!v.v11Yok) { const r = await sb.from('cariler').select('brans').limit(1); if (r.error) v.v15Yok = true; }
   // 016 yapılmadıysa cari defteri (miktar, birim fiyat, ay) ve işlem günlüğü yoktur; defter uyarı gösterir
   if (!v.v11Yok) { const r = await sb.from('cari_hareketleri').select('miktar').limit(1); if (r.error) v.v16Yok = true; }
+  // 020 yapılmadıysa faturanın vergi ayrımı ve satırları saklanamaz, firma varsayılanları yoktur
+  if (!v.v8Yok) { const r = await sb.from('faturalar').select('satirlar').limit(1); if (r.error) v.v20Yok = true; }
   // 017 yapılmadıysa postalarda etiket, taslak, planlı gönderim sütunları yoktur; posta kutusu bu klasörleri gizler
   if (!v.v6Yok) { const r = await sb.from('postalar').select('etiketler').limit(1); if (r.error) v.v17Yok = true; }
   return v;

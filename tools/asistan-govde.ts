@@ -27,7 +27,9 @@ function baglam(db, sahip) {
   return {
     bugun: bugunTR(), oku,
     hepsi: async () => Object.fromEntries(await Promise.all(DENETIM_TABLOLARI.map(async t => {
-      const r = await db.from(t).select('*').eq('user_id', sahip).limit(5000); return [t, r.error ? [] : r.data]; }))),
+      const out = [];   // sunucu bir istekte en çok 1000 satır verir; sayfa sayfa okunur
+      for (let i = 0; i < 50000; i += 1000) { const r = await db.from(t).select('*').eq('user_id', sahip).order('id').range(i, i + 999); if (r.error) return [t, []]; out.push(...r.data); if (r.data.length < 1000) break; }
+      return [t, out]; }))),
     oneriEkle: async (o) => al(await db.from('asistan_onerileri').insert({ ...o, user_id: sahip }).select('id').single()),
     istekEkle: async (o) => al(await db.from('gelistirme_istekleri').insert({ ...o, user_id: sahip }).select('id').single()),
   };

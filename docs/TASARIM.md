@@ -16,6 +16,7 @@ Amaç: bir inşaatın parasını, ilk bütçeden daire satışına kadar tek yer
 | 9. Nakit | Önümüzdeki haftalarda para yetiyor mu? | Nakit akışı | 019 (tablo gerekmez) |
 | 10. Mutabakat | Cariyle hesabımız tutuyor mu? | Cari mutabakatı | 019 (tablo gerekmez) |
 | 11. Kapanış | Ay tamam mı, kilitlensin mi? | Ay kapanışı | 019 |
+| Fatura | Hangi firma, hangi şantiye, ne kadar KDV? | Fatura firmaları, KDV hazırlığı, Malzeme fiyatları | 020 |
 | 12. Sonuç | Kâr mı ettik? | Bütçe ve kâr / zarar | 019 |
 
 ## Hesap kuralları
@@ -26,6 +27,8 @@ Amaç: bir inşaatın parasını, ilk bütçeden daire satışına kadar tek yer
 - **Teminat** borçtan düşmez, yalnız "şimdi ödenebilecek" tutardan düşer; serbest bırakılınca ödenebilir olur.
 - **Nakit akışı** yalnız vadesi bilinen kayıtları sayar. Çekle ödenecek taksit çekten sayılır. Geciken çıkış ilk haftadan düşer, geciken giriş katılmaz.
 - **Kapalı ay:** o şantiyenin cari kaydında şantiye, cari, tarih, tür ve tutar değişmez; ekleme ve silme olmaz. Kuralı veritabanı korur (`kapali_ay_koru`), arayüz değil. Kart harcamasından türeyen satırlar `islemler` tablosundadır, kilitlenmez; değişirse kapanışta "Sonradan değişti" görünür.
+- **KDV hazırlığı:** yalnız 0015 kodlu vergi KDV'dir. Gelen faturanın KDV'si tam indirilir, bizim kestiğimiz tevkifat KDV 2 olarak ayrıca görünür; giden faturada kesilen tevkifat hesaplanandan düşer. Tutarı bilinmeyen ve dövizli fatura toplama girmez, uyarılır. Beyanname değildir.
+- **Malzeme fiyatı** = satır tutarı / miktar (KDV hariç, iskonto düşülmüş).
 - **Mutabakat** gerçek hesaptır, gayri resmi ödeme de düşülür; resmi dosyaya konmaz.
 
 ## Bilerek yapılmayanlar

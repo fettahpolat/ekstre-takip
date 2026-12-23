@@ -13,7 +13,7 @@ export function maliyetKalemi(h, cari) {
   if (h.cari_id === FAIZ_CARI) return 'Banka ve faiz gideri';
   if (ISCILIK.has(h.kategori) || (!h.kategori && cari?.tur === 'taseron')) return cari?.brans || 'Taşeron ve işçilik';
   if (h.kategori === 'Harcama') return 'Personel harcamaları';
-  return h.kategori || (cari?.tur === 'tedarikci' ? 'Malzeme' : 'Diğer');
+  return h.kategori || cari?.gider_kalemi || (cari?.tur === 'tedarikci' ? 'Malzeme' : 'Diğer');
 }
 
 export function butceDurumu({ butce = [], hareketler = [], cariler = [], vergi = [], daireler = [] }, santiyeId) {
