@@ -206,6 +206,12 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   if (gecerlilik.length) ekle(gecerlilik.some(b => gun(b.gecerlilik) < bg) ? 'orta' : 'bilgi', 'sgk', `${gecerlilik.length} şantiye belgesinin geçerliliği doldu veya dolmak üzere`,
     gecerlilik.slice(0, 5).map(b => `${santAd(b.santiye_id)} ${tarihYaz(b.gecerlilik)}`).join(' | ') + '. Belgeyi yenileyip şantiyenin SGK dosyasına yükleyin.', 'santiyeler');
 
+  // 25) Ay kapanışı (019): en az bir ay kapatmış şantiyede, biteli 10 günü geçmiş önceki ay açık kaldıysa
+  const oncekiAy = isoGun(gun(bugun.slice(0, 7) + '-01') - 1).slice(0, 7), kapanis = v.ay_kapanislari || [];
+  const acikAy = Number(bugun.slice(8, 10)) <= 10 ? [] : [...new Set(kapanis.map(k => k.santiye_id))].filter(id => !kapanis.some(k => k.santiye_id === id && k.ay === oncekiAy)
+    && (v.cari_hareketleri || []).some(h => h.santiye_id === id && String(h.tarih).startsWith(oncekiAy)));
+  if (acikAy.length) ekle('bilgi', 'kapanis', `${acikAy.length} şantiyede ${oncekiAy} ayı kapatılmadı`, acikAy.map(santAd).join(', ') + '. Şantiyenin Ay kapanışı sekmesinden eksikleri tamamlayıp kapatın.', 'santiyeler');
+
   const sira = { yuksek: 0, orta: 1, bilgi: 2 };
   return b.sort((x, y) => sira[x.seviye] - sira[y.seviye]);
 }

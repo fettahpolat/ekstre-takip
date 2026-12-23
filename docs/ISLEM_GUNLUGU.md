@@ -6,6 +6,29 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-23 · Şantiye muhasebe programının tamamlanması (019)
+**İstek:** Sistem gerçek bir şantiye muhasebe programı olsun; baştan sona tasarlansın ve proje bitirilsin.
+
+**Yapılanlar:**
+- Baştan sona akış ve bilerek yapılmayanlar: `docs/TASARIM.md`.
+- **Bütçe ve kâr / zarar:** kalem kalem bütçe, gerçekleşen maliyet, aşım, satış geliri, inşaat sonu tahmini. Menüde şantiyeler yan yana.
+- **Nakit akışı:** vadesi bilinen giriş ve çıkışlar 12 haftaya dağılır; eldeki para girilirse paranın yetmediği hafta görünür. Panelde 7 günlük ödeme toplamı.
+- **Ay kapanışı:** 8 maddelik kontrol listesi; kapanan ayın cari kayıtlarını veritabanı kilitler, ay yeniden açılabilir.
+- **Hakediş icmali:** teminat kesintisi, şimdi ödenebilecek tutar, imza yeri. Hakediş formlarına teminat yüzdesi eklendi.
+- **Cari mutabakatı** ve **Şantiye günlüğü.**
+- Denetim 25. kural (kapanmamış ay); şantiyenin bekleyen işlerine aşılan bütçe ve kapatılmamış ay eklendi.
+
+**Dosyalar:** `supabase/migrations/019_yonetim.sql`, `js/butce.js`, `js/nakit.js`, `js/ay-kapanis.js` (saf), `js/yonetim-ui.js`, `js/ui.js`, `js/store.js`, `js/santiye-isler.js`, `js/denetim.js`, `js/asistan.js`, `tools/asistan-govde.ts` (asistan fonksiyonu yeniden üretildi), `css/style.css`, `tests/yonetim.test.mjs`, `tests/rls_019_test.sql`.
+
+**Doğrulama:** `npm test` 218 test geçti (6 yeni). `tests/rls_019_test.sql` yerel PostgreSQL'de çalıştı: ikinci çalıştırma zararsız, kapalı ayda ekleme/değiştirme/silme reddedildi, açıklama ve teminat iadesi serbest, yabancı kullanıcı okuyamadı. Tarayıcıda deneme modunda bilgisayar ve telefon boyutunda bütün yeni ekranlar uydurma veriyle gezildi. Canlı Supabase ve gerçek veriyle denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- 019 canlıda çalıştırılacak (kullanıcı onayı gerekir). Çalıştırılana kadar bütçe, ay kapanışı ve günlük kapalıdır; nakit akışı, icmal ve mutabakat çalışır.
+- Yeni ekranların canlıda görünmesi için PR açılıp birleştirilecek.
+- `asistan` fonksiyonu yeniden yüklenene kadar 24. ve 25. kural yalnız panelde görünür.
+- Gerçek veri girişi: şantiyeler, Excel arşivi, faturaların bağlanması, bütçe kalemleri.
+- Mali müşavire: hakedişte stopaj ve tevkifat oranları, birim maliyet yılı, prim ödeme günü.
+
 ## 2026-12-22 · Şantiye çalışma alanı ve SGK dosyası (018)
 **İstek:** Şantiyeye tıklayınca şantiye listesi çıksın; seçilen şantiyede yalnız o şantiyenin bölümleri, SGK dosyası ve carileri olsun; araştırma yapılsın ve site kullanıma alınsın.
 

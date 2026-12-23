@@ -7,7 +7,7 @@ const env = (a) => Deno.env.get(a) || '';
 const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default || env('SUPABASE_SERVICE_ROLE_KEY');
 const izinli = () => (env('PANEL_ADRESI') || 'https://fettahpolat.github.io').split(',').map(s => s.trim());
 const al = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
-const DENETIM_TABLOLARI = ['hesaplar', 'ekstreler', 'islemler', 'gelen_kutusu', 'postalar', 'santiyeler', 'cariler', 'cari_hareketleri', 'faturalar', 'para_hareketleri', 'asistan_onerileri', 'gelistirme_istekleri', 'puantaj', 'yemek_kayitlari', 'isciler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri'];
+const DENETIM_TABLOLARI = ['hesaplar', 'ekstreler', 'islemler', 'gelen_kutusu', 'postalar', 'santiyeler', 'cariler', 'cari_hareketleri', 'faturalar', 'para_hareketleri', 'asistan_onerileri', 'gelistirme_istekleri', 'puantaj', 'yemek_kayitlari', 'isciler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'ay_kapanislari'];
 
 function cors(istek) {
   const o = istek.headers.get('origin') || '';

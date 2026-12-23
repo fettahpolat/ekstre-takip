@@ -186,6 +186,11 @@ Menüde **Şantiyeler**'e tıklayınca şantiye listesi, bir şantiyeye tıklay�
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (ilişiksizlik ve belge geçerliliği uyarısı). Güncellenmezse uyarı yalnız panelde görünür.
 3. Başlangıç: şantiyeleri ekleyin; şantiyede **Belge ve malzeme > Excel'den aktar** ile eski dosyaları alın; **Faturalar** sayfasında firmaya göre süzüp faturaları şantiyeye bağlayın; **SGK dosyası**'nı açıp belgeleri yükleyin.
 
+### Bütçe, nakit akışı ve ay kapanışı (019 güncellemesi)
+1. Supabase > **SQL Editor**: `supabase/migrations/019_yonetim.sql` (018'den sonra). Üç yeni tablo, hakedişe iki sütun ve kapalı ay kilidi ekler; mevcut veriyi değiştirmez. Yapılmazsa bütçe, ay kapanışı ve şantiye günlüğü uyarı gösterir, geri kalanı çalışır.
+2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (kapatılmamış ay uyarısı). Güncellenmezse uyarı yalnız panelde görünür.
+3. Başlangıç: şantiyede **Bütçe ve takip**'e girip gider kalemlerini ve beklenen satış gelirini yazın; menüde **Nakit akışı**'na bugün elde olan parayı girin. Ay bitince **Ay kapanışı**'ndaki eksikleri tamamlayıp ayı kapatın.
+
 ### Posta kutusu: Gmail gibi okuma, yazma, gönderme (017 güncellemesi)
 Posta sayfası Gmail benzeri bir posta kutusu oldu: postalar HTML olarak (güvenli çerçevede) görünür, konuşmalar bir arada açılır, ekler önizlenir, siteden yanıt, iletme ve yeni posta gönderilir, taslak, planlı gönderim, erteleme, etiket ve filtre vardır.
 1. Supabase > **SQL Editor**: `supabase/migrations/017_posta_kutu.sql` (016'dan sonra). Yalnız `postalar` tablosuna sütun ekler; mevcut postalara dokunmaz. Yapılmazsa okuma çalışır ama etiket, taslak, planlı ve ertelenen klasörleri gizlenir.

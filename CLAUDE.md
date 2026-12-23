@@ -4,7 +4,7 @@ Germba İnşaat'ın ön muhasebe sitesi. Statik site (derleme yok) + Supabase. A
 
 ## Önce oku
 1. `docs/ISLEM_GUNLUGU.md` en üst kayıt: son yapılan iş ve açık işler.
-2. `docs/MIMARI.md`: katmanlar (saf çekirdek → `js/store.js` → arayüz), tek asıl kayıt, işlem günlüğü, yeni modül kontrol listesi.
+2. `docs/TASARIM.md` (baştan sona akış, hesap kuralları, bilerek yapılmayanlar) ve `docs/MIMARI.md`: katmanlar (saf çekirdek → `js/store.js` → arayüz), tek asıl kayıt, işlem günlüğü, yeni modül kontrol listesi.
 3. `.claude/skills/germba-muhasebe/SKILL.md`: Germba'nın muhasebe mantığı (cari, yevmiye, asgari, virman, gayri resmi).
 
 ## Kurallar

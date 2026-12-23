@@ -69,6 +69,11 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 - SGK dosyası: ruhsat başına dosya, belge kontrol listesi, asgari işçilik tahmini, aylık bildirge ve prim durumu, çalışan listesi. Sicil ve kimlik numarası tutulmaz.
 - Kod: `js/santiye-isler.js`, `js/santiye-sgk.js` (saf), `js/santiye-ui.js`. Araştırma: `docs/SGK_ARASTIRMASI.md`.
 
+## Bütçe, nakit akışı ve ay kapanışı (019)
+- Şantiyede **Bütçe ve takip:** bütçe ile gerçekleşen maliyet, kâr / zarar, nakit akışı, ay kapanışı, şantiye günlüğü. **Taşeron ve işçi > Hakediş icmali** teminatlı hesap özeti, **Cariler > Mutabakat** imzalatılacak döküm verir. Şirket geneli nakit akışı ve şantiyelerin kâr / zararı menüde Finans altındadır.
+- Kapatılan ayın cari kayıtlarını veritabanı kilitler; ay yeniden açılabilir.
+- Kod: `js/butce.js`, `js/nakit.js`, `js/ay-kapanis.js` (saf), `js/yonetim-ui.js`. Bütün akış: `docs/TASARIM.md`.
+
 ## Asistan (007)
 - Panelde Asistan sayfası: Claude (Anthropic API, Supabase `asistan` fonksiyonu) veriyi okuma araçlarıyla sorgular, kurallı denetimi çalıştırır, düzeltme önerisi ve geliştirme isteği yazar. Öneriler yalnız kullanıcı onayıyla panelden uygulanır; yazılabilir tablo/alanlar `js/asistan.js` içindeki YAZILIR listesindedir, silme yoktur.
 - Günlük denetim `js/denetim.js`: eksik ekstre, onay bekleyenler, tehlikeli ve IBAN değişikliği postaları, mükerrer harcama, şantiyeye bağlanmamış Germba harcaması, fazla ödenmiş cari, dekontsuz hareket. Panelde ve her sabah Telegram'da.
