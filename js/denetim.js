@@ -2,6 +2,8 @@
    panelde, Supabase "asistan" fonksiyonunda (her sabah Telegram raporu) ve yapay zekâ asistanının aracı olarak çalışır.
    Bulgu: { seviye: 'yuksek'|'orta'|'bilgi', konu, baslik, ayrinti, sayfa } */
 
+import { miktarFarki } from './irsaliye.js';
+
 const gun = t => Math.floor(Date.parse(String(t).slice(0, 10) + 'T00:00:00Z') / 864e5);
 const isoGun = g => new Date(g * 864e5).toISOString().slice(0, 10);
 const kurus = v => Math.round(Number(v || 0) * 100);
@@ -218,6 +220,15 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   const tutmayan = (v.faturalar || []).filter(f => f.durum === 'islendi' && f.odenecek != null && (yazilan.get(f.id) || 0) !== kurus(f.odenecek));
   if (tutmayan.length) ekle('orta', 'fatura', `${tutmayan.length} faturanın tutarı caridekiyle tutmuyor`,
     tutmayan.slice(0, 5).map(f => `${f.fatura_no}: fatura ${tl(kurus(f.odenecek))}, caride ${tl(yazilan.get(f.id) || 0)}`).join(' | '), 'faturalar');
+
+  // 28) Aynı mal hem tesellümle hem faturayla borç yazılmış olabilir: cariye yazılan tesellüm, 45 gün içinde aynı firmanın işlenmiş faturası, aralarında bağ yok
+  const cift = (v.tesellum || []).filter(t => t.cariye_yaz && !t.fatura_id && Number(t.tutar) > 0 && (v.faturalar || []).some(f => f.yon === 'gelen' && f.durum === 'islendi' && f.cari_id === t.cari_id && f.tarih && gun(f.tarih) >= gun(t.tarih) && gun(f.tarih) - gun(t.tarih) <= 45));
+  if (cift.length) ekle('orta', 'tesellum', `${cift.length} teslimat hem irsaliyeyle hem faturayla borç yazılmış olabilir`,
+    cift.slice(0, 5).map(t => `${cariAd(t.cari_id)} ${tarihYaz(t.tarih)} ${t.malzeme} ${tl(kurus(t.tutar))}`).join(' | ') + '. Faturası geldiyse Malzeme tesellüm sayfasından faturasını seçin; borç bire iner.', 'tesellum');
+  // 29) Faturadaki miktar sahada teslim alınandan %1'den fazla
+  const eksikMal = (v.faturalar || []).filter(f => f.yon === 'gelen' && f.satirlar?.length).flatMap(f => { const bagli = (v.tesellum || []).filter(t => t.fatura_id === f.id); return bagli.length ? miktarFarki(f, bagli).filter(x => x.yuzde > 1).map(x => ({ f, x })) : []; });
+  if (eksikMal.length) ekle('orta', 'tesellum', `${eksikMal.length} faturada sahada alınandan fazla miktar yazıyor`,
+    eksikMal.slice(0, 5).map(({ f, x }) => `${f.karsi_unvan || cariAd(f.cari_id)} ${f.fatura_no}: faturada ${x.faturada}, sahada ${x.sahada} ${x.birim}`).join(' | ') + '. Eksik irsaliye girilmemişse firmadan fark faturası veya iade isteyin.', 'faturalar');
 
   // 27) Yedek: 30 günden uzun süredir (veya hiç) alınmamış. Ayarlar okunmadıysa susar.
   if (v.ayarlar && (v.cari_hareketleri?.length || v.belgeler?.length || v.faturalar?.length)) {
