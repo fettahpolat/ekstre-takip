@@ -186,6 +186,9 @@ Menüde **Şantiyeler**'e tıklayınca şantiye listesi, bir şantiyeye tıklay�
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (ilişiksizlik ve belge geçerliliği uyarısı). Güncellenmezse uyarı yalnız panelde görünür.
 3. Başlangıç: şantiyeleri ekleyin; şantiyede **Belge ve malzeme > Excel'den aktar** ile eski dosyaları alın; **Faturalar** sayfasında firmaya göre süzüp faturaları şantiyeye bağlayın; **SGK dosyası**'nı açıp belgeleri yükleyin.
 
+### Yetki düzeltmesi (021 güncellemesi)
+Supabase > **SQL Editor**: `supabase/migrations/021_yetki.sql`. Veriye dokunmaz.
+
 ### Fatura vergileri ve firmalar (020 güncellemesi)
 Supabase > **SQL Editor**: `supabase/migrations/020_fatura_derin.sql` (019'dan sonra). Faturaya ve cariye sütun ekler; mevcut veriyi değiştirmez.
 
