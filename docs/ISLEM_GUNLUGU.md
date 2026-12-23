@@ -6,6 +6,24 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-23 · Patron paneli, borç yaşları, aylık rapor, baskı düzeltmesi (021)
+**İstek:** Gece boyu geliştirme, 2. tur.
+
+**Yapılanlar:**
+- **Panel** artık önce şirketin durumunu gösterir: carilere borç, alacak, 30 günde ödenecek ve gelecek, şantiyelerin maliyeti ve sonucu. Kart takibi altındadır.
+- **Kullanıma hazırlık** listesi: 6 adım, veriden kendiliğinden tamamlanır, gizlenebilir.
+- **Borç ve alacak yaşları:** ödeme en eski borçtan düşülür; 30, 60, 90 gün ve üstü.
+- **Aylık patron raporu:** ayın özeti, tek sayfa, PDF kaydedilir. Şirket içidir, gayri resmi kayıtları da içerir.
+- **Hata düzeltildi:** geniş tablolar A4 baskıda sağdan kesiliyordu; bütün sayfalarda sığar.
+- **Güvenlik (021):** `rls_auto_enable()` site üzerinden çağrılamaz.
+
+**Dosyalar:** `js/patron.js` (saf), `js/patron-ui.js`, `js/ui.js`, `css/style.css`, `supabase/migrations/021_yetki.sql`, `tests/patron.test.mjs`, `tests/rls_021_test.sql`.
+
+**Doğrulama:** `npm test` 233 test geçti; 021 yerel PostgreSQL'de denendi, canlıya uygulandı. Tarayıcıda uydurma veriyle panel, borç yaşları ve PDF gözle incelendi; 42 sayfanın baskı genişliği ölçüldü; telefonda taşma yok.
+
+**Açık işler / sonraki adımlar:**
+- Supabase'de sızmış şifre koruması kapalı; ayardan açılması kullanıcıya bırakıldı.
+
 ## 2026-12-23 · Fatura derinliği, KDV hazırlığı, malzeme fiyatları (020)
 **İstek:** Site gece boyunca kullanıcı, müteahhit ve mali müşavir gözüyle geliştirilsin; hatalar bulunup düzeltilsin.
 

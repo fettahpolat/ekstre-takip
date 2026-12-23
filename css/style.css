@@ -326,3 +326,10 @@ main>.satir+.kutu{margin-top:10px}
 .imzalar div{border-top:1px solid var(--cizgi);padding-top:8px}
 @media print{.doluluk{-webkit-print-color-adjust:exact;print-color-adjust:exact}.imzalar{break-inside:avoid}.imzalar div{border-color:#000}}
 .filtre+.izgara,.filtre+.uyari{margin-top:12px}
+/* Aylık patron raporu */
+.rapor-baslik{display:flex;justify-content:space-between;align-items:end;border-bottom:3px solid var(--ana);padding-bottom:8px;margin-bottom:14px;font-size:18px}.rapor-baslik b{font-size:22px}
+.cubuk{display:grid;grid-template-columns:minmax(110px,1.2fr) 3fr minmax(110px,auto);gap:12px;align-items:center;padding:5px 0}.cubuk .doluluk{margin:0}.cubuk .doluluk span{background:var(--ana)}.cubuk b{text-align:right;font-variant-numeric:tabular-nums}
+@media print{.rapor-izgara{grid-template-columns:repeat(4,1fr)}.rapor-izgara .sayi{font-size:15px}.tablo,.cubuk{break-inside:avoid}.doluluk span{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+/* Yazdırma: geniş tablolar kâğıda sığsın; sayılar bölünmez, metin alt satıra iner */
+@media print{.tablo{overflow:visible}.tablo table{font-size:11px}.tablo th,.tablo td{white-space:normal;padding:4px 6px}.tablo td.s{white-space:nowrap}.tablo th{font-size:10px}tr{break-inside:avoid}}
+@media print{.cizelge table{font-size:9px!important}.cizelge th,.cizelge td{padding:2px 3px!important}}
