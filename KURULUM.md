@@ -189,6 +189,9 @@ Menüde **Şantiyeler**'e tıklayınca şantiye listesi, bir şantiyeye tıklay�
 ### Fatura tekrar kilidi (022 güncellemesi)
 Supabase > **SQL Editor**: `supabase/migrations/022_fatura_tek.sql`. Veriye dokunmaz.
 
+### Silinenleri geri getirme (025 güncellemesi)
+Supabase > **SQL Editor**: `supabase/migrations/025_silinenler.sql`. Veriye dokunmaz; yalnız bundan sonra silinenler listelenir.
+
 ### İrsaliye eşleştirme (024 güncellemesi)
 Supabase > **SQL Editor**: `supabase/migrations/024_irsaliye.sql`. Veriye dokunmaz.
 

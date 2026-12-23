@@ -6,6 +6,22 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-24 · Silinenleri geri getirme (025), m² maliyeti
+**İstek:** Gece boyu geliştirme, 7. tur.
+
+**Yapılanlar:**
+- **Rapor > Silinenler:** yanlışlıkla silinen çek, daire, taksit, puantaj, fatura, banka hareketi gibi kayıtlar listelenir, "Geri getir" ile döner. Daire silinirken giden taksitler ve cari borcu birlikte gelir. Önceden yalnız cari defteri, bordro ve hakediş geri alınabiliyordu.
+- Bütçe sayfasında m² başına bugüne kadarki maliyet ve inşaat sonu tahmini (alan, SGK dosyasındaki ruhsat alanından).
+- Silinenler listesinin ilk taslağı yerel modele yazdırıldı; sıralama, kimlik ve test beklentisi hataları düzeltildi.
+
+**Dosyalar:** `js/silinenler.js`, `js/silinenler-ui.js`, `js/store.js`, `js/ui.js`, `js/yonetim-ui.js`, `supabase/migrations/025_silinenler.sql`, `tests/silinenler.test.mjs`, `tests/rls_025_test.sql`.
+
+**Doğrulama:** `npm test` 255 test geçti. Yerel PostgreSQL'de daire, 3 taksit, çek ve fatura silinip getirildi; bakiye aynı çıktı, yabancı ve oturumsuz çağrı reddedildi. Tarayıcıda denendi. 025 canlıya uygulandı.
+
+**Bilinen sınırlar:**
+- 025'ten önce silinenler listede yoktur. Arşivdeki dosya ve postalar geri gelmez.
+- Silinen fatura geri gelince cari bağı kurulur, tesellüm bağı elle yeniden seçilir.
+
 ## 2026-12-24 · Uzun tablolarda hız, KDV hariç maliyet
 **İstek:** Gece boyu geliştirme, 6. tur.
 

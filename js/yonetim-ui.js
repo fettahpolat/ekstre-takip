@@ -50,9 +50,11 @@ export function butce(ctx) {
     if (duzen) await ctx.S.guncelle('butce_kalemleri', duzen.id, y); else await ctx.S.ekle('butce_kalemleri', y);
     yu.butceId = ''; yu.butceKalem = ''; await ctx.yenile();
   }, duzen || yu.butceKalem ? btn('Vazgeç', () => { yu.butceId = ''; yu.butceKalem = ''; ctx.ciz(); }) : null);
+  const alan = (veri.sgk_dosyalari || []).filter(x => x.santiye_id === id).reduce((t, x) => t + Number(x.alan_m2 || 0), 0);
   const kdv = maliyetKdv({ hareketler: ctx.hareketler(), faturalar: veri.faturalar }, id), eks = d.isiGirilmemis, gelirler = satirlar.filter(b => b.tur === 'gelir');
   return [bas, soluk('Maliyet, carilere yazdığınız iş ve maldan kendiliğinden hesaplanır; ödeme maliyet değildir. Örnek: ustanın 500.000 TL hakedişi maliyettir, ona yaptığınız 200.000 TL ödeme yalnız borcu azaltır.'),
     kutular(ctx, [['Gider bütçesi', d.giderToplam.butce], ['Bugüne kadar maliyet', d.giderToplam.gerceklesen], ['Satış geliri', d.gelir.satis], ['Tahsil edilen', d.gelir.tahsil], ['Bugünkü sonuç', d.sonuc.bugune]]),
+    alan ? el('p', {}, `İnşaat alanı ${alan.toLocaleString('tr-TR')} m². m² başına bugüne kadarki maliyet ${tl(d.giderToplam.gerceklesen / alan)} TL, inşaat sonu tahmini ${tl(d.giderToplam.tahmini / alan)} TL. `, el('span', { class: 'soluk' }, 'Alan, SGK dosyasındaki ruhsat alanıdır.')) : null,
     kdv.kdv ? el('p', {}, `Carilere yazılan maliyetin ${tl(kdv.kdv)} TL'si KDV; KDV hariç ${tl(kdv.haric)} TL. `, el('span', { class: 'soluk' }, 'KDV indirilebildiği ölçüde gerçek maliyet değildir; yukarıdaki tutarlar KDV dahildir.')) : null,
     eks.length ? ctx.uyari('s_', el('b', {}, 'Maliyet eksik görünüyor. '), `${eks.length} cariye, girilen işten fazla ödeme var: ${eks.slice(0, 5).map(x => `${x.ad} (${tl(x.fazla)} TL)`).join(', ')}${eks.length > 5 ? '…' : ''}. Yaptıkları işi (hakediş, yevmiye, fatura) girince sonuç düzelir; avanssa sorun yok.`) : null,
     el('h2', {}, 'Gider kalemleri'),

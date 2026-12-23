@@ -95,8 +95,10 @@ Fatura kuralları (020): KDV yalnız 0015 kodlu vergidir; elektrik ve telefon fa
 Maliyet cariye yazılan iş ve maldır, ödeme değildir. Teminat borçtan düşmez, yalnız şimdi ödenmez. Kapatılan ayın cari kaydı değişmez; düzeltme gerekirse ay yeniden açılır. Mutabakat dökümü gerçek hesaptır (gayri resmi ödeme de düşülür), resmi dosyaya konmaz. Bütün akış: `docs/TASARIM.md`.
 Şantiye çalışma alanı: Şantiyeler listesinden seçilen şantiyede yalnız o şantiyenin cari, bordro, taşeron, çek, daire ve belgeleri görünür. SGK dosyası yapı ruhsatı başına açılır; taşeron ayrı dosya açmaz, ana dosyada alt işveren olur. Asgari işçilik tahmini m² × birim maliyet × oranın %75'idir ve mali müşavire onaylatılır. Kurallar ve kaynaklar: `docs/SGK_ARASTIRMASI.md`.
 Posta kutusunda: muhasebe ekleri (fatura, dekont, ekstre) taramada belge arşivine ve Aktarım onayına düşer; tehlikeli posta karantinada kalır, bağlantıları ve resimleri kapalıdır. Banka/IBAN değişikliği bildiren posta yanıtlanmadan önce telefonla teyit edilir. Gönderilen postaya IBAN ve kimlik numarası elle yazılır, sisteme (taslak, filtre, etiket adı) kaydedilmez.
+İrsaliye ve fatura (024): mal önce irsaliyeyle gelir, faturası sonra kesilir; aynı mal iki kez borç yazılmaz. Tesellüm faturasına bağlanınca borç yalnız faturadan kalır, faturadaki miktar sahada alınanla karşılaştırılır. Silinen kayıt Rapor > Silinenler sayfasından geri gelir (025).
+
 Yeni modül eklerken:
-- Supabase'de yeni migration sıradaki numarayla (020, 021...), RLS "yalniz_sahip"; para tablosuysa `gunluk` tetikleyicisi bağlanır.
+- Supabase'de yeni migration sıradaki numarayla (020, 021...), RLS "yalniz_sahip"; para tablosuysa `gunluk` tetikleyicisi bağlanır; değilse `sil_gunluk` (025) ile silinenleri izlenir.
 - Hesaplar saf JS dosyasında, kuruşla; testler `npm test`.
 - Her modül günlük denetime bir kural ekler (vadesi gelen çek, ayın 25'i yapılandırma, eksik dekont vb.).
 - Excel'den aktarım için yukarıdaki sütun adları eşleştirme anahtarıdır. Arşivden aktar sayfası maaş (`kategori=Maaş`) ve harcama / alacaklı (`kategori=Harcama`) tablolarını da tanır; ödemesini Germba'nın yaptığı harcama kişiye alacak yazılmaz.
