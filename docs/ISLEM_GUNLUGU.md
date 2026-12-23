@@ -23,7 +23,7 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Doğrulama:** `npm test` 218 test geçti (6 yeni). `tests/rls_019_test.sql` yerel PostgreSQL'de çalıştı: ikinci çalıştırma zararsız, kapalı ayda ekleme/değiştirme/silme reddedildi, açıklama ve teminat iadesi serbest, yabancı kullanıcı okuyamadı. Tarayıcıda deneme modunda bilgisayar ve telefon boyutunda bütün yeni ekranlar uydurma veriyle gezildi. Canlı Supabase ve gerçek veriyle denenmedi.
 
 **Açık işler / sonraki adımlar:**
-- 019 canlıda çalıştırılacak (kullanıcı onayı gerekir). Çalıştırılana kadar bütçe, ay kapanışı ve günlük kapalıdır; nakit akışı, icmal ve mutabakat çalışır.
+- (Kapandı, 2026-12-23) 019 kullanıcının onayıyla canlı Supabase'de çalıştırıldı; mevcut kayıt sayıları değişmedi.
 - Yeni ekranların canlıda görünmesi için PR açılıp birleştirilecek.
 - `asistan` fonksiyonu yeniden yüklenene kadar 24. ve 25. kural yalnız panelde görünür.
 - Gerçek veri girişi: şantiyeler, Excel arşivi, faturaların bağlanması, bütçe kalemleri.
