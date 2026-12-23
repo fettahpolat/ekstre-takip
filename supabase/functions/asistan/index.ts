@@ -224,6 +224,12 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   if (tutmayan.length) ekle('orta', 'fatura', `${tutmayan.length} faturanın tutarı caridekiyle tutmuyor`,
     tutmayan.slice(0, 5).map(f => `${f.fatura_no}: fatura ${tl(kurus(f.odenecek))}, caride ${tl(yazilan.get(f.id) || 0)}`).join(' | '), 'faturalar');
 
+  // 27) Yedek: 30 günden uzun süredir (veya hiç) alınmamış. Ayarlar okunmadıysa susar.
+  if (v.ayarlar && (v.cari_hareketleri?.length || v.belgeler?.length || v.faturalar?.length)) {
+    const son = v.ayarlar.find(a => a.anahtar === 'son_yedek')?.deger?.tarih, gecen = son ? bg - gun(son) : null;
+    if (!son || gecen > 30) ekle('orta', 'yedek', son ? `Son yedek ${gecen} gün önce alındı` : 'Henüz yedek alınmadı', 'Ayarlar sayfasında "Tam yedek indir" ile kayıtları ve dosyaları bilgisayarınıza indirin.', 'ayarlar');
+  }
+
   const sira = { yuksek: 0, orta: 1, bilgi: 2 };
   return b.sort((x, y) => sira[x.seviye] - sira[y.seviye]);
 }
@@ -385,7 +391,7 @@ const env = (a) => Deno.env.get(a) || '';
 const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default || env('SUPABASE_SERVICE_ROLE_KEY');
 const izinli = () => (env('PANEL_ADRESI') || 'https://fettahpolat.github.io').split(',').map(s => s.trim());
 const al = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
-const DENETIM_TABLOLARI = ['hesaplar', 'ekstreler', 'islemler', 'gelen_kutusu', 'postalar', 'santiyeler', 'cariler', 'cari_hareketleri', 'faturalar', 'para_hareketleri', 'asistan_onerileri', 'gelistirme_istekleri', 'puantaj', 'yemek_kayitlari', 'isciler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'ay_kapanislari'];
+const DENETIM_TABLOLARI = ['hesaplar', 'ekstreler', 'islemler', 'gelen_kutusu', 'postalar', 'santiyeler', 'cariler', 'cari_hareketleri', 'faturalar', 'para_hareketleri', 'asistan_onerileri', 'gelistirme_istekleri', 'puantaj', 'yemek_kayitlari', 'isciler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'ay_kapanislari', 'ayarlar'];
 
 function cors(istek) {
   const o = istek.headers.get('origin') || '';

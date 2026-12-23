@@ -136,3 +136,12 @@ test('26. kural: işlenmiş faturanın tutarı caridekiyle tutmalı', () => {
   const b = denetle(v, '2026-12-23').filter(x => /tutmuyor/.test(x.baslik));
   assert.equal(b.length, 1); assert.match(b[0].ayrinti, /^B1: fatura 100,00 TL, caride 60,00 TL$/);
 });
+
+test('27. kural: 30 günden eski veya hiç alınmamış yedek hatırlatılır', () => {
+  const v = t => ({ belgeler: [{ id: 'b' }], ayarlar: t ? [{ anahtar: 'son_yedek', deger: { tarih: t, tam: true } }] : [] });
+  const b = x => denetle(x, '2026-12-23').filter(y => y.konu === 'yedek').map(y => y.baslik);
+  assert.deepEqual(b(v()), ['Henüz yedek alınmadı']);
+  assert.deepEqual(b(v('2026-11-20')), ['Son yedek 33 gün önce alındı']);
+  assert.deepEqual(b(v('2026-12-01')), []);
+  assert.deepEqual(b({ ayarlar: [] }), []);
+});

@@ -1,6 +1,6 @@
-// Küçük ZIP okuyucu (yalnız okuma): iPhone'un WhatsApp dışa aktarması .zip verir.
+// Küçük ZIP okuyucu ve yazıcı. Okuma: iPhone'un WhatsApp dışa aktarması .zip verir.
 // Desteklenen: saklı (0) ve deflate (8) yöntemleri. Şifreli ve ZIP64 dosyalar reddedilir.
-const SINIR = { dosya: 2000, toplam: 300 * 1024 * 1024, tek: 50 * 1024 * 1024 };   // zip bombasına karşı sınırlar
+const SINIRLAR = { dosya: 2000, toplam: 300 * 1024 * 1024, tek: 50 * 1024 * 1024 };   // zip bombasına karşı sınırlar
 
 async function ac(yontem, veri, sinir) {
   if (yontem === 0) return veri.slice();   // kendi arabelleği olan kopya (zip'in tamamını işaret etmesin)
@@ -19,8 +19,9 @@ async function ac(yontem, veri, sinir) {
   return out;
 }
 
-/* buffer: ArrayBuffer. filtre(ad) true dönerse o dosya açılır (hepsini belleğe açmamak için). Dönüş: [{ad, veri}] */
-export async function zipOku(buffer, filtre = () => true) {
+/* buffer: ArrayBuffer. filtre(ad) true dönerse o dosya açılır (hepsini belleğe açmamak için). Dönüş: [{ad, veri}].
+   SINIR: kendi yedeğimiz gibi güvenilen dosyada sınır yükseltilebilir. */
+export async function zipOku(buffer, filtre = () => true, SINIR = SINIRLAR) {
   const b = new Uint8Array(buffer), dv = new DataView(buffer);
   let e = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 65535); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
@@ -46,4 +47,33 @@ export async function zipOku(buffer, filtre = () => true) {
     out.push({ ad, veri });
   }
   return out;
+}
+
+const CRC = Uint32Array.from({ length: 256 }, (_, i) => { let c = i; for (let j = 0; j < 8; j++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); return c >>> 0; });
+export function crc32(u8) { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+
+/* Sıkıştırmasız ZIP yazar (yedek dosyaları çoğunlukla PDF ve resimdir, sıkışmaz). dosyalar: [{ad, veri: Uint8Array}].
+   Dönüş: parça dizisi; new Blob(parcalar) ile indirilir, büyük dosyalar kopyalanmaz. */
+export function zipYaz(dosyalar, zaman = new Date()) {
+  if (dosyalar.length >= 65535) throw new Error('ZIP dosyasına en çok 65.534 dosya konabilir.');
+  if (new Set(dosyalar.map(d => d.ad)).size !== dosyalar.length) throw new Error('ZIP içinde aynı adlı iki dosya olamaz.');
+  const saat = zaman.getHours() << 11 | zaman.getMinutes() << 5 | zaman.getSeconds() >> 1;
+  const gun = (zaman.getFullYear() - 1980) << 9 | (zaman.getMonth() + 1) << 5 | zaman.getDate();
+  // [boy, değer] listesinden küçük uçlu (little-endian) başlık
+  const baslik = (alanlar, ad = new Uint8Array(0)) => {
+    const u = new Uint8Array(alanlar.reduce((t, [n]) => t + n, 0) + ad.length), dv = new DataView(u.buffer); let p = 0;
+    for (const [n, d] of alanlar) { if (n === 2) dv.setUint16(p, d, true); else dv.setUint32(p, d, true); p += n; }
+    u.set(ad, p); return u;
+  };
+  const parcalar = [], dizin = []; let yer = 0;
+  for (const { ad, veri } of dosyalar) {
+    const a = new TextEncoder().encode(ad);
+    const ortak = [[2, 20], [2, 0x0800], [2, 0], [2, saat], [2, gun], [4, crc32(veri)], [4, veri.length], [4, veri.length], [2, a.length], [2, 0]];   // sürüm, UTF-8 ad, sıkıştırmasız
+    const y = baslik([[4, 0x04034b50], ...ortak], a);
+    dizin.push(baslik([[4, 0x02014b50], [2, 20], ...ortak, [2, 0], [2, 0], [2, 0], [4, 0], [4, yer]], a));
+    parcalar.push(y, veri); yer += y.length + veri.length;
+    if (yer >= 0xffffffff) throw new Error('Yedek 4 GB sınırını aşıyor.');
+  }
+  const boy = dizin.reduce((t, x) => t + x.length, 0);
+  return [...parcalar, ...dizin, baslik([[4, 0x06054b50], [2, 0], [2, 0], [2, dosyalar.length], [2, dosyalar.length], [4, boy], [4, yer], [2, 0]])];
 }

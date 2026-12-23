@@ -1,13 +1,14 @@
 /* Patron ekranları: ana paneldeki genel durum, borç ve alacak yaşları, aylık patron raporu. Hesaplar js/patron.js'te; bağlamı (ctx) js/ui.js verir. */
 import { el, tl, tr } from './dom.js';
 import { borcYaslari, aylikOzet, kurulumAdimlari } from './patron.js';
+import { dagit, listeDurumu } from './odeme-listesi.js';
 import { butceDurumu } from './butce.js';
 import { firmalar } from './firma.js';
 import { kdvYili, yasalTakvim } from './kdv.js';
 import { ayFisleri } from './isletme-hesap.js';
 import { addDays } from './engine.js';
 
-let secilenAy = '';
+let secilenAy = '', acikListe = '', taslak = null;   // taslak: { butce, tutar: Map(cariId → yazılan) }
 const soluk = m => el('p', { class: 'soluk yazdirma-yok' }, m);
 const olcu = (ctx, ad, t, not) => ctx.kutu(el('div', { class: 'soluk' }, ad), el('div', { class: 'sayi' }, tl(t) + ' TL'), not ? el('div', { class: 'soluk' }, not) : null);
 const topla = l => l.reduce((t, x) => t + Math.round(x.tutar * 100), 0) / 100;
@@ -46,6 +47,53 @@ export function borcYasi(ctx) {
     el('div', { class: 'satir yazdirma-yok', style: 'margin-bottom:12px' }, ctx.btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana')),
     el('h2', {}, `Borcumuz olanlar (${y.borc.length})`), yasTablo(ctx, y.borc, y.borcToplam, 'Borç görünen cari yok.'),
     el('h2', {}, `Alacağımız olanlar (${y.alacak.length})`), yasTablo(ctx, y.alacak, y.alacakToplam, 'Alacak görünen cari yok.')];
+}
+
+/* ---------- Haftalık ödeme listesi ---------- */
+export function odemeListesi(ctx) {
+  const { veri, bugun, btn, kutu, rozet, tablo } = ctx, h = ctx.hareketler(), cari = new Map(veri.cariler.map(c => [c.id, c.ad]));
+  const listeler = veri.ayarlar.find(a => a.anahtar === 'odeme_listeleri')?.deger || [];   // en yeni başta
+  const { borc, borcToplam } = borcYaslari(h, veri.cariler, bugun);
+  const kaydet = async l => { await ctx.ayarYaz('odeme_listeleri', l.sort((a, b) => b.tarih.localeCompare(a.tarih)).slice(0, 52)); await ctx.yenile(); };
+  const baslik = (alt) => [el('h1', { class: 'yazdirma-yok' }, 'Ödeme listesi'), el('div', { class: 'rapor-baslik' }, el('div', {}, el('b', {}, 'Germba İnşaat'), el('div', {}, 'Ödeme listesi')), el('div', { class: 'soluk' }, alt))];
+
+  if (taslak) {
+    const t = taslak, toplamYazi = el('b'), girdiler = new Map();
+    const oku = () => borc.map(b => ({ cariId: b.cariId, tutar: ctx.sayiOku(girdiler.get(b.cariId).value) || 0 }));
+    const guncelle = () => { let l; try { l = oku(); } catch { toplamYazi.textContent = 'Tutarlardan biri okunamadı'; return; } const top = l.reduce((a, x) => a + Math.round(x.tutar * 100), 0) / 100, elde = t.butce || 0; toplamYazi.textContent = `Liste toplamı ${tl(top)} TL` + (elde ? (top > elde ? `, eldekinden ${tl(top - elde)} TL fazla` : `, elde kalan ${tl(elde - top)} TL`) : ''); };
+    const yaz = v => (v ? tl(v) : '');
+    for (const b of borc) girdiler.set(b.cariId, el('input', { inputMode: 'decimal', size: 10, 'aria-label': `${b.ad} ödenecek tutar`, value: t.tutar.get(b.cariId) || '', oninput: e => { t.tutar.set(b.cariId, e.target.value); guncelle(); } }));
+    const eldeki = el('input', { inputMode: 'decimal', 'aria-label': 'Eldeki para', placeholder: 'örnek 500.000', value: t.butce ? yaz(t.butce) : '' });
+    const yakin = ctx.nakitKalemleri().filter(x => x.yon === 'cikis' && x.tarih <= addDays(bugun, 7)), yakinT = topla(yakin);
+    guncelle();
+    return [el('h1', {}, 'Yeni ödeme listesi'),
+      soluk('Bu hafta ödeyebileceğiniz parayı yazıp "Dağıt" deyin: para önce en eski borçlara paylaştırılır. Örnek: elde 100.000 TL, 90 günü geçmiş 60.000 ve yeni 80.000 TL borç varsa ilkine 60.000, ikinciye 40.000 yazılır. Tutarları elle değiştirebilirsiniz.'),
+      yakinT ? el('div', { class: 'uyari s_' }, `Dikkat: 7 gün içinde ayrıca ${tl(yakinT)} TL çek, taksit, kart, vergi gibi vadesi belli ödeme var. Eldeki paradan önce onu ayırın.`) : null,
+      kutu(el('div', { class: 'satir' }, el('label', {}, 'Eldeki para (TL)', eldeki), btn('Dağıt', () => { t.butce = ctx.sayiOku(eldeki.value) || 0; if (!(t.butce > 0)) throw new Error('Eldeki parayı yazın.'); t.tutar = new Map(dagit(borc, t.butce).map(x => [x.cariId, yaz(x.tutar)])); ctx.ciz(); }, 'ana'), btn('Tutarları temizle', () => { t.tutar = new Map(); ctx.ciz(); }))),
+      tablo(['Cari', 'Borcumuz', '90 günden eski', 'En eskisi', 'Bu hafta ödenecek (TL)'], borc.map(b => [el('b', {}, b.ad), tl(b.kalan), b.ustu ? rozet(tl(b.ustu), 'k') : '—', tr(b.enEski), girdiler.get(b.cariId)]), { sayisal: [1, 2], bos: 'Borç görünen cari yok. Ödeme listesi, carilerdeki borçlardan oluşur.', alt: borc.length ? ['Toplam', tl(borcToplam.kalan), tl(borcToplam.ustu), '', ''] : undefined }),
+      el('div', { style: 'height:12px' }), kutu(toplamYazi, el('div', { class: 'satir', style: 'margin-top:10px' }, btn('Listeyi kaydet', async () => {
+        const satirlar = oku().filter(x => x.tutar);
+        if (!satirlar.length) throw new Error('En az bir cariye tutar yazın.');
+        if (satirlar.some(x => x.tutar < 0)) throw new Error('Tutar eksi olamaz.');
+        const asan = satirlar.filter(x => Math.round(x.tutar * 100) > Math.round(borc.find(b => b.cariId === x.cariId).kalan * 100));
+        if (asan.length && !confirm(`${asan.map(x => cari.get(x.cariId)).join(', ')} için borçtan fazla tutar yazılmış (avans olur). Devam?`)) return;
+        if (listeler.some(x => x.tarih === bugun) && !confirm('Bugün için kayıtlı bir liste var; yerine bu konsun mu?')) return;
+        taslak = null; acikListe = bugun; await kaydet([{ tarih: bugun, satirlar }, ...listeler.filter(x => x.tarih !== bugun)]);
+      }, 'ana'), btn('Vazgeç', () => { taslak = null; ctx.ciz(); })))].filter(Boolean);
+  }
+
+  const i = Math.max(0, listeler.findIndex(x => x.tarih === acikListe)), l = listeler[i];
+  const yeni = btn('Yeni liste hazırla', () => { taslak = { butce: 0, tutar: new Map() }; ctx.ciz(); }, 'ana');
+  const aciklama = soluk('Kime bu hafta ne kadar ödenecek? Listeyi hazırlayıp yazdırın, onaylatın. Ödemeyi her zamanki gibi cariye girin (veya dekontu cariye atın); liste ödendiğini kendisi görür, ayrıca işaretlemeniz gerekmez.');
+  if (!l) return [el('h1', {}, 'Ödeme listesi'), aciklama, kutu(el('p', {}, borc.length ? `Şu an ${borc.length} cariye toplam ${tl(borcToplam.kalan)} TL borç görünüyor.` : 'Borç görünen cari yok; önce faturaları ve taşeron kayıtlarını girin.'), yeni)];
+  const d = listeDurumu(l, h, i > 0 ? listeler[i - 1].tarih : null);
+  const DURUM = { odendi: ['Ödendi', 'y'], kismi: ['Bir kısmı ödendi', 's_'], bekliyor: ['Bekliyor', ''] };
+  return [...baslik(tr(l.tarih)), aciklama,
+    el('div', { class: 'satir filtre yazdirma-yok', style: 'margin-bottom:12px' }, el('select', { 'aria-label': 'Liste', onchange: e => { acikListe = e.target.value; ctx.ciz(); } }, listeler.map((x, j) => el('option', { value: x.tarih, selected: j === i }, `${tr(x.tarih)} listesi`))), yeni, btn('Yazdır / PDF olarak kaydet', () => window.print()),
+      btn('Listeyi sil', async () => { if (confirm('Bu liste silinsin mi? Carilere girilen ödemeler silinmez.')) { acikListe = ''; await kaydet(listeler.filter(x => x !== l)); } })),
+    tablo(['Cari', 'Ödenecek', 'Ödenen', 'Kalan', 'Durum'], d.satirlar.map(x => [el('b', {}, cari.get(x.cariId) || 'Silinmiş cari'), tl(x.tutar), x.odenen ? tl(x.odenen) : '—', tl(x.kalan), rozet(...DURUM[x.durum])]),
+      { sayisal: [1, 2, 3], tikla: j => cari.has(d.satirlar[j].cariId) && ctx.cariAc(d.satirlar[j].cariId, ''), alt: ['Toplam', tl(d.toplam.tutar), tl(d.toplam.odenen), tl(d.toplam.kalan), ''] }),
+    el('div', { class: 'imzalar yalniz-baski' }, el('div', {}, 'Hazırlayan'), el('div', {}, 'Onaylayan'))];
 }
 
 /* ---------- Aylık patron raporu ---------- */

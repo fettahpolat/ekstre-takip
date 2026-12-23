@@ -6,6 +6,27 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-24 · Tam yedek ve güvenli geri yükleme (023), ödeme listesi, rahat veri girişi
+**İstek:** Gece boyu geliştirme, 4. tur.
+
+**Yapılanlar:**
+- **Hata düzeltildi:** yedekten geri yükleme tablo tablo yazıyordu; ortada bir hata çıkarsa yarım kalıyordu. Hakediş gibi hesaplanan sütunlu tablolar hiç yüklenemiyor, cari satırları çakışıyordu. Artık tek işlemde yüklenir (023): ya hepsi ya hiçbiri. Duran kayda dokunmaz.
+- **Tam yedek:** kayıtlar ve arşivdeki dosyalar tek ZIP. Geri yüklemede eksik dosyalar da yerine konur; yeni bir hesaba da yüklenebilir.
+- Denetime 27. kural: 30 gündür (veya hiç) yedek alınmadıysa hatırlatır.
+- **Ödeme listesi (Finans):** eldeki para en eski borçtan başlayarak dağıtılır, elle değiştirilir, yazdırılıp imzalatılır. Ödenen tutar cariye girilen gerçek ödemeden okunur; liste ödeme kaydı oluşturmaz, çift kayıt olmaz.
+- **Hata düzeltildi:** `1,250.50` biçiminde yapıştırılan tutar 1,25 okunuyordu.
+- Ay ve saat alanları insanın yazdığı biçimleri kabul eder (11.2026, Kasım 2026, 0830).
+- `asistan` fonksiyonunun canlıdaki kopyası 24, 25 ve 26. kurallarla yenilendi (sürüm 10).
+
+**Dosyalar:** `js/store.js`, `js/zip.js` (`zipYaz`), `js/excel.js` (`ayOku`, `saatOku`), `js/odeme-listesi.js` (saf), `js/patron-ui.js`, `js/denetim.js`, `js/ui.js`, `js/santiye-ui.js`, `tools/asistan-govde.ts`, `supabase/migrations/023_yedek.sql`, `tests/yedek.test.mjs`, `tests/giris.test.mjs`, `tests/odeme-listesi.test.mjs`, `tests/rls_023_test.sql`.
+
+**Doğrulama:** `npm test` 248 test geçti. 023 yerel PostgreSQL'de: dolu sistemin yedeği boş sisteme yüklendi, 17 tablo birebir aynı çıktı; bozuk yedek hiçbir satır yazmadı. Canlıda geri alınan bir işlemle prova edildi (0 satır eklendi). Tarayıcıda yedek al, her şeyi sil, geri yükle denendi; bütün sayfalardaki formlar doldurulup gönderildi.
+
+**Açık işler / sonraki adımlar:**
+- 27. kural sitede çalışır; sabah Telegram raporuna girmesi için `asistan` fonksiyonu bir kez daha yüklenmeli.
+- Ayarlar sayfasından ilk tam yedek alınacak (kullanıcı).
+- Gerçek EDM arşiviyle ilk yükleme kullanıcı tarafından yapılacak.
+
 ## 2026-12-23 · Faturayı şantiyelere bölme, çift kayıt önleme (022)
 **İstek:** Gece boyu geliştirme, 3. tur.
 
