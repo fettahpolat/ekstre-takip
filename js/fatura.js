@@ -1,6 +1,6 @@
 /* e-Fatura (UBL-TR) okuma ve EDM toplu indirme paketini eşleştirme. Saf fonksiyonlar; dosyalar tarayıcıda açılır, dışarı gönderilmez.
    Akış: arsivAc (ZIP/RAR, iç içe bir kat) → paketCoz (XML'leri oku, PDF'leri eşleştir) → eslestir (mevcut fatura satırı, cari ve şantiye önerisi)
-   → Fettah şantiye/cariyi seçip onaylar → cariHareketi (cariye yazılacak satır). */
+   → Fettah şantiye/cariyi seçip onaylar → faturaHareketleri (cariye yazılacak satır). */
 import { zipOku } from './zip.js';
 
 const SINIR = { dosya: 3000, tek: 50 * 1024 * 1024, toplam: 300 * 1024 * 1024 };
@@ -175,12 +175,19 @@ export function eslestir({ paket, vkn, faturalar = [], cariler = [], cari_hareke
   });
 }
 
-/* Cariye yazılacak satır. Gelen fatura: cariye borç (cari alacaklı). Giden fatura: satış (cari bize borçlu). */
-export function cariHareketi(s, { santiye_id, cari_id, fatura_id }) {
-  const f = s.fatura;
-  return { santiye_id, cari_id, fatura_id, tarih: f.tarih, tur: s.yon === 'giden' ? 'satis' : 'borc', tutar: f.odenecek,
-    aciklama: `${s.yon === 'giden' ? 'Satış faturası' : 'Fatura'} ${f.fatura_no}${f.tip && f.tip !== 'SATIS' ? ` (${f.tip})` : ''}`,
-    ek: {} };
+/* Cariye yazılacak satırlar. Gelen fatura: cariye borç (cari alacaklı). Giden fatura: satış (cari bize borçlu). paylar: [{ santiye_id, tutar }], toplamı faturaya kuruşu kuruşuna eşit olmalı. */
+export function faturaHareketleri(f, { cari_id, paylar = [] }) {
+  const kurus = v => Math.round(Number(v || 0) * 100), hata = m => { throw new Error(m); };
+  if (f.para_birimi && f.para_birimi !== 'TRY') hata(`Para birimi ${f.para_birimi}; TL'ye çevrilmeden cariye yazılmaz.`);
+  if (!(f.odenecek > 0)) hata('Faturanın ödenecek tutarı yok.');
+  if (!f.tarih) hata('Fatura tarihi yok.');
+  if (!cari_id) hata('Cari seçin.');
+  if (!paylar.length || paylar.some(p => !p.santiye_id)) hata('Şantiye seçin.');
+  if (new Set(paylar.map(p => p.santiye_id)).size !== paylar.length) hata('Aynı şantiye iki kez yazılmış.');
+  if (paylar.some(p => !(p.tutar > 0))) hata('Şantiye payı sıfırdan büyük olmalı.');
+  if (paylar.reduce((t, p) => t + kurus(p.tutar), 0) !== kurus(f.odenecek)) hata('Şantiye paylarının toplamı faturanın ödenecek tutarına eşit değil.');
+  return paylar.map(p => ({ santiye_id: p.santiye_id, cari_id, fatura_id: f.id, tarih: f.tarih, tur: f.yon === 'giden' ? 'satis' : 'borc', tutar: p.tutar,
+    aciklama: `${f.yon === 'giden' ? 'Satış faturası' : 'Fatura'} ${f.fatura_no}${f.tip && f.tip !== 'SATIS' ? ` (${f.tip})` : ''}${paylar.length > 1 ? ' · şantiye payı' : ''}`, ek: {} }));
 }
 
 /* faturalar tablosuna yazılacak alanlar (XML'den) */

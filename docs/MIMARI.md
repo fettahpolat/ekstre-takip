@@ -51,6 +51,9 @@ Kullanıcı hücreye yazar ─► izgara.js (klavye, yapıştırma, odak)
 ## Fatura ve mali müşavir ekranları (020)
 `js/musavir-ui.js` ekranları çizer; hesaplar saf dosyalarda: `js/firma.js` (faturaları firmaya göre toplama, genel arama), `js/kdv.js` (aylık ve yıllık KDV, yasal günler), `js/malzeme.js` (fatura satırlarından fiyat). `faturalar.satirlar` ve `kdv_dagilim` jsonb'dir, XML'den dolar, elle yazılmaz. Firmanın gider kalemi cari hareketine kopyalanmaz (ortak gidere karışmasın diye); bütçe onu cariden okur.
 
+## Fatura işleme (022)
+Yükleme, listeden toplu işleme ve bölme aynı yoldan geçer: `js/fatura.js` `faturaHareketleri` (saf, denetler) → `js/fatura-islem.js` `cariyeYaz`. Başka yerden `fatura_id`'li cari satırı yazılmaz.
+
 ## Patron görünümü (021)
 `js/patron.js` (saf): `yaslandir` (ödeme en eski borçtan düşer), `borcYaslari` (cari, şantiyeler arası netleşir), `aylikOzet`, `kurulumAdimlari`. Ekranlar `js/patron-ui.js`: panelin üst bölümü, borç yaşları, aylık rapor. Yeni tablo yoktur.
 

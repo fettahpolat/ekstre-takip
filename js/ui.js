@@ -22,6 +22,7 @@ import { el, tl, tr } from './dom.js';
 import * as DU from './defter-ui.js';
 import * as SU from './santiye-ui.js';
 import * as YU from './yonetim-ui.js';
+import * as FI from './fatura-islem.js';
 import * as PU from './patron-ui.js';
 import * as MU from './musavir-ui.js';
 import { yasalTakvim } from './kdv.js';
@@ -1512,22 +1513,17 @@ async function faturaIsle(s, cariye) {
   let cari = null;
   if (cariye) {
     if (!s.santiye_id) throw new Error(`${f.fatura_no}: şantiye seçin.`);
-    const ad = String(s.cari_ad || '').trim().slice(0, 120);
-    if (!ad) throw new Error(`${f.fatura_no}: cari adı yazın.`);
-    cari = veri.cariler.find(c => sadelestirAd(c.ad) === sadelestirAd(ad)) || (s.karsi.vkn && veri.cariler.find(c => c.vkn === s.karsi.vkn));
-    if (!cari) { [cari] = await S.ekle('cariler', { ad, ...(s.karsi.vkn ? { vkn: s.karsi.vkn } : {}) }); veri.cariler.push(cari); }
-    else if (!cari.vkn && s.karsi.vkn) { await S.guncelle('cariler', cari.id, { vkn: s.karsi.vkn }); cari.vkn = s.karsi.vkn; }
+    if (!String(s.cari_ad || '').trim()) throw new Error(`${f.fatura_no}: cari adı yazın.`);
+    cari = await FI.faturaCarisi(santiyeCtx(), { ad: s.cari_ad, unvan: s.karsi.unvan, vkn: s.karsi.vkn, yon: s.yon });
   }
   const pdf = await faturaDosyaKaydet(f.pdf, f.tarih), xml = await faturaDosyaKaydet(f.xml, f.tarih);
   const y = { ...F.faturaAlanlari(s, { derin: !veri.v20Yok }), pdf_belge_id: pdf || s.kayit?.pdf_belge_id || null, xml_belge_id: xml, durum: 'dosya',
-    ...(cariye ? { santiye_id: s.santiye_id, cari_id: cari.id } : {}) };
+    ...(s.santiye_id ? { santiye_id: s.santiye_id } : {}), ...(cariye ? { cari_id: cari.id } : {}) };
   let fid = s.kayit?.id;
   if (fid) await S.guncelle('faturalar', fid, y); else { const [n] = await S.ekle('faturalar', y); fid = n.id; veri.faturalar.push(n); }
-  if (cariye) {
-    // Önce cari hareketi, sonra "işlendi": hareket yazılamazsa fatura işlendi görünmez
-    await S.ekle('cari_hareketleri', F.cariHareketi(s, { santiye_id: s.santiye_id, cari_id: cari.id, fatura_id: fid }));
-    await S.guncelle('faturalar', fid, { durum: 'islendi' });
-  }
+  const kayit = veri.faturalar.find(x => x.id === fid); if (kayit) Object.assign(kayit, y);
+  s.kayit = kayit || { ...y, id: fid };   // yeniden denenirse aynı satır güncellenir, ikincisi açılmaz
+  if (cariye) await FI.cariyeYaz(santiyeCtx(), s.kayit, cari, [{ santiye_id: s.santiye_id, tutar: f.odenecek }]);
 }
 
 async function faturaPaketiKaydet(cariye) {
@@ -1535,8 +1531,7 @@ async function faturaPaketiKaydet(cariye) {
   if (!secilen.length) throw new Error('İşlenecek fatura seçilmedi.');
   if (cariye) { const eksik = secilen.filter(s => !s.santiye_id || !String(s.cari_ad || '').trim()); if (eksik.length) throw new Error(`Şu faturalarda şantiye veya cari eksik: ${eksik.map(s => s.fatura.fatura_no).join(', ')}`); }
   if (!confirm(cariye ? `${secilen.length} fatura carilere işlensin mi? Toplam ${tl(secilen.reduce((t, s) => t + Math.round(s.fatura.odenecek * 100), 0) / 100)} TL.` : `${secilen.length} faturanın yalnız dosyası (PDF ve XML) arşive kaydedilsin mi?`)) return;
-  const hatalar = []; let tamam = 0;
-  for (const s of secilen) { try { await faturaIsle(s, cariye); tamam++; } catch (e) { hatalar.push(`${s.fatura.fatura_no}: ${e.message}`); } }
+  const hatalar = (await FI.ilerleyerek(secilen, s => faturaIsle(s, cariye))).map(([s, m]) => `${s.fatura.fatura_no}: ${m}`), tamam = secilen.length - hatalar.length;
   faturaPaket = hatalar.length ? faturaPaket : null;
   await yenile();
   alert(`${tamam} fatura ${cariye ? 'carilere işlendi' : 'arşive kaydedildi'}.${hatalar.length ? '\n\nİşlenemeyenler:\n' + hatalar.join('\n') : ''}`);
@@ -1604,6 +1599,8 @@ function faturalar() {
       if (!confirm(`${degisecek.length} fatura "${santiyeAdi(sid)}" şantiyesine bağlansın mı?${tasinan ? ` ${tasinan} tanesi şu an başka şantiyeye bağlı, taşınacak.` : ''}`)) return;
       try { for (const x of degisecek) await S.guncelle('faturalar', x.id, { santiye_id: sid }); } finally { await yenile(); }
     }, 'ana'))) : null;
+  const islenecek = liste.filter(x => FI.islenebilir(x) && x.santiye_id);
+  const topluIsle = islenecek.length ? el('p', {}, btn(`Şantiyesi belli ${islenecek.length} faturayı cariye işle`, () => FI.toplu(santiyeCtx(), islenecek), 'ana')) : null;
   const filtreler = el('div', { class: 'satir filtre' },
     secim('durum', [['', 'Tüm durumlar'], ...Object.entries(FATURA_DURUM).map(([k, [y]]) => [k, y])]),
     secim('yon', [['', 'Gelen ve giden'], ['gelen', 'Gelen (bize kesilen)'], ['giden', 'Giden (Germba kesti)']]),
@@ -1624,6 +1621,7 @@ function faturalar() {
         x.pdf_belge_id && veri.belgeler.some(b => b.id === x.pdf_belge_id) ? btn('PDF', () => belgeIndir(x.pdf_belge_id), 'kucuk') : null,
         x.durum === 'bildirim' ? btn('Yok say', async () => { await S.guncelle('faturalar', x.id, { durum: 'yok' }); await yenile(); }, 'kucuk') : null,
         x.durum === 'yok' ? btn('Geri al', async () => { await S.guncelle('faturalar', x.id, { durum: 'bildirim' }); await yenile(); }, 'kucuk') : null,
+        FI.islenebilir(x) && x.santiye_id ? btn('Cariye işle', () => FI.toplu(santiyeCtx(), [x]), 'kucuk') : null,
         veri.v12Yok ? null : btn('Ayrıntı', () => { faturaDuzen = x.id; ciz(); window.scrollTo(0, 0); }, 'kucuk'),
         x.durum === 'islendi' && x.santiye_id ? btn('Cariye git', () => (x.cari_id ? cariAc(x.cari_id, x.santiye_id) : git('santiye', x.santiye_id, 'cariler')), 'kucuk') : null)]),
     { sayisal: [4], bos: veri.faturalar.length ? 'Bu seçimde fatura yok.' : "Henüz fatura yok. EDM'den gelen postalar alındıkça burada görünür." });
@@ -1635,7 +1633,7 @@ function faturalar() {
       el('b', {}, 'Yüklenmesi beklenen aylar: '), bekleyen.slice(0, 6).map(b => `${ayYazi(b.ay)} (${b.adet})`).join(', '), bekleyen.length > 6 ? ' …' : '', ". EDM'den bu ayların faturalarını toplu indirip aşağıdan yükleyin.") : null,
     faturaPaket ? faturaOnayTablosu() : yukle,
     faturaAyrintiFormu(),
-    kutu(el('h2', {}, `Fatura listesi (${liste.length})`), filtreler, topluBagla, listeTablo, liste.length > GOSTER ? el('p', { class: 'soluk' }, `İlk ${GOSTER} fatura gösteriliyor; filtreyle daraltın.`) : null)];
+    kutu(el('h2', {}, `Fatura listesi (${liste.length})`), filtreler, topluBagla, topluIsle, listeTablo, liste.length > GOSTER ? el('p', { class: 'soluk' }, `İlk ${GOSTER} fatura gösteriliyor; filtreyle daraltın.`) : null)];
 }
 
 function faturaAyrintiFormu() {
@@ -1650,7 +1648,7 @@ function faturaAyrintiFormu() {
   ], 'Kaydet', async o => {
     if (x.durum === 'islendi' && (o.santiye_id || null) !== (x.santiye_id || null)) throw new Error('Cariye işlenmiş faturanın projesi buradan değiştirilemez; önce carideki kaydı silin.');
     await S.guncelle('faturalar', x.id, { ...o, santiye_id: o.santiye_id || null }); faturaDuzen = null; await yenile();
-  }, btn('Vazgeç', () => { faturaDuzen = null; ciz(); })));
+  }, btn('Vazgeç', () => { faturaDuzen = null; ciz(); })), FI.bolmeKutusu(santiyeCtx(), x, () => { faturaDuzen = null; }));
 }
 
 /* ---------- Puantaj ve yemek: kâğıt formların (GI-PNT-01 puantaj, GRM-YMK-01 yemek) karşılığı.

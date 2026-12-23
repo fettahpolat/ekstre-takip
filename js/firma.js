@@ -8,15 +8,16 @@ export const kalemOner = unvan => { const u = sade(unvan); return KURAL.find(([r
 
 /* Fatura satırlarını firmaya göre toplar: [{ anahtar, unvan, vkn, faturalar, adet, ilk, son, toplam, tutarsiz, bagsiz, cari }] çok faturalıdan aza */
 export function firmalar(faturalar, cariler, { yon = 'gelen' } = {}) {
-  const m = new Map();
+  // Aynı vergi numarası tek firmadır; adı kısaltılmış ya da iki türlü yazılmış olabilir
+  const m = new Map(), adVkn = new Map(faturalar.filter(f => f.karsi_vkn && f.karsi_unvan).map(f => [sade(f.karsi_unvan), f.karsi_vkn]));
   for (const f of faturalar) {
     if (f.yon !== yon || f.durum === 'yok' || !f.karsi_unvan) continue;
-    const a = sade(f.karsi_unvan); if (!m.has(a)) m.set(a, []); m.get(a).push(f);
+    const a = f.karsi_vkn || adVkn.get(sade(f.karsi_unvan)) || sade(f.karsi_unvan); if (!m.has(a)) m.set(a, []); m.get(a).push(f);
   }
   return [...m].map(([anahtar, l]) => {
     const t = l.map(f => String(f.tarih || f.bildirim_tarihi || '')).filter(Boolean).sort(), cid = l.find(f => f.cari_id)?.cari_id, vkn = l.find(f => f.karsi_vkn)?.karsi_vkn || null;
-    const cari = cariler.find(c => c.id === cid) || (vkn && cariler.find(c => c.vkn === vkn)) || cariler.find(c => sade(c.ad) === anahtar) || null;
-    return { anahtar, unvan: l[0].karsi_unvan, vkn, faturalar: l, adet: l.length, ilk: t[0] || '', son: t.at(-1) || '', cari,
+    const cari = cariler.find(c => c.id === cid) || (vkn && cariler.find(c => c.vkn === vkn)) || cariler.find(c => l.some(f => sade(c.ad) === sade(f.karsi_unvan))) || null;
+    return { anahtar, unvan: [...l].sort((a, b) => /\.\.$/.test(a.karsi_unvan) - /\.\.$/.test(b.karsi_unvan) || b.karsi_unvan.length - a.karsi_unvan.length)[0].karsi_unvan, vkn, faturalar: l, adet: l.length, ilk: t[0] || '', son: t.at(-1) || '', cari,
       toplam: l.reduce((x, f) => x + Math.round(Number(f.odenecek || 0) * 100), 0) / 100, tutarsiz: l.filter(f => f.odenecek == null).length, bagsiz: l.filter(f => !f.santiye_id).length };
   }).sort((a, b) => b.adet - a.adet || a.unvan.localeCompare(b.unvan, 'tr'));
 }

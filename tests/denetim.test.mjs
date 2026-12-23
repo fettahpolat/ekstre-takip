@@ -129,3 +129,10 @@ test('denetim: şantiye SGK dosyası (biten inşaat, geçerliliği dolan belge)'
   assert.match(b[0].ayrinti, /Deneme: A blok/);
   assert.match(b[1].baslik, /^1 şantiye belgesinin/);
 });
+
+test('26. kural: işlenmiş faturanın tutarı caridekiyle tutmalı', () => {
+  const v = { faturalar: [{ id: 'a', durum: 'islendi', fatura_no: 'A1', odenecek: 0.3 }, { id: 'b', durum: 'islendi', fatura_no: 'B1', odenecek: 100 }, { id: 'c', durum: 'dosya', fatura_no: 'C1', odenecek: 5 }],
+    cari_hareketleri: [{ fatura_id: 'a', tutar: 0.1, tarih: '2026-12-01' }, { fatura_id: 'a', tutar: 0.2, tarih: '2026-12-01' }, { fatura_id: 'b', tutar: 60, tarih: '2026-12-01' }] };
+  const b = denetle(v, '2026-12-23').filter(x => /tutmuyor/.test(x.baslik));
+  assert.equal(b.length, 1); assert.match(b[0].ayrinti, /^B1: fatura 100,00 TL, caride 60,00 TL$/);
+});

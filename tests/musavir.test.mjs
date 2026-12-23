@@ -82,3 +82,8 @@ test('ara: ad, numara ve tutarla bulur', () => {
   const a = m => ara(v, m, { cariAdi: () => 'Işık Yapı' }).map(x => x.tur);
   assert.deepEqual([a('ışık'), a('abc2026'), a('12.500,00'), a('x'), a('yok böyle')], [['Cari', 'Çek'], ['Fatura'], ['Fatura', 'Çek'], [], []]);
 });
+
+test('firmalar: adı iki türlü yazılmış aynı vergi numarası tek firmadır, tam ad seçilir', () => {
+  const f = firmalar([F({ karsi_vkn: '9', karsi_unvan: 'ÖRNEK YAPI MALZEMELERİ SANAYİ ANONİM ..' }), F({ karsi_vkn: '9', karsi_unvan: 'ÖRNEK YAPI MALZEMELERİ A.Ş.' }), F({ karsi_unvan: 'ÖRNEK YAPI MALZEMELERİ A.Ş.' })], []);
+  assert.deepEqual([f.length, f[0].adet, f[0].unvan], [1, 3, 'ÖRNEK YAPI MALZEMELERİ A.Ş.']);
+});

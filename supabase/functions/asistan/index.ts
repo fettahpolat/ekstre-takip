@@ -217,6 +217,13 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
     && (v.cari_hareketleri || []).some(h => h.santiye_id === id && String(h.tarih).startsWith(oncekiAy)));
   if (acikAy.length) ekle('bilgi', 'kapanis', `${acikAy.length} şantiyede ${oncekiAy} ayı kapatılmadı`, acikAy.map(santAd).join(', ') + '. Şantiyenin Ay kapanışı sekmesinden eksikleri tamamlayıp kapatın.', 'santiyeler');
 
+  // 26) Cariye işlenmiş faturanın tutarı ile caride yazan tutar tutmuyor (payın biri silinmiş veya tutar elle değişmiş olabilir)
+  const yazilan = new Map();
+  for (const h of v.cari_hareketleri || []) if (h.fatura_id) yazilan.set(h.fatura_id, (yazilan.get(h.fatura_id) || 0) + kurus(h.tutar));
+  const tutmayan = (v.faturalar || []).filter(f => f.durum === 'islendi' && f.odenecek != null && (yazilan.get(f.id) || 0) !== kurus(f.odenecek));
+  if (tutmayan.length) ekle('orta', 'fatura', `${tutmayan.length} faturanın tutarı caridekiyle tutmuyor`,
+    tutmayan.slice(0, 5).map(f => `${f.fatura_no}: fatura ${tl(kurus(f.odenecek))}, caride ${tl(yazilan.get(f.id) || 0)}`).join(' | '), 'faturalar');
+
   const sira = { yuksek: 0, orta: 1, bilgi: 2 };
   return b.sort((x, y) => sira[x.seviye] - sira[y.seviye]);
 }
