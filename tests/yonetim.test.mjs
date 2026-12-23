@@ -83,3 +83,11 @@ test('bekleyen iş ve denetim: aşılan bütçe ve açık kalan ay; 019 yapılma
   const k = (w, b) => denetle(w, b).filter(x => x.konu === 'kapanis').length;
   assert.deepEqual([k(v, '2026-12-23'), k(v, '2026-12-05'), k({ ...v, ay_kapanislari: [] }, '2026-12-23')], [1, 0, 0]);
 });
+
+test('Maliyetteki KDV: faturada payı kadar, tevkifat düşülür, gayri resmi kayıtta yok', async () => {
+  const { maliyetKdv } = await import('../js/butce.js');
+  const b = (tutar, ek) => ({ santiye_id: 's', tur: 'borc', tutar, ...ek });
+  const faturalar = [{ id: 'f', matrah: 100, kdv: 20, odenecek: 120 }, { id: 't', matrah: 100, kdv: 20, tevkifat: 8, odenecek: 112 }];
+  assert.deepEqual(maliyetKdv({ faturalar, hareketler: [b(60, { fatura_id: 'f' }), b(112, { fatura_id: 't' }), b(110, { kdv_orani: 10 }), b(120, { kdv_orani: 20, fatura_turu: 'gayri_resmi' }), b(50), { ...b(99), tur: 'odeme' }, { ...b(120, { fatura_id: 'f' }), santiye_id: 'x' }] }, 's'),
+    { kdv: 32, haric: 420 });
+});

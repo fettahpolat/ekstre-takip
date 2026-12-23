@@ -6,6 +6,22 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-24 · Uzun tablolarda hız, KDV hariç maliyet
+**İstek:** Gece boyu geliştirme, 6. tur.
+
+**Yapılanlar:**
+- Sistem yıllarca kullanılmış gibi denendi (20.000 cari satırı, 5.000 fatura, 15.000 puantaj). Tüm cariler, Malzeme tesellüm ve Ortak gider sayfaları 4-5 saniyede açılıyordu; 0,3 saniyenin altına indi. Uzun tablo ilk 200 satırı gösterir, devamı düğmeyle gelir, **yazdırırken hepsi çıkar**; toplamlar her zaman bütün satırları kapsar.
+- Tesellümde fatura seçerken artık yalnız o firmanın faturaları listelenir (bütün firmalarınki geliyordu).
+- Bütçe sayfasında maliyetin ne kadarının KDV olduğu ve KDV hariç tutarı yazar.
+- `asistan` fonksiyonu 27, 28 ve 29. kurallarla yeniden yüklendi.
+
+**Dosyalar:** `js/ui.js` (`tablo`), `js/dom.js`, `js/butce.js` (`maliyetKdv`), `js/yonetim-ui.js`, `css/style.css`, `tests/yonetim.test.mjs`.
+
+**Doğrulama:** `npm test` 253 test geçti. Tarayıcıda süreler ölçüldü; 3.000 satırlık tablonun yazdırırken eksiksiz açıldığı görüldü.
+
+**Açık işler / sonraki adımlar:**
+- Kullanıcı: ilk tam yedek, fatura firmalarını tanıtma, EDM arşivini yükleme, daire ve bütçe girişi.
+
 ## 2026-12-24 · Fatura, irsaliye ve saha teslimi eşleştirme (024)
 **İstek:** Gece boyu geliştirme, 5. tur.
 
@@ -20,7 +36,6 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Doğrulama:** `npm test` 252 test geçti. Yerel PostgreSQL'de bağlanmadan 1.540, bağlanınca 840 TL borç görüldü. Tarayıcıda uydurma XML ile uçtan uca denendi. 024 canlıya uygulandı.
 
 **Açık işler / sonraki adımlar:**
-- `asistan` fonksiyonu 27, 28 ve 29. kurallar için yeniden yüklenecek.
 - Gerçek EDM dosyasında irsaliye alanının dolu geldiği ilk yüklemede görülecek.
 
 ## 2026-12-24 · Tam yedek ve güvenli geri yükleme (023), ödeme listesi, rahat veri girişi
@@ -40,7 +55,6 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Doğrulama:** `npm test` 248 test geçti. 023 yerel PostgreSQL'de: dolu sistemin yedeği boş sisteme yüklendi, 17 tablo birebir aynı çıktı; bozuk yedek hiçbir satır yazmadı. Canlıda geri alınan bir işlemle prova edildi (0 satır eklendi). Tarayıcıda yedek al, her şeyi sil, geri yükle denendi; bütün sayfalardaki formlar doldurulup gönderildi.
 
 **Açık işler / sonraki adımlar:**
-- 27. kural sitede çalışır; sabah Telegram raporuna girmesi için `asistan` fonksiyonu bir kez daha yüklenmeli.
 - Ayarlar sayfasından ilk tam yedek alınacak (kullanıcı).
 - Gerçek EDM arşiviyle ilk yükleme kullanıcı tarafından yapılacak.
 

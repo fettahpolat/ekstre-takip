@@ -46,6 +46,17 @@ export function butceDurumu({ butce = [], hareketler = [], cariler = [], vergi =
   };
 }
 
+/* Maliyetin içindeki KDV: faturadan yazılan satırda faturanın KDV'sinin payı (tevkifat cariye zaten yazılmaz), fişte KDV oranından. Gayri resmi kayıtta KDV yoktur. */
+export function maliyetKdv({ hareketler = [], faturalar = [] }, santiyeId) {
+  const fatura = new Map(faturalar.map(f => [f.id, f])); let maliyet = 0, kdv = 0;
+  for (const h of hareketler) if (h.santiye_id === santiyeId && (h.tur === 'borc' || h.tur === 'pesin')) {
+    const k = kurus(h.tutar), f = fatura.get(h.fatura_id), o = Number(h.kdv_orani || 0); maliyet += k;
+    if (f) { if (kurus(f.odenecek) > 0) kdv += Math.round(k * Math.max(0, kurus(f.kdv) - kurus(f.tevkifat)) / kurus(f.odenecek)); }
+    else if (o > 0 && h.fatura_turu !== 'gayri_resmi') kdv += Math.round(k * o / (100 + o));
+  }
+  return { kdv: tl(kdv), haric: tl(maliyet - kdv) };
+}
+
 /* Taşeronun hakediş icmali: yapılan iş − ödenen − tutulan teminat = şimdi ödenebilecek. Teminat borçtan düşmez, yalnız bekletilir. */
 export function hakedisIcmali({ hakedisler = [], hareketler = [] }, { cariId, santiyeId }) {
   const uyar = x => x.cari_id === cariId && x.santiye_id === santiyeId, h = hareketler.filter(uyar);

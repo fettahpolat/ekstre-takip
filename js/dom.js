@@ -10,5 +10,6 @@ export function el(tag, ozellik = {}, ...cocuk) {
   n.append(...cocuk.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false));
   return n;
 }
-export const tl = x => (x === null || x === undefined ? '—' : Number(x).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const PARA = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const tl = x => (x === null || x === undefined ? '—' : PARA.format(Number(x)));
 export const tr = s => (s ? s.split('-').reverse().join('.') : '—');
