@@ -2,10 +2,41 @@
 // OTOMATİK ÜRETİLDİ (node tools/asistan-uret.mjs). Supabase Edge Function adı: asistan. "Verify JWT" KAPALI olmalı (yetkiyi fonksiyon kendisi denetler).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+/* ===== İrsaliye (js/irsaliye.js) ===== */
+/* Fatura ile sahadaki malzeme tesellümünü eşleştirme. Saf; içe aktarma yapmaz (asistan fonksiyonuna da kopyalanır).
+   Neden: mal önce irsaliyeyle gelir, faturası sonra kesilir. İkisi bağlanmazsa borç iki kez yazılabilir, eksik gelen mal fark edilmez. */
+const irsaliyeSade = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const irsaliyeKisa = s => irsaliyeSade(s).slice(-9).replace(/^0+/, '');   // ABC2026000000123 → 123
+const uc = v => Math.round(v * 1000) / 1000;
+
+/* Faturanın içinde yazan irsaliyelerle aynı numaralı, aynı tedarikçinin, henüz faturaya bağlanmamış tesellümleri.
+   Sahada çoğu kez yalnız son haneler yazılır ("123"); tek bir irsaliyeye uyuyorsa kabul edilir. */
+export function irsaliyeEsle(fatura, tesellumler) {
+  if (fatura.yon !== 'gelen' || !fatura.cari_id) return [];
+  const tam = new Set((fatura.irsaliyeler || []).map(irsaliyeSade).filter(Boolean)), kisa = new Map();
+  for (const n of tam) kisa.set(irsaliyeKisa(n), (kisa.get(irsaliyeKisa(n)) || 0) + 1);
+  return tesellumler.filter(t => {
+    if (t.fatura_id || t.cari_id !== fatura.cari_id) return false;
+    const n = irsaliyeSade(t.irsaliye_no), k = n.replace(/^0+/, '');
+    return !!n && (tam.has(n) || (/^\d{3,9}$/.test(k) && kisa.get(k) === 1));
+  });
+}
+
+const BIRIM_ORTAK = { 'm³': 'm3', 'm²': 'm2', 'mtül': 'mtul', m: 'mtul', litre: 'lt', 'takım': 'takim' };
+const BIRIM_AD = { m3: 'm³', m2: 'm²', mtul: 'mtül', takim: 'takım' };
+/* Faturadaki miktar ile sahada teslim alınan miktar, birim birim. Yalnız iki tarafta da olan birimler; ton, kg'a çevrilir. */
+export function miktarFarki(fatura, bagli) {
+  const topla = l => { const m = new Map(); for (const x of l) { const b = BIRIM_ORTAK[x.birim] || x.birim, [bb, k] = b === 'ton' ? ['kg', 1000] : [b, 1]; m.set(bb, uc((m.get(bb) || 0) + Number(x.miktar || 0) * k)); } return m; };
+  const f = topla(fatura.satirlar || []), s = topla(bagli);
+  return [...s].filter(([b, n]) => n > 0 && f.get(b) > 0).map(([birim, sahada]) => { const faturada = f.get(birim), fark = uc(faturada - sahada); return { birim: BIRIM_AD[birim] || birim, faturada, sahada, fark, yuzde: Math.round(fark / faturada * 1000) / 10 }; });
+}
+
 /* ===== Denetim (js/denetim.js) ===== */
 /* Günlük denetim: verideki hataları ve bekleyen işleri kurallarla bulur. Saf fonksiyondur (ağ yok);
    panelde, Supabase "asistan" fonksiyonunda (her sabah Telegram raporu) ve yapay zekâ asistanının aracı olarak çalışır.
    Bulgu: { seviye: 'yuksek'|'orta'|'bilgi', konu, baslik, ayrinti, sayfa } */
+
+
 
 const gun = t => Math.floor(Date.parse(String(t).slice(0, 10) + 'T00:00:00Z') / 864e5);
 const isoGun = g => new Date(g * 864e5).toISOString().slice(0, 10);
@@ -224,6 +255,15 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   if (tutmayan.length) ekle('orta', 'fatura', `${tutmayan.length} faturanın tutarı caridekiyle tutmuyor`,
     tutmayan.slice(0, 5).map(f => `${f.fatura_no}: fatura ${tl(kurus(f.odenecek))}, caride ${tl(yazilan.get(f.id) || 0)}`).join(' | '), 'faturalar');
 
+  // 28) Aynı mal hem tesellümle hem faturayla borç yazılmış olabilir: cariye yazılan tesellüm, 45 gün içinde aynı firmanın işlenmiş faturası, aralarında bağ yok
+  const cift = (v.tesellum || []).filter(t => t.cariye_yaz && !t.fatura_id && Number(t.tutar) > 0 && (v.faturalar || []).some(f => f.yon === 'gelen' && f.durum === 'islendi' && f.cari_id === t.cari_id && f.tarih && gun(f.tarih) >= gun(t.tarih) && gun(f.tarih) - gun(t.tarih) <= 45));
+  if (cift.length) ekle('orta', 'tesellum', `${cift.length} teslimat hem irsaliyeyle hem faturayla borç yazılmış olabilir`,
+    cift.slice(0, 5).map(t => `${cariAd(t.cari_id)} ${tarihYaz(t.tarih)} ${t.malzeme} ${tl(kurus(t.tutar))}`).join(' | ') + '. Faturası geldiyse Malzeme tesellüm sayfasından faturasını seçin; borç bire iner.', 'tesellum');
+  // 29) Faturadaki miktar sahada teslim alınandan %1'den fazla
+  const eksikMal = (v.faturalar || []).filter(f => f.yon === 'gelen' && f.satirlar?.length).flatMap(f => { const bagli = (v.tesellum || []).filter(t => t.fatura_id === f.id); return bagli.length ? miktarFarki(f, bagli).filter(x => x.yuzde > 1).map(x => ({ f, x })) : []; });
+  if (eksikMal.length) ekle('orta', 'tesellum', `${eksikMal.length} faturada sahada alınandan fazla miktar yazıyor`,
+    eksikMal.slice(0, 5).map(({ f, x }) => `${f.karsi_unvan || cariAd(f.cari_id)} ${f.fatura_no}: faturada ${x.faturada}, sahada ${x.sahada} ${x.birim}`).join(' | ') + '. Eksik irsaliye girilmemişse firmadan fark faturası veya iade isteyin.', 'faturalar');
+
   // 27) Yedek: 30 günden uzun süredir (veya hiç) alınmamış. Ayarlar okunmadıysa susar.
   if (v.ayarlar && (v.cari_hareketleri?.length || v.belgeler?.length || v.faturalar?.length)) {
     const son = v.ayarlar.find(a => a.anahtar === 'son_yedek')?.deger?.tarih, gecen = son ? bg - gun(son) : null;
@@ -307,7 +347,7 @@ VERİ YAPISI (tablolar)
 - hakedisler: taşeron hakedişi (santiye_id, cari_id, tarih, kalem, blok, birim, metraj, birim_fiyat, tutar); carisine otomatik borç yazılır. bordro: aylık asgari ücret (ay, ad, brans, cari_id taşeron, asgari_tutar, sgk_gun, sgk_tutar, durum bekliyor/odendi); ödenince taşeron carisinden düşer. isciler.cari_id: taşeron ekibi; puantaj: günlük yevmiye satırları.
 - cekler: yon verilen/alinan, cari_id (verilen: alan, alınan: veren), tutar, tarih, vade, durum (portfoy açık, ciro, tahsil, odendi, karsiliksiz, iptal), ciro_cari_id; carisine otomatik ödeme / tahsilat yazılır. daireler: santiye_id, blok, daire_no, tur (satis, malik, germba satılmadı), cari_id alıcı/malik, bedel. taksitler: daire_id, vade, tutar, odendi, odeme_turu, cek_id, hesaba_gecti. vergi_odemeleri: tur (sgk_prim, kdv_tevkifat, kdv, muhtasar, gecici, yapilandirma_7440 ayın 25'i, tecil_6183 ay sonu), donem, vade, ana_tutar, gecikme, komisyon, odendi. faturalar.odeme_durumu (odenmedi/kismi/odendi), mal_cinsi.
 - 3. aşama: cari_hareketleri.kdv_orani (0/1/10/20), belge_no, litre, plaka: 10 günlük masraf listesi (01-10, 11-20, 21-ay sonu) bunlardan hesaplanır; KDV = tutar × oran / (100 + oran); gayri resmi listeye girmez. para_hareketleri.santiye_id, cari_id, cari_yon (odeme/tahsilat), cari_odeyen, cari_yok: banka hareketi cariye atanınca carisine kendiliğinden yazılır (kaynak banka:). kmh_hareketleri.santiye_id, neden. tesellum: tedarikçiden gelen malzeme (malzeme, miktar, birim, tutar, irsaliye_no, fatura_id; fatura_id boşsa fatura gelmemiş). yapi_denetim: kayit_turu sozlesme/odeme, zemin_iyilestirme, yibf_no, odeyen, fatura_turu. ortaklik: şantiye başına ortak ve pay yüzdesi. sozlesmeler: baslik, cari_id, bedel, tarih, bitis, durum. abonelikler (elektrik, su, kira...; son_odeme_gunu, tahmini_tutar) ve abonelik_odemeleri (donem, son_odeme, tutar, odendi).
-- faturalar (EDM e-Fatura): yon gelen/giden, fatura_no, ettn, bildirim_tarihi, tarih, karsi_vkn, karsi_unvan, tip, matrah, kdv (yalnız KDV), tevkifat, diger_vergi (iletişim, elektrik tüketim; indirilmez), satirlar [{ad, miktar, birim, tutar}], toplam, odenecek, durum bildirim (yalnız posta bildirimi, tutar yok) / dosya (XML yüklendi) / islendi (cariye yazıldı), santiye_id, cari_id. Faturayı cariye işlemek Fettah'ın Faturalar sayfasındaki onayıyla olur; sen öneri yapma.
+- faturalar (EDM e-Fatura): yon gelen/giden, fatura_no, ettn, bildirim_tarihi, tarih, karsi_vkn, karsi_unvan, tip, matrah, kdv (yalnız KDV), tevkifat, diger_vergi (iletişim, elektrik tüketim; indirilmez), satirlar [{ad, miktar, birim, tutar}], irsaliyeler (faturada yazan irsaliye numaraları; tesellum.irsaliye_no ile eşleşir), toplam, odenecek, durum bildirim (yalnız posta bildirimi, tutar yok) / dosya (XML yüklendi) / islendi (cariye yazıldı), santiye_id, cari_id. Faturayı cariye işlemek Fettah'ın Faturalar sayfasındaki onayıyla olur; sen öneri yapma.
 - gelen_kutusu: aktarılan dosya ve mesajlar (durum onay_bekliyor/islendi/...); belgeler: arşivdeki dosyalar (yalnız bilgi)
 - postalar: Germba e-postası (gonderen_adres, konu, onizleme, seviye temiz/supheli/tehlikeli/engelli, guvenlik.nedenler, klasor)
 - sohbet_mesajlari: WhatsApp sohbet kayıtları (sohbet, tarih, gonderen, metin) — mutlaka filtreyle sorgula

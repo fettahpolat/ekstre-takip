@@ -106,6 +106,7 @@ export function ublOku(metin) {
     satici: taraf(blok(govde, 'AccountingSupplierParty')), alici: taraf(blok(govde, 'AccountingCustomerParty')),
     matrah: tutar(lmt, 'TaxExclusiveAmount') ?? tutar(lmt, 'LineExtensionAmount'), ...vergiAyir(govde), satirlar: satirlariOku(xml),
     toplam: tutar(lmt, 'TaxInclusiveAmount'), odenecek: tutar(lmt, 'PayableAmount') ?? tutar(lmt, 'TaxInclusiveAmount'),
+    irsaliyeler: [...new Set(bloklar(xml, 'DespatchDocumentReference').map(x => (deger(x, 'ID') || '').trim().slice(0, 40)).filter(Boolean))].slice(0, 200),
     gomulu_pdf: gomulu,
   };
 }
@@ -191,11 +192,11 @@ export function faturaHareketleri(f, { cari_id, paylar = [] }) {
 }
 
 /* faturalar tablosuna yazılacak alanlar (XML'den) */
-export function faturaAlanlari(s, { derin = true } = {}) {
+export function faturaAlanlari(s, { derin = true, irsaliye = true } = {}) {
   const f = s.fatura;
   return { yon: s.yon, fatura_no: f.fatura_no, ettn: f.ettn, tarih: f.tarih, karsi_vkn: s.karsi.vkn, karsi_unvan: s.karsi.unvan, tip: f.tip,
     para_birimi: f.para_birimi, matrah: f.matrah, kdv: f.kdv, toplam: f.toplam, odenecek: f.odenecek,
-    ...(derin ? { tevkifat: f.tevkifat, diger_vergi: f.diger_vergi, kdv_dagilim: f.kdv_dagilim, satirlar: f.satirlar } : {}) };
+    ...(derin ? { tevkifat: f.tevkifat, diger_vergi: f.diger_vergi, kdv_dagilim: f.kdv_dagilim, satirlar: f.satirlar } : {}), ...(irsaliye ? { irsaliyeler: f.irsaliyeler || [] } : {}) };
 }
 
 /* Dosyası yüklenmemiş fatura bildirimleri, aya göre: [{ ay: '2026-11', adet, gelen, giden }] (yeniden eskiye) */

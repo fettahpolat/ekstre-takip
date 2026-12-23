@@ -57,6 +57,9 @@ Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkı�
 ## Ödeme listesi
 `js/odeme-listesi.js` (saf): `dagit`, `listeDurumu`. Listeler `ayarlar` içinde `odeme_listeleri` (en yeni başta, 52 liste). Ödeme kaydı üretmez; ödenen, cari hareketlerinden okunur.
 
+## İrsaliye eşleştirme (024)
+`js/irsaliye.js` (saf, içe aktarma yapmaz; asistan fonksiyonuna kopyalanır): `irsaliyeEsle`, `miktarFarki`. `cariyeYaz` faturayı yazmadan önce aynı numaralı tesellümleri bağlar; bağlanan tesellümün borcunu veritabanı kaldırır.
+
 ## Fatura işleme (022)
 Yükleme, listeden toplu işleme ve bölme aynı yoldan geçer: `js/fatura.js` `faturaHareketleri` (saf, denetler) → `js/fatura-islem.js` `cariyeYaz`. Başka yerden `fatura_id`'li cari satırı yazılmaz.
 

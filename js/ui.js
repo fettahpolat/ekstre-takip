@@ -5,6 +5,7 @@ import * as X from './excel.js';
 import * as A from './aktarim.js';
 import * as H from './hareketexcel.js';
 import * as Z from './zip.js';
+import { irsaliyeEsle } from './irsaliye.js';
 import * as O from './okuma.js';
 import * as D from './dekont.js';
 import * as K from './ekstre.js';
@@ -1563,7 +1564,7 @@ async function faturaIsle(s, cariye) {
     cari = await FI.faturaCarisi(santiyeCtx(), { ad: s.cari_ad, unvan: s.karsi.unvan, vkn: s.karsi.vkn, yon: s.yon });
   }
   const pdf = await faturaDosyaKaydet(f.pdf, f.tarih), xml = await faturaDosyaKaydet(f.xml, f.tarih);
-  const y = { ...F.faturaAlanlari(s, { derin: !veri.v20Yok }), pdf_belge_id: pdf || s.kayit?.pdf_belge_id || null, xml_belge_id: xml, durum: 'dosya',
+  const y = { ...F.faturaAlanlari(s, { derin: !veri.v20Yok, irsaliye: !veri.v24Yok }), pdf_belge_id: pdf || s.kayit?.pdf_belge_id || null, xml_belge_id: xml, durum: 'dosya',
     ...(s.santiye_id ? { santiye_id: s.santiye_id } : {}), ...(cariye ? { cari_id: cari.id } : {}) };
   let fid = s.kayit?.id;
   if (fid) await S.guncelle('faturalar', fid, y); else { const [n] = await S.ekle('faturalar', y); fid = n.id; veri.faturalar.push(n); }
@@ -1694,7 +1695,7 @@ function faturaAyrintiFormu() {
   ], 'Kaydet', async o => {
     if (x.durum === 'islendi' && (o.santiye_id || null) !== (x.santiye_id || null)) throw new Error('Cariye işlenmiş faturanın projesi buradan değiştirilemez; önce carideki kaydı silin.');
     await S.guncelle('faturalar', x.id, { ...o, santiye_id: o.santiye_id || null }); faturaDuzen = null; await yenile();
-  }, btn('Vazgeç', () => { faturaDuzen = null; ciz(); })), FI.bolmeKutusu(santiyeCtx(), x, () => { faturaDuzen = null; }));
+  }, btn('Vazgeç', () => { faturaDuzen = null; ciz(); })), FI.bolmeKutusu(santiyeCtx(), x, () => { faturaDuzen = null; }), FI.teslimKutusu(santiyeCtx(), x));
 }
 
 /* ---------- Puantaj ve yemek: kâğıt formların (GI-PNT-01 puantaj, GRM-YMK-01 yemek) karşılığı.
@@ -2438,6 +2439,8 @@ function tesellumSayfasi() {
     y.tutar = IH.tesellumTutari({ ...y, tutar: o.tutar });
     const h = IH.dogrulaTesellum(y); if (h.length) throw new Error(h.join(' '));
     await cariTurYaz(cari, 'tedarikci');
+    // Faturası önce gelmişse (içinde aynı irsaliye numarası yazıyorsa) kendiliğinden bağlanır
+    if (!d?.fatura_id) { const f = veri.faturalar.find(f => f.durum !== 'yok' && irsaliyeEsle(f, [y]).length); if (f) y.fatura_id = f.id; }
     if (d) await S.guncelle('tesellum', d.id, y); else await S.ekle('tesellum', y);
     s.tesDuzen = null; await yenile();
   }, d ? btn('Vazgeç', () => { s.tesDuzen = null; ciz(); }) : null);

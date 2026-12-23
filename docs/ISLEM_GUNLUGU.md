@@ -6,6 +6,23 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-24 · Fatura, irsaliye ve saha teslimi eşleştirme (024)
+**İstek:** Gece boyu geliştirme, 5. tur.
+
+**Yapılanlar:**
+- **Risk giderildi:** aynı mal hem tesellümle hem faturayla cariye borç yazılabiliyordu. e-Faturanın içindeki irsaliye numarası okunur; aynı numaralı tesellüm fatura işlenirken kendiliğinden bağlanır, borç bire iner. Sahada yalnız son haneler yazılmışsa da ("123") eşleşir. Tesellüm sonradan girilirse de bağlanır.
+- **Miktar karşılaştırma:** fatura ayrıntısında "Faturada 40 m³, sahada 37,5 m³" gibi fark görünür; elle bağlanabilir, ayrılabilir.
+- Denetime 28. kural (çift borç şüphesi) ve 29. kural (faturadaki miktar sahadakinden %1'den fazla).
+- Para akışı tetikleyicileri zorlandı (hakediş taşıma, bordro geri alma, çek cirosu ve karşılıksız, daire devri ve iptali, banka, kapalı ay): bakiyeler elle hesaplananla aynı, düzeltme gerekmedi.
+
+**Dosyalar:** `js/irsaliye.js` (saf), `js/fatura.js`, `js/fatura-islem.js`, `js/denetim.js`, `js/asistan.js`, `js/ui.js`, `js/store.js`, `tools/asistan-uret.mjs`, `supabase/migrations/024_irsaliye.sql`, `tests/irsaliye.test.mjs`, `tests/rls_024_test.sql`.
+
+**Doğrulama:** `npm test` 252 test geçti. Yerel PostgreSQL'de bağlanmadan 1.540, bağlanınca 840 TL borç görüldü. Tarayıcıda uydurma XML ile uçtan uca denendi. 024 canlıya uygulandı.
+
+**Açık işler / sonraki adımlar:**
+- `asistan` fonksiyonu 27, 28 ve 29. kurallar için yeniden yüklenecek.
+- Gerçek EDM dosyasında irsaliye alanının dolu geldiği ilk yüklemede görülecek.
+
 ## 2026-12-24 · Tam yedek ve güvenli geri yükleme (023), ödeme listesi, rahat veri girişi
 **İstek:** Gece boyu geliştirme, 4. tur.
 

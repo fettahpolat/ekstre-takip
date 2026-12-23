@@ -6,5 +6,6 @@ mkdirSync(new URL('supabase/functions/asistan', kok), { recursive: true });
 writeFileSync(new URL('supabase/functions/asistan/index.ts', kok),
   "// @ts-nocheck\n// OTOMATİK ÜRETİLDİ (node tools/asistan-uret.mjs). Supabase Edge Function adı: asistan. \"Verify JWT\" KAPALI olmalı (yetkiyi fonksiyon kendisi denetler).\n" +
   "import { createClient } from 'npm:@supabase/supabase-js@2';\n\n" +
-  "/* ===== Denetim (js/denetim.js) ===== */\n" + oku('js/denetim.js') +
+  "/* ===== İrsaliye (js/irsaliye.js) ===== */\n" + oku('js/irsaliye.js') +
+  "\n/* ===== Denetim (js/denetim.js) ===== */\n" + oku('js/denetim.js') +
   "\n/* ===== Asistan çekirdeği (js/asistan.js) ===== */\n" + oku('js/asistan.js') + oku('tools/asistan-govde.ts'));
