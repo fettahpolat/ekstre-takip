@@ -86,29 +86,40 @@ export async function hepsiniOku() {
 }
 /* İşlem günlüğü (016): canlıda veritabanı tetikleyicisi yazar (islem_gunlugu); deneme modunda aynı biçimde burada tutulur. */
 export const GUNLUKLU = new Set(['cari_hareketleri', 'bordro', 'hakedisler', 'cariler', 'sgk_dosyalari', 'santiye_belgeleri', 'butce_kalemleri', 'ay_kapanislari', 'santiye_gunlugu']);
+// 025: silinen kaydı günlüğe yazılan bütün tablolar
+const SIL_GUNLUK = new Set([...GUNLUKLU, 'hesaplar', 'santiyeler', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri']);
+/* Silineni, onunla birlikte silinenlerle geri getirir. gunlukNo: islem_gunlugu.id */
+export async function silineniGetir(gunlukNo) {
+  if (!DENEME) return hata(await sb.rpc('silineni_getir', { gunluk_no: gunlukNo }));
+  const v = yerel(), g = v.islem_gunlugu.find(x => x.id === gunlukNo), l = v.islem_gunlugu.filter(x => x.islem === 'sil' && x.zaman === g.zaman && !v[x.tablo].some(r => r.id === x.kayit_id));
+  for (const x of l) { kapaliAyKoru(x.tablo, x.eski); v[x.tablo].push(structuredClone(x.eski)); }
+  yaz(); return { [g.tablo]: l.length };
+}
 // Deneme modunda 019'daki kapalı ay kilidinin karşılığı (canlıda veritabanı tetikleyicisi korur)
 function kapaliAyKoru(tablo, ...satirlar) {
   const k = tablo === 'cari_hareketleri' && satirlar.find(h => h && kapaliMi(yerel().ay_kapanislari, h.santiye_id, h.tarih));
   if (k) throw new Error(`${String(k.tarih).slice(0, 7)} ayı bu şantiyede kapatılmış. Değiştirmek için önce Ay kapanışı sekmesinden ayı yeniden açın.`);
 }
-function gunlukYaz(tablo, islem, eski, yeni) {
-  if (!GUNLUKLU.has(tablo)) return;
+function gunlukYaz(tablo, islem, eski, yeni, zaman = new Date().toISOString()) {
+  if (!(islem === 'sil' ? SIL_GUNLUK : GUNLUKLU).has(tablo)) return;
   const v = yerel(); v.islem_gunlugu ||= [];
   const alanlar = islem === 'guncelle' ? Object.keys(yeni).filter(a => JSON.stringify(yeni[a] ?? null) !== JSON.stringify(eski[a] ?? null)).sort() : null;
   if (islem === 'guncelle' && !alanlar.length) return;
-  v.islem_gunlugu.push({ id: (v.islem_gunlugu.at(-1)?.id || 0) + 1, zaman: new Date().toISOString(), tablo, kayit_id: (yeni || eski).id, islem, alanlar, eski: eski ? structuredClone(eski) : null, yeni: yeni ? structuredClone(yeni) : null });
+  v.islem_gunlugu.push({ id: (v.islem_gunlugu.at(-1)?.id || 0) + 1, zaman, tablo, kayit_id: (yeni || eski).id, islem, alanlar, eski: eski ? structuredClone(eski) : null, yeni: yeni ? structuredClone(yeni) : null });
   if (v.islem_gunlugu.length > 5000) v.islem_gunlugu.splice(0, v.islem_gunlugu.length - 5000);
 }
 /* Günlükten okuma: { tablo, kayitIdler, limit } → en yeni önce */
-export async function gunlukOku({ tablo, kayitIdler, limit = 200 } = {}) {
+export async function gunlukOku({ tablo, kayitIdler, islem, limit = 200 } = {}) {
   if (DENEME) {
     let l = [...(yerel().islem_gunlugu || [])];
     if (tablo) l = l.filter(g => [].concat(tablo).includes(g.tablo));
+    if (islem) l = l.filter(g => g.islem === islem);
     if (kayitIdler) { const k = new Set(kayitIdler); l = l.filter(g => k.has(g.kayit_id)); }
     return structuredClone(l.reverse().slice(0, limit));
   }
   let q = sb.from('islem_gunlugu').select('*');
   if (tablo) q = q.in('tablo', [].concat(tablo));
+  if (islem) q = q.eq('islem', islem);
   if (kayitIdler) q = q.in('kayit_id', kayitIdler.slice(0, 300));
   return hata(await q.order('zaman', { ascending: false }).order('id', { ascending: false }).limit(limit));
 }
@@ -137,6 +148,7 @@ export async function guncelle(tablo, id, alanlar) {
 export async function sil(tablo, id) {
   if (DENEME) {
     const v = yerel();
+    const once = [...SIL_GUNLUK].map(t => [t, v[t] || []]);
     kapaliAyKoru(tablo, v[tablo].find(x => x.id === id));
     if (tablo === 'santiyeler' && [...V19].some(t => (v[t] || []).some(x => x.santiye_id === id))) throw new Error('Bu şantiyenin bütçesi, kapanışı veya günlüğü var; önce onları silin.');
     if (tablo === 'hesaplar') {
@@ -163,8 +175,11 @@ export async function sil(tablo, id) {
     if (tablo === 'cariler') for (const y of v.yemek_kayitlari || []) if (y.cari_id === id) y.cari_id = null;
     if (tablo === 'cari_hareketleri') for (const f of v.faturalar || []) if (v.cari_hareketleri.some(h => h.id === id && h.fatura_id === f.id) && !v.cari_hareketleri.some(h => h.id !== id && h.fatura_id === f.id)) f.durum = 'dosya';
     if (tablo === 'para_hareketleri') for (const g of v.gelen_kutusu) if (g.hareket_id === id) g.hareket_id = null;
-    const silinen = v[tablo].find(x => x.id === id); if (silinen) gunlukYaz(tablo, 'sil', silinen, null);
     v[tablo] = v[tablo].filter(x => x.id !== id);
+    if (tablo === 'daireler') v.taksitler = v.taksitler.filter(x => x.daire_id !== id);
+    if (tablo === 'abonelikler') v.abonelik_odemeleri = v.abonelik_odemeleri.filter(x => x.abonelik_id !== id);
+    const zaman = new Date().toISOString();   // birlikte silinenler aynı zamanla yazılır (canlıda 025 tetikleyicisi)
+    for (const [t, l] of once) if (l !== v[t]) { const duran = new Set((v[t] || []).map(x => x.id)); for (const x of l) if (!duran.has(x.id)) gunlukYaz(t, 'sil', x, null, zaman); }
     yaz(); return;
   }
   let yol = null;

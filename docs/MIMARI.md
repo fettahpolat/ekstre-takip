@@ -57,6 +57,9 @@ Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkı�
 ## Ödeme listesi
 `js/odeme-listesi.js` (saf): `dagit`, `listeDurumu`. Listeler `ayarlar` içinde `odeme_listeleri` (en yeni başta, 52 liste). Ödeme kaydı üretmez; ödenen, cari hareketlerinden okunur.
 
+## Silinenler (025)
+Her silme `islem_gunlugu`'na düşer. `js/silinenler.js` (saf) listeyi, `js/silinenler-ui.js` sayfayı verir; `silineni_getir(no)` aynı anda silinenleri tek işlemde geri yazar (023'teki yükleyiciyi kullanır). Yeni kayıt tablosu eklenirse 025'teki dizi, `js/store.js` `SIL_GUNLUK` ve `TABLO_ADI` birlikte güncellenir.
+
 ## Uzun tablolar
 `js/ui.js` `tablo()` 250 satırı geçen listeyi parça parça çizer, `beforeprint` ile hepsini açar. Uzun listelerde satırı `() => [...]` olarak verin; hücreler ancak çizilirken hazırlanır.
 
