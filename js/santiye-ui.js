@@ -147,7 +147,7 @@ function dosyaBolumu(ctx) {
     { ad: 'kategori', etiket: 'Belge türü', tip: 'secim', secenek: Object.entries(K.BELGE_TURLERI), deger: b?.kategori || su.kategori },
     ...(dosyalar.length > 1 ? [{ ad: 'kapsam', etiket: 'Hangi dosya', tip: 'secim', secenek: [['dosya', d.ad], ['hepsi', 'Şantiyenin bütün ruhsatları']], deger: b && !b.sgk_dosya_id ? 'hepsi' : 'dosya' }] : []),
     { ad: 'cari', etiket: 'Taşeron (varsa)', oneri: veri.cariler.filter(c => c.tur === 'taseron').map(c => c.ad), deger: b?.cari_id ? ctx.cariAdi(b.cari_id) : '' },
-    { ad: 'donem', etiket: 'Ait olduğu ay (tahakkuk, dekont)', ipucu: '2026-11', deger: b?.donem },
+    { ad: 'donem', tip: 'ay', etiket: 'Ait olduğu ay (tahakkuk, dekont)', ipucu: '11.2026 veya Kasım 2026', deger: b?.donem },
     { ad: 'tarih', etiket: 'Belge tarihi', tip: 'tarih', deger: b?.tarih },
     { ad: 'gecerlilik', etiket: 'Geçerlilik sonu (varsa)', tip: 'tarih', deger: b?.gecerlilik },
     { ad: 'aciklama', etiket: 'Açıklama', deger: b?.aciklama },

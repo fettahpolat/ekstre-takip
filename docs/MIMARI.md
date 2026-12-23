@@ -51,6 +51,12 @@ Kullanıcı hücreye yazar ─► izgara.js (klavye, yapıştırma, odak)
 ## Fatura ve mali müşavir ekranları (020)
 `js/musavir-ui.js` ekranları çizer; hesaplar saf dosyalarda: `js/firma.js` (faturaları firmaya göre toplama, genel arama), `js/kdv.js` (aylık ve yıllık KDV, yasal günler), `js/malzeme.js` (fatura satırlarından fiyat). `faturalar.satirlar` ve `kdv_dagilim` jsonb'dir, XML'den dolar, elle yazılmaz. Firmanın gider kalemi cari hareketine kopyalanmaz (ortak gidere karışmasın diye); bütçe onu cariden okur.
 
+## Yedek (023)
+Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkıştırmasız). Geri yükleme canlıda `yedek_geri_yukle(jsonb)` ile tek işlemdir. Yeni tablo eklerken adı hem `js/store.js` `TABLOLAR` hem yeni göçte bu fonksiyonun listesine aynı sırayla girer; `cari_hareketleri` ona yazan tablolardan önce, `ay_kapanislari` en sonda kalır (`tests/yedek.test.mjs`).
+
+## Ödeme listesi
+`js/odeme-listesi.js` (saf): `dagit`, `listeDurumu`. Listeler `ayarlar` içinde `odeme_listeleri` (en yeni başta, 52 liste). Ödeme kaydı üretmez; ödenen, cari hareketlerinden okunur.
+
 ## Fatura işleme (022)
 Yükleme, listeden toplu işleme ve bölme aynı yoldan geçer: `js/fatura.js` `faturaHareketleri` (saf, denetler) → `js/fatura-islem.js` `cariyeYaz`. Başka yerden `fatura_id`'li cari satırı yazılmaz.
 

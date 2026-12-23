@@ -1,8 +1,8 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { sadelestir } from './belge.js';
 import { KORUNAN, kapaliMi } from './ay-kapanis.js';
-// Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir
-export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar', 'belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'postalar', 'faturalar', 'cari_hareketleri', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
+// Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir; cari_hareketleri, ona kendiliğinden yazan tablolardan önce gelir. 023'teki yedek_geri_yukle ile aynı sıra (tests/yedek.test.mjs denetler).
+export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
 const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari']);
 const V19 = new Set(['butce_kalemleri', 'ay_kapanislari', 'santiye_gunlugu']);   // 019_yonetim.sql
 const V18 = new Set(['sgk_dosyalari', 'santiye_belgeleri']);   // 018_santiye_sgk.sql
@@ -195,8 +195,25 @@ export async function dosyaSil(yol) {
   const r = await sb.storage.from('belgeler').remove([yol]);
   if (r.error) throw new Error('Dosya silinemedi: ' + r.error.message);
 }
-// Yedekten geri yükleme: aynı kimlikli satır varsa dokunmaz, olmayanı ekler
+/* Yedekten gelen belge dosyalarını yerine koyar; duran dosyaya dokunmaz. dosyalar: Map(yol → Uint8Array). Dönüş: { konan, duran, olmayan: [ad] } */
+export async function dosyalariGeriKoy(belgeler, dosyalar, ilerleme = () => {}) {
+  const s = { konan: 0, duran: 0, olmayan: [] };
+  for (const [i, b] of belgeler.entries()) {
+    ilerleme(i + 1, belgeler.length);
+    if (await dosyaOku(b.yol).then(() => true, () => false)) { s.duran++; continue; }
+    const v = dosyalar.get(b.yol);
+    if (!v) { s.olmayan.push(b.ad); continue; }
+    try { await dosyaYaz(b.yol, new Blob([v], { type: b.tur || '' })); s.konan++; } catch { s.olmayan.push(b.ad); }
+  }
+  return s;
+}
+// Yedekten geri yükleme: var olan satıra dokunmaz, olmayanı ekler. Canlıda tek işlemdir (023): bir satır bile yazılamazsa hiçbiri yazılmaz.
 export async function geriYukle(yedek) {
+  if (!DENEME) {
+    const r = await sb.rpc('yedek_geri_yukle', { yedek: Object.fromEntries(TABLOLAR.map(t => [t, yedek[t] || []])) });
+    if (r.error && /PGRST202|42883|schema cache/.test(`${r.error.code} ${r.error.message}`)) throw new Error("Geri yükleme için Supabase SQL Editor'de supabase/migrations/023_yedek.sql bir kez çalıştırılmalı.");
+    return Object.values(hata(r)).reduce((a, b) => a + b, 0);
+  }
   const mevcut = await hepsiniOku(); let sayi = 0;
   for (const t of TABLOLAR) {
     const var_ = new Set(mevcut[t].map(x => x.id));
