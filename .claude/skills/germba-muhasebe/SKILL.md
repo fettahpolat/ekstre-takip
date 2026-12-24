@@ -99,6 +99,11 @@ Posta kutusunda: muhasebe ekleri (fatura, dekont, ekstre) taramada belge arşivi
 
 Taşeron faturası (026): önce iş yapılır, fatura sonra gelir. Hakedişi veya yevmiyesi caride yazılıysa fatura o işin belgesidir; yalnız farkı (genelde tevkifat düşülmüş KDV) borç yazılır. Kullanıcı Faturalar > Ayrıntı'da seçer. Eksik belge, nakit sınırı, elden ücret ve tevkifat: Finans > Resmi ve gerçek hesap. Kurallar ve kaynaklar: `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`; rakamlar her yıl `js/resmi.js` MEVZUAT içinde yenilenir.
 
+Personel ve taşeron hesabı (027), sitedeki kayıt mantığı:
+- **Doğrudan bağlı personel** (`cariler.tur=personel`, kendi carisi): aylık ücret ÷ 30 veya 26 = günlük; gün × günlük = hakediş; bordrodaki asgari ve avanslar düşülür, kalan görünür.
+- **Taşeron ekibi** (`isciler.cari_id` = taşeronun carisi): götürü işte ekibin puantajı borç yazılmaz, adına ödenen asgari taşeronun hakedişinden düşer.
+- Kayıtta SGK durumu eksik veya "yok" olan kişi denetimde uyarı verir; amaç bildirimi tamamlatmaktır.
+
 Yeni modül eklerken:
 - Supabase'de yeni migration sıradaki numarayla (020, 021...), RLS "yalniz_sahip"; para tablosuysa `gunluk` tetikleyicisi bağlanır; değilse `sil_gunluk` (025) ile silinenleri izlenir.
 - Hesaplar saf JS dosyasında, kuruşla; testler `npm test`.

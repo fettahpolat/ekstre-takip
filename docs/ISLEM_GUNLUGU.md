@@ -6,6 +6,24 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-24 · Bize bağlı personel ve taşeron ekibi ayrımı, personel ay sonu (027)
+**İstek:** Doğrudan bağlı personel ile taşeron ekibi ayrı izlensin; aylık ücretten günlük yevmiye ve aylık hakediş hesaplansın.
+
+**Yapılanlar:**
+- **İşçi kartı:** kime bağlı (biz / taşeronun ekibi), SGK durumu, aylık ücret ve kaça bölüneceği (30 / 26). Günlük yevmiye kendiliğinden bulunur. Bize bağlı personelin carisi kendiliğinden açılır.
+- **Personel ay sonu** sayfası (şantiyede Taşeron ve işçi, menüde Tüm şantiyeler): önceki aydan + hakediş − bankadan asgari − avans = kalan. Hakedişi cariye işler, SGK'lılara asgari bordrosu hazırlar, kalanı ödendi yazar. Puantaj yoksa gün elle girilir.
+- **Çift borç hatası:** götürü taşeronun işçisine puantaj girilince yevmiyesi de taşerona borç yazılıyordu. Artık yalnız "Yevmiye" ile çalışan taşeronda yazılır (varsayılan götürü).
+- **Taşeron sayfası:** çalışma şekli, ekibi, SGK durumları ve ay ay ödenen asgari.
+- SGK'lı kişinin asgarisi bordroda yokken kalan ödenemez (asgari iki kez ödenmesin).
+- **Günlük denetim:** SGK'sız görünen personel (34). Net asgari ücret: 2026 28.075,50; 2027 36.521,10 (haber ve meslek siteleri; sayfadan değiştirilebilir).
+- Hesabın ilk taslağı yerel modele yazdırıldı; yarım kaldığı, borcu iki kez saydığı ve bordro ayını yanlış aldığı için yeniden yazıldı.
+
+**Dosyalar:** `js/personel.js`, `js/personel-ui.js`, `js/santiye-hesap.js`, `js/ay-kapanis.js`, `js/denetim.js`, `js/asistan.js`, `js/santiye-isler.js`, `js/store.js`, `js/ui.js`, `css/style.css`, `supabase/migrations/027_personel.sql`, `tests/personel.test.mjs`, `tests/rls_027_test.sql`, docs, SKILL.md.
+
+**Doğrulama:** `npm test` 272 test geçti. Yerel PostgreSQL'de 56.000 hakediş − 28.075,50 asgari = 27.924,50 kalan; 200.000 götürü − 28.075,50 = 171.924,50 kalan. Tarayıcıda uydurma veriyle denendi.
+
+**Açık işler / sonraki adımlar:** Aylık ücretin 30'a mı 26'ya mı bölündüğünü kullanıcı seçecek. SGK gün önerisi mali müşavirin bordrosuyla karşılaştırılmalı.
+
 ## 2026-12-24 · Resmi ve gerçek hesap, taşeron faturasında çift borç (026)
 **İstek:** "Türkiye'deki şantiye muhasebesinin gayri ve resmi işleyişini araştır, öğren, ona göre geliştir."
 

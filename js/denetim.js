@@ -121,13 +121,13 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   if (virman.size) ekle('bilgi', 'virman', `Son 30 günde ${virman.size} kişi Germba adına ödeme yaptı`,
     [...virman].map(([k, t]) => `${k}: ${tl(t)}`).join(' | ') + '. Bu tutarlar kişiye iade edilecek (virman). Ortak gider sayfasında toplamı görünür.', 'ortakGider');
 
-  // 13) Taşeron ekibinin geçen ayki yevmiyesi puantajda var ama cariye işlenmemiş
-  const ekip = new Map((v.isciler || []).filter(i => i.cari_id).map(i => [i.id, i.cari_id]));
+  // 13) Personelin veya yevmiyeli taşeron ekibinin geçen ayki yevmiyesi puantajda var ama cariye işlenmemiş (götürü taşeronun ekibi hakedişin içindedir)
+  const ekip = new Map((v.isciler || []).filter(i => { const c = (v.cariler || []).find(x => x.id === i.cari_id); return i.cari_id && !(c?.tur === 'taseron' && c.calisma !== 'yevmiye'); }).map(i => [i.id, i.cari_id]));
   if (ekip.size) {
     const gecen = (() => { const [y, m] = bugun.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
     const grup = new Set(puantaj.filter(p => ekip.has(p.isci_id) && String(p.tarih).startsWith(gecen)).map(p => `yevmiye:${p.santiye_id}:${ekip.get(p.isci_id)}:${gecen}`));
     const yok = [...grup].filter(k => !(v.cari_hareketleri || []).some(h => h.kaynak === k));
-    if (yok.length) ekle('orta', 'yevmiye', `${yok.length} taşeronun ${gecen} yevmiyesi cariye işlenmedi`, 'Taşeron hakediş sayfasındaki "Yevmiyeyi cariye işle" bölümünden tek tuşla işleyin.', 'taseron');
+    if (yok.length) ekle('orta', 'yevmiye', `${yok.length} carinin ${gecen} yevmiyesi işlenmedi`, 'Bize bağlı personeli Personel ay sonu, yevmiyeli taşeronu Taşeron hakediş ve yevmiye sayfasından işleyin.', 'personel');
   }
 
   // 14) Son 30 günün ortak giderlerinde fatura türü (resmi / gayri resmi / slip) boş; KDV listesi ve resmi raporlar için gerekli
@@ -244,6 +244,10 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   if (tevk.length) ekle('orta', 'fatura', `${tevk.length} faturada KDV tevkifatı görünmüyor`, tevk.slice(0, 5).map(x => `${x.fatura.karsi_unvan || cariAd(x.fatura.cari_id)} ${x.fatura.fatura_no}: ${x.tur} ${x.pay}/10`).join(' | ') + '. Ödemeden önce mali müşavire sorun.', 'resmi');
   // 33) Yeni yılda eski yılın sınır ve cezaları
   if (Number(bugun.slice(0, 4)) > MEVZUAT.yil && v.cari_hareketleri?.length) ekle('bilgi', 'mevzuat', `Nakit sınırı ve ceza tutarları ${MEVZUAT.yil} yılına ait`, 'Yeni yılın rakamlarını mali müşavirden alıp güncelletin.', 'resmi');
+
+  // 34) SGK'sız görünen, bize bağlı aktif personel
+  const sgksiz = (v.isciler || []).filter(i => i.aktif !== false && i.sgkli === false);
+  if (sgksiz.length) ekle('bilgi', 'sgk', `${sgksiz.length} çalışan SGK'sız görünüyor`, 'Tespitte kişi başı ceza ve iş kazasında masraf riski var. İşe girişlerini mali müşavirle bildirin.', 'personel');
 
   // 27) Yedek: 30 günden uzun süredir (veya hiç) alınmamış. Ayarlar okunmadıysa susar.
   if (v.ayarlar && (v.cari_hareketleri?.length || v.belgeler?.length || v.faturalar?.length)) {
