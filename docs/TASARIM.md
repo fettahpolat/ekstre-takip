@@ -18,6 +18,7 @@ Amaç: bir inşaatın parasını, ilk bütçeden daire satışına kadar tek yer
 | 11. Kapanış | Ay tamam mı, kilitlensin mi? | Ay kapanışı | 019 |
 | Fatura | Hangi firma, hangi şantiye, ne kadar KDV? | Fatura firmaları, KDV hazırlığı, Malzeme fiyatları | 020 |
 | Belge | İşin ne kadarı belgeli, nakit sınırı aşıldı mı? | Resmi ve gerçek hesap | 026 |
+| Personel | Kime ne kadar kaldı? | Personel ay sonu | 027 |
 | 12. Sonuç | Kâr mı ettik? | Bütçe ve kâr / zarar | 019 |
 
 ## Hesap kuralları
@@ -31,6 +32,8 @@ Amaç: bir inşaatın parasını, ilk bütçeden daire satışına kadar tek yer
 - **KDV hazırlığı:** yalnız 0015 kodlu vergi KDV'dir. Gelen faturanın KDV'si tam indirilir, bizim kestiğimiz tevkifat KDV 2 olarak ayrıca görünür; giden faturada kesilen tevkifat hesaplanandan düşer. Tutarı bilinmeyen ve dövizli fatura toplama girmez, uyarılır. Beyanname değildir.
 - **Fatura cariye bir kez yazılır.** Şantiyelere bölünebilir; payların toplamı ödenecek tutara eşittir. Veritabanı aynı faturayı aynı şantiyeye ikinci kez almaz.
 - **Taşeronun faturası**, caride yazılı hakediş veya yevmiyenin belgesiyse ikinci kez borç yazılmaz: cariye yazılan + `is_karsiligi` = ödenecek (026).
+- **Bize bağlı personel:** aylık ücret ÷ 30 (veya 26) = günlük; gün × günlük = hakediş; hakediş − bankadan asgari − avans = kalan. Her personelin kendi carisi vardır (027).
+- **Götürü taşeron:** ekibinin puantajı borç yazılmaz. Ekibi adına ödenen asgari, hakedişinden düşer (027).
 - **Belgesi eksik iş** = yapılan iş − faturalı − fişli − bordrolu. Bordro, faturasız işten fazla sayılmaz.
 - **Borç yaşı:** ödeme en eski borçtan düşülür. Aynı carinin şantiyeleri birlikte netleşir; şantiye içinde yalnız oradaki hesap sayılır.
 - **Malzeme fiyatı** = satır tutarı / miktar (KDV hariç, iskonto düşülmüş).

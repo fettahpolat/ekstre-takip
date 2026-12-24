@@ -82,6 +82,8 @@ export async function hepsiniOku() {
   if (!v.v8Yok) { const r = await sb.from('faturalar').select('irsaliyeler').limit(1); if (r.error) v.v24Yok = true; }
   // 026 yapılmadıysa fatura, caride yazılı işe bağlanamaz (tamamı borç yazılır)
   if (!v.v8Yok) { const r = await sb.from('faturalar').select('is_karsiligi').limit(1); if (r.error) v.v26Yok = true; }
+  // 027 yapılmadıysa personelin SGK durumu ve aylık ücreti saklanamaz
+  if (!v.v9Yok) { const r = await sb.from('isciler').select('sgkli').limit(1); if (r.error) v.v27Yok = true; }
   // 017 yapılmadıysa postalarda etiket, taslak, planlı gönderim sütunları yoktur; posta kutusu bu klasörleri gizler
   if (!v.v6Yok) { const r = await sb.from('postalar').select('etiketler').limit(1); if (r.error) v.v17Yok = true; }
   return v;

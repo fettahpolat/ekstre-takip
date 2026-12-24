@@ -12,9 +12,10 @@ export function ayKontrol(v, { santiyeId, ay, yevmiye = [] }) {
   const l = t => (v[t] || []).filter(x => x.santiye_id === santiyeId), bordro = l('bordro').filter(b => b.ay === ay);
   const abone = new Set(l('abonelikler').map(a => a.id));
   const madde = (anahtar, ad, sayi, onemli, sekme) => ({ anahtar, ad, sayi, tamam: sayi === 0, onemli, sekme });
+  const yev = yevmiye.filter(y => y.santiyeId === santiyeId && y.ay === ay);
   return [
     madde('bordro', 'Asgari ücretler ödendi', bordro.filter(b => b.durum !== 'odendi').length, true, 'bordro'),
-    madde('yevmiye', 'Yevmiyeler cariye işlendi', yevmiye.filter(y => y.santiyeId === santiyeId && y.ay === ay).length, true, 'taseron'),
+    madde('yevmiye', 'Yevmiyeler cariye işlendi', yev.length, true, yev.some(y => y.personel) ? 'personel' : 'taseron'),
     madde('prim', 'SGK prim kaydı açıldı', bordro.length && !l('vergi_odemeleri').some(x => x.tur === 'sgk_prim' && x.donem === ay) ? 1 : 0, true, 'sgk'),
     madde('cek', 'Vadesi gelen çekler sonuçlandı', l('cekler').filter(c => c.durum === 'portfoy' && ayi(c.vade) === ay).length, true, 'cekler'),
     madde('fatura', 'Şantiyenin faturaları cariye işlendi', l('faturalar').filter(f => ['bildirim', 'dosya'].includes(f.durum) && ayi(f.tarih || f.bildirim_tarihi) === ay).length, true, 'santiyeFatura'),

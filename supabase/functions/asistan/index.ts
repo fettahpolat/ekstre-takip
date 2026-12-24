@@ -247,13 +247,13 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   if (virman.size) ekle('bilgi', 'virman', `Son 30 günde ${virman.size} kişi Germba adına ödeme yaptı`,
     [...virman].map(([k, t]) => `${k}: ${tl(t)}`).join(' | ') + '. Bu tutarlar kişiye iade edilecek (virman). Ortak gider sayfasında toplamı görünür.', 'ortakGider');
 
-  // 13) Taşeron ekibinin geçen ayki yevmiyesi puantajda var ama cariye işlenmemiş
-  const ekip = new Map((v.isciler || []).filter(i => i.cari_id).map(i => [i.id, i.cari_id]));
+  // 13) Personelin veya yevmiyeli taşeron ekibinin geçen ayki yevmiyesi puantajda var ama cariye işlenmemiş (götürü taşeronun ekibi hakedişin içindedir)
+  const ekip = new Map((v.isciler || []).filter(i => { const c = (v.cariler || []).find(x => x.id === i.cari_id); return i.cari_id && !(c?.tur === 'taseron' && c.calisma !== 'yevmiye'); }).map(i => [i.id, i.cari_id]));
   if (ekip.size) {
     const gecen = (() => { const [y, m] = bugun.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
     const grup = new Set(puantaj.filter(p => ekip.has(p.isci_id) && String(p.tarih).startsWith(gecen)).map(p => `yevmiye:${p.santiye_id}:${ekip.get(p.isci_id)}:${gecen}`));
     const yok = [...grup].filter(k => !(v.cari_hareketleri || []).some(h => h.kaynak === k));
-    if (yok.length) ekle('orta', 'yevmiye', `${yok.length} taşeronun ${gecen} yevmiyesi cariye işlenmedi`, 'Taşeron hakediş sayfasındaki "Yevmiyeyi cariye işle" bölümünden tek tuşla işleyin.', 'taseron');
+    if (yok.length) ekle('orta', 'yevmiye', `${yok.length} carinin ${gecen} yevmiyesi işlenmedi`, 'Bize bağlı personeli Personel ay sonu, yevmiyeli taşeronu Taşeron hakediş ve yevmiye sayfasından işleyin.', 'personel');
   }
 
   // 14) Son 30 günün ortak giderlerinde fatura türü (resmi / gayri resmi / slip) boş; KDV listesi ve resmi raporlar için gerekli
@@ -371,6 +371,10 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   // 33) Yeni yılda eski yılın sınır ve cezaları
   if (Number(bugun.slice(0, 4)) > MEVZUAT.yil && v.cari_hareketleri?.length) ekle('bilgi', 'mevzuat', `Nakit sınırı ve ceza tutarları ${MEVZUAT.yil} yılına ait`, 'Yeni yılın rakamlarını mali müşavirden alıp güncelletin.', 'resmi');
 
+  // 34) SGK'sız görünen, bize bağlı aktif personel
+  const sgksiz = (v.isciler || []).filter(i => i.aktif !== false && i.sgkli === false);
+  if (sgksiz.length) ekle('bilgi', 'sgk', `${sgksiz.length} çalışan SGK'sız görünüyor`, 'Tespitte kişi başı ceza ve iş kazasında masraf riski var. İşe girişlerini mali müşavirle bildirin.', 'personel');
+
   // 27) Yedek: 30 günden uzun süredir (veya hiç) alınmamış. Ayarlar okunmadıysa susar.
   if (v.ayarlar && (v.cari_hareketleri?.length || v.belgeler?.length || v.faturalar?.length)) {
     const son = v.ayarlar.find(a => a.anahtar === 'son_yedek')?.deger?.tarih, gecen = son ? bg - gun(son) : null;
@@ -451,7 +455,7 @@ VERİ YAPISI (tablolar)
 - kmh_hareketleri: ek hesap (tip kullanim/yatan/faiz)
 - santiyeler, cariler (ad, vkn), cari_hareketleri (santiye_id, cari_id, tarih, tur borc/odeme/pesin/satis/tahsilat, tutar, aciklama, fatura_id, ek): kalan = (borç + tahsilat) − (ödeme + satış faturası); peşin hem borç hem ödemedir; eksi kalan cari bize borçlu demektir. Karta bağlı ödemeler islemler tablosundadır (cari_tur).
 - cari_hareketleri ek sütunları: kategori (ortak gider kalemi), blok, odeyen (Germba değilse virman: Germba o kişiye borçlu), fatura_turu resmi/gayri_resmi/slip (gayri resmi resmi raporlara girmez), odeme_turu, kaynak (hakedis:/bordro:/yevmiye: ile başlıyorsa otomatik satır; öneriyle değiştirme). cariler.tur: taseron/tedarikci/ortak/personel/kurum/musteri.
-- hakedisler: taşeron hakedişi (santiye_id, cari_id, tarih, kalem, blok, birim, metraj, birim_fiyat, tutar); carisine otomatik borç yazılır. bordro: aylık asgari ücret (ay, ad, brans, cari_id taşeron, asgari_tutar, sgk_gun, sgk_tutar, durum bekliyor/odendi); ödenince taşeron carisinden düşer. isciler.cari_id: taşeron ekibi; puantaj: günlük yevmiye satırları.
+- hakedisler: taşeron hakedişi (santiye_id, cari_id, tarih, kalem, blok, birim, metraj, birim_fiyat, tutar); carisine otomatik borç yazılır. bordro: aylık asgari ücret (ay, ad, brans, cari_id taşeron, asgari_tutar, sgk_gun, sgk_tutar, durum bekliyor/odendi); ödenince taşeron carisinden düşer. isciler: ad, kategori, sgkli (true/false/null), aylik_ucret, ay_gunu, gunluk_ucret; cari_id kişinin kendi personel carisi (cariler.tur=personel, bize bağlı) veya taşeronun carisi (onun ekibi). cariler.calisma: taşeron goturu (boş da götürü: ekibinin yevmiyesi borç yazılmaz) / yevmiye; puantaj: günlük yevmiye satırları.
 - cekler: yon verilen/alinan, cari_id (verilen: alan, alınan: veren), tutar, tarih, vade, durum (portfoy açık, ciro, tahsil, odendi, karsiliksiz, iptal), ciro_cari_id; carisine otomatik ödeme / tahsilat yazılır. daireler: santiye_id, blok, daire_no, tur (satis, malik, germba satılmadı), cari_id alıcı/malik, bedel. taksitler: daire_id, vade, tutar, odendi, odeme_turu, cek_id, hesaba_gecti. vergi_odemeleri: tur (sgk_prim, kdv_tevkifat, kdv, muhtasar, gecici, yapilandirma_7440 ayın 25'i, tecil_6183 ay sonu), donem, vade, ana_tutar, gecikme, komisyon, odendi. faturalar.odeme_durumu (odenmedi/kismi/odendi), mal_cinsi.
 - 3. aşama: cari_hareketleri.kdv_orani (0/1/10/20), belge_no, litre, plaka: 10 günlük masraf listesi (01-10, 11-20, 21-ay sonu) bunlardan hesaplanır; KDV = tutar × oran / (100 + oran); gayri resmi listeye girmez. para_hareketleri.santiye_id, cari_id, cari_yon (odeme/tahsilat), cari_odeyen, cari_yok: banka hareketi cariye atanınca carisine kendiliğinden yazılır (kaynak banka:). kmh_hareketleri.santiye_id, neden. tesellum: tedarikçiden gelen malzeme (malzeme, miktar, birim, tutar, irsaliye_no, fatura_id; fatura_id boşsa fatura gelmemiş). yapi_denetim: kayit_turu sozlesme/odeme, zemin_iyilestirme, yibf_no, odeyen, fatura_turu. ortaklik: şantiye başına ortak ve pay yüzdesi. sozlesmeler: baslik, cari_id, bedel, tarih, bitis, durum. abonelikler (elektrik, su, kira...; son_odeme_gunu, tahmini_tutar) ve abonelik_odemeleri (donem, son_odeme, tutar, odendi).
 - faturalar (EDM e-Fatura): yon gelen/giden, fatura_no, ettn, bildirim_tarihi, tarih, karsi_vkn, karsi_unvan, tip, matrah, kdv (yalnız KDV), tevkifat, diger_vergi (iletişim, elektrik tüketim; indirilmez), satirlar [{ad, miktar, birim, tutar}], is_karsiligi (faturanın caride zaten yazılı hakediş/yevmiyeye denk bölümü; cariye yalnız kalanı borç yazılır), irsaliyeler (faturada yazan irsaliye numaraları; tesellum.irsaliye_no ile eşleşir), toplam, odenecek, durum bildirim (yalnız posta bildirimi, tutar yok) / dosya (XML yüklendi) / islendi (cariye yazıldı), santiye_id, cari_id. Faturayı cariye işlemek Fettah'ın Faturalar sayfasındaki onayıyla olur; sen öneri yapma.
