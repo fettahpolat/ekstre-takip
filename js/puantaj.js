@@ -131,3 +131,26 @@ export function gunFarki(mevcut, girdiler, santiyeId, tarih) {
   }
   return { ekle, guncelle, sil };
 }
+
+/* Bize bağlı, aylık ücreti 30'a bölünen personelin ayı. Pazarlar ücretlidir: o haftanın pazartesi–cumartesisinde en az bir gün çalışana pazar kendiliğinden eklenir.
+   Pazara puantaj satırı yazılmışsa o satır geçerlidir (0 yevmiye = ödenmez). Ay 28, 30 veya 31 çeksin, eksiksiz ay 30 gün, yani tam aylık ücrettir.
+   Birden çok şantiyede çalışanda pazar o hafta son çalıştığı, 30 güne tamamlama ay içinde son çalıştığı şantiyeye yazılır. Diğer personelde yalnız yazılan gün sayılır. Tutar (k) kuruştur. */
+export function personelPuantaj(puantaj, isci, santiyeId, ay, bugun) {
+  const l = puantaj.filter(p => p.isci_id === isci.id), burada = l.filter(p => p.santiye_id === santiyeId && String(p.tarih).startsWith(ay));
+  let gun = burada.reduce((t, p) => t + sayi(p.yevmiye), 0), k = burada.reduce((t, p) => t + satirTutari(p), 0), pazar = 0;
+  const calisti = l.filter(p => sayi(p.yevmiye) > 0).sort((a, b) => a.tarih.localeCompare(b.tarih)), ayda = calisti.filter(p => p.tarih.startsWith(ay));
+  if (Number(isci.aylik_ucret) > 0 && Number(isci.ay_gunu || 30) === 30 && ayda.length) {
+    const ucret = kurus(isci.gunluk_ucret); let taban = 0, tam = true;
+    for (const g of ayGunleri(ay)) {
+      const o = l.filter(p => p.tarih === g), t = new Date(g + 'T00:00:00Z');
+      let n = Math.min(1, o.reduce((x, p) => x + sayi(p.yevmiye), 0));
+      if (!o.length && t.getUTCDay() === 0 && !(bugun && g > bugun)) {
+        const bas = new Date(t - 6 * 864e5).toISOString().slice(0, 10), son = calisti.filter(p => p.tarih >= bas && p.tarih < g).at(-1);
+        if (son) { n = 1; if ((son.tarih.startsWith(ay) ? son : ayda[0]).santiye_id === santiyeId) { pazar++; gun++; k += son.gunluk_ucret == null ? ucret : kurus(son.gunluk_ucret); } }
+      }
+      taban += n; if (n < 1) tam = false;
+    }
+    if ((tam || taban >= 30) && ayda.at(-1).santiye_id === santiyeId) { gun += 30 - taban; k += Math.round((30 - taban) * ucret) + kurus(isci.aylik_ucret) - 30 * ucret; }
+  }
+  return { gun: Math.round(gun * 100) / 100, k, pazar };
+}

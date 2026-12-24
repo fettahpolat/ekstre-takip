@@ -15,7 +15,7 @@ export function sayfa(ctx) {
   const santiyeId = ctx.kilit || s.santiyeId, ay = s.ay, yil = ay.slice(0, 4), sayi = ctx.sayiYazi;
   if (!santiyeId) return [bas, uyari('s_', 'Önce bir şantiye ekleyin.')];
   const ayar = veri.ayarlar.find(a => a.anahtar === 'net_asgari')?.deger || {}, net = Number(ayar[yil] ?? NET_ASGARI[yil] ?? 0);
-  const r = personelAyi({ ...veri, hareketler: veri.cari_hareketleri }, { santiyeId, ay }), hazir = net ? bordroHazirla(veri, { santiyeId, ay, net }) : [];
+  const r = personelAyi({ ...veri, hareketler: veri.cari_hareketleri }, { santiyeId, ay, bugun }), hazir = net ? bordroHazirla(veri, { santiyeId, ay, net, bugun }) : [];
   const sgksiz = r.satirlar.filter(x => x.isci.sgkli === false && x.isci.aktif !== false), belirsiz = r.satirlar.filter(x => x.isci.sgkli == null), carisiz = r.satirlar.filter(x => !x.cari);
   const tarih = ayinSonu(ay) < bugun ? ayinSonu(ay) : bugun;
 
@@ -45,13 +45,14 @@ export function sayfa(ctx) {
   'Avansı kaydet', async o => { if (!(o.tutar > 0)) throw new Error('Tutar sıfırdan büyük olmalı.'); await ode(kisiler.find(x => x.cari.id === o.cari).cari, o.tutar, o.tarih, o.sekil, `${o.aciklama || 'Avans'} ${ctx.ayYazi(ay)}`); await ctx.yenile(); });
 
   const satir = x => [el('span', {}, el('b', {}, x.isci.ad), el('div', { class: 'soluk' }, [x.isci.kategori, x.isci.aylik_ucret ? `aylık ${tl(x.isci.aylik_ucret)}` : null, x.isci.gunluk_ucret != null ? `günlük ${tl(x.isci.gunluk_ucret)}` : 'ücret girilmemiş'].filter(Boolean).join(' · '))),
-    x.isci.sgkli === true ? rozet("SGK'lı", 'y') : x.isci.sgkli === false ? rozet("SGK'sız", 'k') : rozet('Belirtilmedi', 's_'), x.gun ? sayi(x.gun) : '—', tl(x.devir), el('span', {}, tl(x.hakedis), x.harcama ? el('div', { class: 'soluk' }, `+ ${tl(x.harcama)} harcaması`) : null),
+    x.isci.sgkli === true ? rozet("SGK'lı", 'y') : x.isci.sgkli === false ? rozet("SGK'sız", 'k') : rozet('Belirtilmedi', 's_'), el('span', {}, x.gun ? sayi(x.gun) : '—', x.pazar ? el('div', { class: 'soluk' }, `${x.pazar} pazar dahil`) : null), tl(x.devir), el('span', {}, tl(x.hakedis), x.harcama ? el('div', { class: 'soluk' }, `+ ${tl(x.harcama)} harcaması`) : null),
     el('span', {}, tl(x.asgari), x.asgariBekleyen ? el('div', { class: 'soluk' }, 'yatacak') : null), tl(x.odenen), el('b', {}, tl(x.kalan)),
     el('div', { class: 'satir yazdirma-yok' }, x.fark ? btn('Hakedişi güncelle', async () => { await isle(x, x.puantajGun, x.puantajTutar, true); await ctx.yenile(); }, 'kucuk ana') : null,
       !x.puantajGun && (!x.islendi || x.kayit) ? btn(x.islendi ? 'Günü düzelt' : 'Gün gir', () => elle(x), 'kucuk') : null,
       x.cari && x.kalan > 0 ? btn('Kalanı ödendi yap', kapat(x), 'kucuk ana') : null, x.cari ? btn('Cari', () => ctx.cariAc(x.cari.id, santiyeId), 'kucuk') : null)];
   return [bas,
     soluk("Bize bağlı personelin aylık hesabı. Örnek: aylık 60.000 TL, 30'a bölününce günlük 2.000 TL. 28 gün çalıştı, hakedişi 56.000 TL. Bankadan 28.075,50 TL asgari yattı, 5.000 TL avans aldı; kalan 22.924,50 TL. Taşeronun işçisi bu sayfada yoktur, onu taşeron öder."),
+    soluk("Aylık ücreti 30'a bölünen personelde pazarlar ücretlidir ve kendiliğinden eklenir; yalnız çalışılan günleri yazın. Eksiksiz ay her zaman 30 gündür. Bir hafta hiç çalışmayana o pazar eklenmez. Pazarı ödemeyecekseniz o güne 0 yevmiye, pazar çalışana fazladan ödeyecekseniz 2 yevmiye yazın."),
     el('div', { class: 'satir filtre yazdirma-yok' }, ctx.kilit ? null : el('select', { onchange: e => { s.santiyeId = e.target.value; ctx.ciz(); } }, veri.santiyeler.map(x => el('option', { value: x.id, selected: x.id === santiyeId }, x.ad))),
       el('input', { type: 'month', value: ay, onchange: e => { if (e.target.value) { s.ay = e.target.value; ctx.ciz(); } } }),
       el('label', {}, 'Kalan nasıl ödeniyor', el('select', { onchange: e => { s.sekil = e.target.value; } }, [['nakit', 'Elden (nakit)'], ['eft', 'Bankadan']].map(([v, y]) => el('option', { value: v, selected: s.sekil === v }, y)))), btn('Yazdır / PDF olarak kaydet', () => window.print())),

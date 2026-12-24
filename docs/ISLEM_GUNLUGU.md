@@ -6,6 +6,22 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-24 · Ücretli pazarlar kendiliğinden eklenir
+**İstek:** "30'a bölüyoruz", "Pazarı ödüyoruz".
+
+**Yapılanlar:**
+- Aylık ücreti 30'a bölünen personelde pazarlar puantaja yazılmadan hakedişe eklenir. O hafta hiç çalışmayana eklenmez; henüz gelmemiş pazar sayılmaz.
+- Eksiksiz ay 28, 30 veya 31 çekse de 30 gün, yani tam aylık ücrettir (kuruş farkı da kapanır).
+- Pazara yazılan satır geçerlidir: 0 yevmiye ödenmez, 2 yevmiye pazar çalışmasına fazladan ödeme demektir.
+- Personel ay sonu, işlenecek yevmiyeler, ay kapanışı ve asgari bordrosu aynı hesabı kullanır. Günlük ücretli personel ve taşeron ekibinde değişiklik yok.
+- Yerel modelin taslağı pazar çalışana pazarı iki kez ödediği ve yerel saat kullandığı için yeniden yazıldı.
+
+**Dosyalar:** `js/puantaj.js`, `js/personel.js`, `js/personel-ui.js`, `js/santiye-hesap.js`, `js/ui.js`, `tests/personel.test.mjs`, docs, SKILL.md.
+
+**Doğrulama:** `npm test` 273 test geçti; tarayıcıda uydurma veriyle denendi.
+
+**Açık işler / sonraki adımlar:** Hafta içi eksik günü olana pazarın yine ödenmesi ve pazar çalışana ne ödendiği kullanıcıyla netleşecek.
+
 ## 2026-12-24 · Bize bağlı personel ve taşeron ekibi ayrımı, personel ay sonu (027)
 **İstek:** Doğrudan bağlı personel ile taşeron ekibi ayrı izlensin; aylık ücretten günlük yevmiye ve aylık hakediş hesaplansın.
 
@@ -22,7 +38,7 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 **Doğrulama:** `npm test` 272 test geçti. Yerel PostgreSQL'de 56.000 hakediş − 28.075,50 asgari = 27.924,50 kalan; 200.000 götürü − 28.075,50 = 171.924,50 kalan. Tarayıcıda uydurma veriyle denendi.
 
-**Açık işler / sonraki adımlar:** Aylık ücretin 30'a mı 26'ya mı bölündüğünü kullanıcı seçecek. SGK gün önerisi mali müşavirin bordrosuyla karşılaştırılmalı.
+**Açık işler / sonraki adımlar:** SGK gün önerisi mali müşavirin bordrosuyla karşılaştırılmalı.
 
 ## 2026-12-24 · Resmi ve gerçek hesap, taşeron faturasında çift borç (026)
 **İstek:** "Türkiye'deki şantiye muhasebesinin gayri ve resmi işleyişini araştır, öğren, ona göre geliştir."
