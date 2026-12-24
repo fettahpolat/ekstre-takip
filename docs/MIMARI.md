@@ -66,6 +66,8 @@ Her silme `islem_gunlugu`'na düşer. `js/silinenler.js` (saf) listeyi, `js/sili
 ## İrsaliye eşleştirme (024)
 `js/fatura-pdf.js` (saf): `faturaPdfOku` XML'siz PDF faturanın metninden numara, taraf ve tutarları okur; matrah + vergi = toplam ve toplam − tevkifat = ödenecek tutmazsa `tutarli: false` döner, tutar yazılmaz ve fatura cariye işlenmez. XML her zaman esastır. `edmBaglantisi` bildirim postasındaki görüntüleme adresini verir (yalnız EDM adresi). Yüzlerce kayda aynı değişiklik için `S.topluGuncelle` kullanılır.
 
+`js/resmi.js` (saf, içe aktarma yapmaz; asistan fonksiyonuna kopyalanır): nakit sınırı, elden ücret, belge farkı, tevkifat ve çift borç denetimi. Yıllık sınır ve cezalar yalnız `MEVZUAT` nesnesindedir; kaynakları `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`. `cariyeYaz`, taşeronun yazılı işi varken karar verilmemiş faturayı reddeder; karar Faturalar > Ayrıntı'da verilir.
+
 `js/irsaliye.js` (saf, içe aktarma yapmaz; asistan fonksiyonuna kopyalanır): `irsaliyeEsle`, `miktarFarki`. `cariyeYaz` faturayı yazmadan önce aynı numaralı tesellümleri bağlar; bağlanan tesellümün borcunu veritabanı kaldırır.
 
 ## Fatura işleme (022)

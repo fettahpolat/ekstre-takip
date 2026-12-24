@@ -9,7 +9,7 @@ import { aylikSgk, belgeDurumu, iscilikHesabi } from './santiye-sgk.js';
 export const SEKMELER = [
   ['Özet', [['ozet', 'Özet']]],
   ['Bütçe ve takip', [['butce', 'Bütçe ve kâr / zarar'], ['nakit', 'Nakit akışı'], ['ayKapanis', 'Ay kapanışı'], ['santiyeGunlugu', 'Şantiye günlüğü']]],
-  ['Cariler', [['cariler', 'Cariler ve kayıtlar'], ['mutabakat', 'Mutabakat'], ['ortakGider', 'Ortak gider ve virman'], ['kumulatif', 'Proje kümülatifi'], ['ortaklik', 'Ortaklık hesabı']]],
+  ['Cariler', [['cariler', 'Cariler ve kayıtlar'], ['mutabakat', 'Mutabakat'], ['ortakGider', 'Ortak gider ve virman'], ['kumulatif', 'Proje kümülatifi'], ['resmi', 'Resmi ve gerçek hesap'], ['ortaklik', 'Ortaklık hesabı']]],
   ['SGK dosyası', [['sgk', 'SGK dosyası'], ['bordro', 'Asgari ücret bordrosu'], ['vergi', 'Prim ve vergi ödemeleri']]],
   ['Taşeron ve işçi', [['taseron', 'Hakediş ve yevmiye'], ['icmal', 'Hakediş icmali'], ['yevmiye', 'Aylık yevmiye'], ['puantaj', 'Puantaj ve yemek']]],
   ['Çek ve daire', [['cekler', 'Çekler'], ['daireler', 'Daireler ve taksitler'], ['aylik', 'Sabit ödemeler']]],

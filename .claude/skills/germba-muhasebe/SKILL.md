@@ -97,6 +97,8 @@ Maliyet cariye yazılan iş ve maldır, ödeme değildir. Teminat borçtan düş
 Posta kutusunda: muhasebe ekleri (fatura, dekont, ekstre) taramada belge arşivine ve Aktarım onayına düşer; tehlikeli posta karantinada kalır, bağlantıları ve resimleri kapalıdır. Banka/IBAN değişikliği bildiren posta yanıtlanmadan önce telefonla teyit edilir. Gönderilen postaya IBAN ve kimlik numarası elle yazılır, sisteme (taslak, filtre, etiket adı) kaydedilmez.
 İrsaliye ve fatura (024): mal önce irsaliyeyle gelir, faturası sonra kesilir; aynı mal iki kez borç yazılmaz. Tesellüm faturasına bağlanınca borç yalnız faturadan kalır, faturadaki miktar sahada alınanla karşılaştırılır. Silinen kayıt Rapor > Silinenler sayfasından geri gelir (025).
 
+Taşeron faturası (026): önce iş yapılır, fatura sonra gelir. Hakedişi veya yevmiyesi caride yazılıysa fatura o işin belgesidir; yalnız farkı (genelde tevkifat düşülmüş KDV) borç yazılır. Kullanıcı Faturalar > Ayrıntı'da seçer. Eksik belge, nakit sınırı, elden ücret ve tevkifat: Finans > Resmi ve gerçek hesap. Kurallar ve kaynaklar: `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`; rakamlar her yıl `js/resmi.js` MEVZUAT içinde yenilenir.
+
 Yeni modül eklerken:
 - Supabase'de yeni migration sıradaki numarayla (020, 021...), RLS "yalniz_sahip"; para tablosuysa `gunluk` tetikleyicisi bağlanır; değilse `sil_gunluk` (025) ile silinenleri izlenir.
 - Hesaplar saf JS dosyasında, kuruşla; testler `npm test`.
