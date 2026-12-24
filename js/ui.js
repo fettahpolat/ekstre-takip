@@ -1852,7 +1852,8 @@ function puantajAylik(santiyeSec) {
       el('tfoot', {}, el('tr', {}, el('td', {}, 'Toplam'), gunToplam.map(n => el('td', { class: 's' }, n ? sayiYazi(n) : '')),
         el('td', { class: 's' }, sayiYazi(r.toplam.yevmiye)), el('td', { class: 's' }, sayiYazi(r.toplam.saat)), el('td', { class: 's' }, sayiYazi(r.toplam.mesai)), el('td', { class: 's' }, tl(r.toplam.tutar / 100))))))
       : kutu(el('span', { class: 'soluk' }, 'Bu ay için puantaj yok.')),
-    el('p', { class: 'soluk' }, 'Tutar = yevmiye × günlük ücret + fazla mesai saati × mesai saat ücreti. Ücret, gün girildiği andaki işçi ücretinden alınır; sonradan ücret değişse eski aylar bozulmaz. Bu çizelge bordronun yerine geçmez.')];
+    el('p', { class: 'soluk' }, 'Tutar = yevmiye × günlük ücret + fazla mesai saati × mesai saat ücreti. Ücret, gün girildiği andaki işçi ücretinden alınır; sonradan ücret değişse eski aylar bozulmaz. Bu çizelge bordronun yerine geçmez.'),
+    veri.isciler.some(i => i.aylik_ucret && Number(i.ay_gunu || 30) === 30) ? el('p', { class: 'soluk' }, 'Aylık ücretli personelin ücretli pazarları burada görünmez; Personel ay sonu sayfasında eklenir.') : null];
 }
 
 function yemekSayfasi(santiyeSec) {

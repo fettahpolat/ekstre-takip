@@ -33,6 +33,7 @@ Amaç: bir inşaatın parasını, ilk bütçeden daire satışına kadar tek yer
 - **Fatura cariye bir kez yazılır.** Şantiyelere bölünebilir; payların toplamı ödenecek tutara eşittir. Veritabanı aynı faturayı aynı şantiyeye ikinci kez almaz.
 - **Taşeronun faturası**, caride yazılı hakediş veya yevmiyenin belgesiyse ikinci kez borç yazılmaz: cariye yazılan + `is_karsiligi` = ödenecek (026).
 - **Bize bağlı personel:** aylık ücret ÷ 30 (veya 26) = günlük; gün × günlük = hakediş; hakediş − bankadan asgari − avans = kalan. Her personelin kendi carisi vardır (027).
+- **Ücretli pazar:** aylık ücreti 30'a bölünen personelde, o hafta en az bir gün çalıştıysa pazar kendiliğinden sayılır. Eksiksiz ay 28 veya 31 çekse de 30 gündür. Pazara yazılan satır (0 veya 2 yevmiye) bu kuralı geçersiz kılar.
 - **Götürü taşeron:** ekibinin puantajı borç yazılmaz. Ekibi adına ödenen asgari, hakedişinden düşer (027).
 - **Belgesi eksik iş** = yapılan iş − faturalı − fişli − bordrolu. Bordro, faturasız işten fazla sayılmaz.
 - **Borç yaşı:** ödeme en eski borçtan düşülür. Aynı carinin şantiyeleri birlikte netleşir; şantiye içinde yalnız oradaki hesap sayılır.
