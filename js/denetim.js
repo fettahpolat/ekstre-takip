@@ -3,6 +3,7 @@
    Bulgu: { seviye: 'yuksek'|'orta'|'bilgi', konu, baslik, ayrinti, sayfa } */
 
 import { miktarFarki } from './irsaliye.js';
+import { MEVZUAT, nakitAsimlari, tevkifatKontrol, ciftBorcSuphesi } from './resmi.js';
 
 const gun = t => Math.floor(Date.parse(String(t).slice(0, 10) + 'T00:00:00Z') / 864e5);
 const isoGun = g => new Date(g * 864e5).toISOString().slice(0, 10);
@@ -217,7 +218,7 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   // 26) Cariye işlenmiş faturanın tutarı ile caride yazan tutar tutmuyor (payın biri silinmiş veya tutar elle değişmiş olabilir)
   const yazilan = new Map();
   for (const h of v.cari_hareketleri || []) if (h.fatura_id) yazilan.set(h.fatura_id, (yazilan.get(h.fatura_id) || 0) + kurus(h.tutar));
-  const tutmayan = (v.faturalar || []).filter(f => f.durum === 'islendi' && f.odenecek != null && (yazilan.get(f.id) || 0) !== kurus(f.odenecek));
+  const tutmayan = (v.faturalar || []).filter(f => f.durum === 'islendi' && f.odenecek != null && (yazilan.get(f.id) || 0) + kurus(f.is_karsiligi) !== kurus(f.odenecek));
   if (tutmayan.length) ekle('orta', 'fatura', `${tutmayan.length} faturanın tutarı caridekiyle tutmuyor`,
     tutmayan.slice(0, 5).map(f => `${f.fatura_no}: fatura ${tl(kurus(f.odenecek))}, caride ${tl(yazilan.get(f.id) || 0)}`).join(' | '), 'faturalar');
 
@@ -229,6 +230,20 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   const eksikMal = (v.faturalar || []).filter(f => f.yon === 'gelen' && f.satirlar?.length).flatMap(f => { const bagli = (v.tesellum || []).filter(t => t.fatura_id === f.id); return bagli.length ? miktarFarki(f, bagli).filter(x => x.yuzde > 1).map(x => ({ f, x })) : []; });
   if (eksikMal.length) ekle('orta', 'tesellum', `${eksikMal.length} faturada sahada alınandan fazla miktar yazıyor`,
     eksikMal.slice(0, 5).map(({ f, x }) => `${f.karsi_unvan || cariAd(f.cari_id)} ${f.fatura_no}: faturada ${x.faturada}, sahada ${x.sahada} ${x.birim}`).join(' | ') + '. Eksik irsaliye girilmemişse firmadan fark faturası veya iade isteyin.', 'faturalar');
+
+  // 30) Nakit sınırı: son 30 günde aynı gün aynı kişiyle sınırı aşan nakit; bildirim süresi açıkken acildir
+  const nakit = nakitAsimlari((v.cari_hareketleri || []).filter(h => bg - gun(h.tarih) <= 30), { bugun });
+  if (nakit.length) ekle(nakit.some(x => x.bildirilebilir) ? 'yuksek' : 'orta', 'nakit', `${nakit.length} nakit işlem ${tl(kurus(MEVZUAT.nakitSiniri))} sınırını aşıyor`,
+    nakit.slice(0, 5).map(x => `${x.cari_id ? cariAd(x.cari_id) : x.alan} ${tarihYaz(x.tarih)}: ${tl(kurus(x.toplam))}${x.bildirilebilir ? ` (cezasız bildirim ${tarihYaz(x.bildirimSon)} gününe kadar)` : ''}`).join(' | ') + '. Mali müşavire haber verin; böyle ödemeleri bankadan yapın.', 'resmi');
+  // 31) Taşeronun hakedişi caride yazılıyken faturası da tam borç yazılmış
+  const ciftIs = ciftBorcSuphesi(v.cari_hareketleri || [], v.faturalar || []);
+  if (ciftIs.length) ekle('orta', 'fatura', `${ciftIs.length} taşeron faturası aynı işi ikinci kez borç yazmış olabilir`,
+    ciftIs.slice(0, 5).map(f => `${cariAd(f.cari_id)} ${f.fatura_no}: ${tl(kurus(f.odenecek))}`).join(' | ') + '. Fatura caride yazılı işinse carideki fatura satırını silip Faturalar > Ayrıntı\'dan yeniden işleyin.', 'faturalar');
+  // 32) Tevkifatı unutulmuş olabilecek faturalar (son 60 gün)
+  const tevk = tevkifatKontrol(v.faturalar || [], v.cariler || []).filter(x => x.fatura.tarih && bg - gun(x.fatura.tarih) <= 60);
+  if (tevk.length) ekle('orta', 'fatura', `${tevk.length} faturada KDV tevkifatı görünmüyor`, tevk.slice(0, 5).map(x => `${x.fatura.karsi_unvan || cariAd(x.fatura.cari_id)} ${x.fatura.fatura_no}: ${x.tur} ${x.pay}/10`).join(' | ') + '. Ödemeden önce mali müşavire sorun.', 'resmi');
+  // 33) Yeni yılda eski yılın sınır ve cezaları
+  if (Number(bugun.slice(0, 4)) > MEVZUAT.yil && v.cari_hareketleri?.length) ekle('bilgi', 'mevzuat', `Nakit sınırı ve ceza tutarları ${MEVZUAT.yil} yılına ait`, 'Yeni yılın rakamlarını mali müşavirden alıp güncelletin.', 'resmi');
 
   // 27) Yedek: 30 günden uzun süredir (veya hiç) alınmamış. Ayarlar okunmadıysa susar.
   if (v.ayarlar && (v.cari_hareketleri?.length || v.belgeler?.length || v.faturalar?.length)) {

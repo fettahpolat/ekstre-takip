@@ -17,6 +17,7 @@ Amaç: bir inşaatın parasını, ilk bütçeden daire satışına kadar tek yer
 | 10. Mutabakat | Cariyle hesabımız tutuyor mu? | Cari mutabakatı | 019 (tablo gerekmez) |
 | 11. Kapanış | Ay tamam mı, kilitlensin mi? | Ay kapanışı | 019 |
 | Fatura | Hangi firma, hangi şantiye, ne kadar KDV? | Fatura firmaları, KDV hazırlığı, Malzeme fiyatları | 020 |
+| Belge | İşin ne kadarı belgeli, nakit sınırı aşıldı mı? | Resmi ve gerçek hesap | 026 |
 | 12. Sonuç | Kâr mı ettik? | Bütçe ve kâr / zarar | 019 |
 
 ## Hesap kuralları
@@ -29,6 +30,8 @@ Amaç: bir inşaatın parasını, ilk bütçeden daire satışına kadar tek yer
 - **Kapalı ay:** o şantiyenin cari kaydında şantiye, cari, tarih, tür ve tutar değişmez; ekleme ve silme olmaz. Kuralı veritabanı korur (`kapali_ay_koru`), arayüz değil. Kart harcamasından türeyen satırlar `islemler` tablosundadır, kilitlenmez; değişirse kapanışta "Sonradan değişti" görünür.
 - **KDV hazırlığı:** yalnız 0015 kodlu vergi KDV'dir. Gelen faturanın KDV'si tam indirilir, bizim kestiğimiz tevkifat KDV 2 olarak ayrıca görünür; giden faturada kesilen tevkifat hesaplanandan düşer. Tutarı bilinmeyen ve dövizli fatura toplama girmez, uyarılır. Beyanname değildir.
 - **Fatura cariye bir kez yazılır.** Şantiyelere bölünebilir; payların toplamı ödenecek tutara eşittir. Veritabanı aynı faturayı aynı şantiyeye ikinci kez almaz.
+- **Taşeronun faturası**, caride yazılı hakediş veya yevmiyenin belgesiyse ikinci kez borç yazılmaz: cariye yazılan + `is_karsiligi` = ödenecek (026).
+- **Belgesi eksik iş** = yapılan iş − faturalı − fişli − bordrolu. Bordro, faturasız işten fazla sayılmaz.
 - **Borç yaşı:** ödeme en eski borçtan düşülür. Aynı carinin şantiyeleri birlikte netleşir; şantiye içinde yalnız oradaki hesap sayılır.
 - **Malzeme fiyatı** = satır tutarı / miktar (KDV hariç, iskonto düşülmüş).
 - **Mutabakat** gerçek hesaptır, gayri resmi ödeme de düşülür; resmi dosyaya konmaz.

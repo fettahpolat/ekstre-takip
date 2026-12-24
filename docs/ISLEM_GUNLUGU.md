@@ -6,6 +6,22 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-24 · Resmi ve gerçek hesap, taşeron faturasında çift borç (026)
+**İstek:** "Türkiye'deki şantiye muhasebesinin gayri ve resmi işleyişini araştır, öğren, ona göre geliştir."
+
+**Yapılanlar:**
+- **Araştırma:** nakit sınırı, ücretin bankadan ödenmesi, KDV tevkifatı, stopaj, ortak hesabı, asgari işçilik, daire KDV'si. Sahadaki işleyişle yan yana tablo: `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`.
+- **Çift borç hatası:** hakedişi caride yazılı taşeronun faturası da tam borç yazılıyordu. Artık toplu işlemede durur; Ayrıntı'da "yazılı işin faturası" veya "yeni iş" seçilir. Yazılı işin faturasında yalnız fark (KDV) borç olur; bağ geri alınabilir.
+- **Resmi ve gerçek hesap** sayfası (Finans ve şantiye > Cariler): belgesi eksik iş, sınırı aşan nakit ve cezasız bildirim son günü, elden ücret, tevkifatı kontrol edilecek faturalar.
+- **Günlük denetim:** nakit sınırı (30), çift borç şüphesi (31), tevkifat (32), eski yılın rakamları (33).
+- Nakit denetiminin ilk taslağı yerel modele yazdırıldı; kuruş/TL, tekrar eden kayıt ve peşin alım hataları nedeniyle yeniden yazıldı.
+
+**Dosyalar:** `js/resmi.js`, `js/resmi-ui.js`, `js/fatura-islem.js`, `js/denetim.js`, `js/butce.js`, `js/store.js`, `js/ui.js`, `js/santiye-isler.js`, `js/asistan.js`, `tools/asistan-uret.mjs`, `supabase/migrations/026_is_belgesi.sql`, `tests/resmi.test.mjs`, `tests/rls_026_test.sql`, docs, SKILL.md.
+
+**Doğrulama:** `npm test` 268 test geçti. Yerel PostgreSQL'de 100.000 hakediş + 112.000 fatura = 112.000 borç; hatalı karşılık reddedildi. Tarayıcıda uydurma veriyle denendi.
+
+**Açık işler / sonraki adımlar:** Rakamları mali müşavire onaylatmak; kat karşılığı işte stopajı ve daire satış KDV oranını sormak. Ödemelerde "Ödeme şekli" doldurulmalı, yoksa nakit denetimi göremez.
+
 ## 2026-12-24 · PDF faturada farklı etiketler
 **İstek:** "Soruyu gönder" (yerel modele fatura etiketleri soruldu).
 

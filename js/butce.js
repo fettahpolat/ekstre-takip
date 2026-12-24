@@ -51,9 +51,11 @@ export function maliyetKdv({ hareketler = [], faturalar = [] }, santiyeId) {
   const fatura = new Map(faturalar.map(f => [f.id, f])); let maliyet = 0, kdv = 0;
   for (const h of hareketler) if (h.santiye_id === santiyeId && (h.tur === 'borc' || h.tur === 'pesin')) {
     const k = kurus(h.tutar), f = fatura.get(h.fatura_id), o = Number(h.kdv_orani || 0); maliyet += k;
-    if (f) { if (kurus(f.odenecek) > 0) kdv += Math.round(k * Math.max(0, kurus(f.kdv) - kurus(f.tevkifat)) / kurus(f.odenecek)); }
+    if (f) { if (kurus(f.odenecek) > 0 && !(Number(f.is_karsiligi) > 0)) kdv += Math.round(k * Math.max(0, kurus(f.kdv) - kurus(f.tevkifat)) / kurus(f.odenecek)); }
     else if (o > 0 && h.fatura_turu !== 'gayri_resmi') kdv += Math.round(k * o / (100 + o));
   }
+  // Carideki işin belgesi olan fatura: KDV'si faturadan bir kez alınır
+  for (const f of faturalar) if (f.durum === 'islendi' && f.yon === 'gelen' && f.santiye_id === santiyeId && Number(f.is_karsiligi) > 0) kdv += Math.max(0, kurus(f.kdv) - kurus(f.tevkifat));
   return { kdv: tl(kdv), haric: tl(maliyet - kdv) };
 }
 
