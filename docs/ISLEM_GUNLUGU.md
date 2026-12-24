@@ -6,6 +6,17 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-24 · Asistana sitenin yeni adresi için izin
+**İstek:** "Asistan iznini ekle".
+
+**Yapılanlar:** Site artık `fettahpolat.dev` adresinden açılıyor; `asistan` fonksiyonu yalnız eski adrese izin verdiği için tarayıcı sohbeti engelliyordu. İki adrese de izin verildi; `PANEL_ADRESI` ile ek adres tanımlanabilir. Giriş denetimi değişmedi.
+
+**Dosyalar:** `tools/asistan-govde.ts`, `supabase/functions/asistan/index.ts` (canlıda v12).
+
+**Doğrulama:** `npm test` 255 test geçti. Canlıda iki adres kabul edildi, yabancı adrese izin verilmedi, girişsiz çağrı 401 aldı.
+
+**Açık işler / sonraki adımlar:** Asistana giriş yapılmış hâlde bir soru sorulup cevabı görülecek (kullanıcı).
+
 ## 2026-12-24 · Silinenleri geri getirme (025), m² maliyeti
 **İstek:** Gece boyu geliştirme, 7. tur.
 
