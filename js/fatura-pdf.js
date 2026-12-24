@@ -8,7 +8,7 @@ const PARA = /(?<![\d.,])(\d{1,3}(?:([.,])\d{3})(?:\2\d{3})*[.,]\d{2}|\d+[.,]\d{
 
 /* Etiketten sonraki ilk tutar; aynı satırda yoksa bir alt satır yalnız tutarsa o */
 function tutarBul(satirlar, i, bas) {
-  const kalan = satirlar[i].slice(bas).replace(/\(\s*%[^)]*\)|%\s*\d+(?:[.,]\d+)?/g, ' '), m = PARA.exec(kalan);
+  const kalan = satirlar[i].slice(bas).replace(/\([^)]*%[^)]*\)|%\s*\d+(?:[.,]\d+)?/g, ' '), m = PARA.exec(kalan);
   if (m) return { k: kurus(m[1]), son: kalan.slice(m.index + m[1].length, m.index + m[1].length + 6) };
   const alt = (satirlar[i + 1] || '').trim(), n = PARA.exec(alt);
   return n && /^[\d.,\s]+(tl|try|₺)?$/i.test(alt) && !/[a-zçğıöşü]{3}/i.test(kalan) ? { k: kurus(n[1]), son: alt.slice(n[1].length, n[1].length + 6) } : null;
@@ -22,19 +22,18 @@ export function faturaPdfOku(metin, dosyaAdi = '') {
   const odenecek = al(/odenecek\s*(?:toplam\s*)?tutar[iı]?/);
   if (!no || !odenecek || !(odenecek.k > 0)) return null;
   const t = ara(/(?:fatura|duzenleme)\s*tarihi\s*[:.]?\s*(\d{2})\s*[-./]\s*(\d{2})\s*[-./]\s*(\d{4})/);
-  let kdv = 0, diger = 0, tevkifat = 0, vergiVar = false; const dagilim = [];
+  let kdv = 0, diger = 0, tevkifat = 0; const dagilim = [];
   for (const [i, s] of d.entries()) {
-    const m = /hesaplanan\s+/.exec(s); if (!m || /tevkifata\s+tabi/.test(s)) continue;
+    const m = /hesaplanan\s+|(?=tevkifatli\s+kdv)/.exec(s); if (!m || /tevkifata\s+tabi/.test(s)) continue;
     const ad = s.slice(m.index + m[0].length), x = tutarBul(satirlar, i, m.index + m[0].length); if (!x) continue;
-    vergiVar = true;
     if (/tevkifat/.test(ad)) tevkifat += x.k;
     else if (/^(kdv|k\.d\.v|katma deger)/.test(ad)) { kdv += x.k; const o = /%\s*(\d+(?:[.,]\d+)?)/.exec(ad); if (o) dagilim.push({ oran: Number(o[1].replace(',', '.')), kdv: x.k }); }
     else diger += x.k;
   }
-  const toplam = al(/vergiler\s*dahil\s*toplam(?:\s*tutar[iı]?)?/), iskonto = al(/toplam\s*iskonto(?:\s*tutar[iı]?)?/)?.k || 0, malHizmet = al(/mal\s*(?:\/\s*)?hizmet\s*toplam(?:\s*tutar[iı]?)?/), matrahYazi = al(/(?:kdv\s*matrah[iı]|vergi\s*haric\s*(?:toplam\s*)?tutar[iı]?)/);
+  const toplam = al(/(?:vergiler|kdv)\s*dahil\s*toplam(?:\s*tutar[iı]?)?/), iskonto = al(/toplam\s*iskonto(?:\s*tutar[iı]?)?/)?.k || 0, artirim = al(/toplam\s*artirim(?:\s*tutar[iı]?)?/)?.k || 0, malHizmet = al(/mal\s*(?:\/\s*)?hizmet\s*toplam(?:\s*tutar[iı]?)?/), matrahYazi = al(/(?:kdv\s*matrah[iı]|(?:vergi|kdv)\s*haric\s*(?:toplam\s*)?tutar[iı]?)/);
   const top = toplam?.k ?? null, matrah = top == null ? null : top - kdv - diger;
   // Matrah iki yoldan biriyle doğrulanır: mal hizmet toplamı (iskontolu ya da iskontosuz yazılmış olabilir) veya vergi hariç tutar
-  const tutarli = top != null && vergiVar && top - tevkifat === odenecek.k && [malHizmet?.k, malHizmet && malHizmet.k - iskonto, matrahYazi?.k].some(x => x === matrah);
+  const tutarli = top != null && top - tevkifat === odenecek.k && [malHizmet?.k, malHizmet && malHizmet.k - iskonto + artirim, matrahYazi?.k].some(x => x === matrah);
   const sayin = tum.search(/(^|\n)\s*sayin\b/), taraf = { satici: { vkn: null, unvan: '' }, alici: { vkn: null, unvan: '' } };
   for (const m of tum.matchAll(/(?:vkn|tckn|vergi\s*(?:kimlik\s*)?(?:no|numarasi))\s*[:.]?\s*(\d{10,11})(?!\d)/g)) { const y = sayin >= 0 && m.index > sayin ? 'alici' : 'satici'; taraf[y].vkn ||= m[1]; }
   taraf.satici.unvan = (satirlar[0] || '').split(/\s{2,}/)[0].slice(0, 200);

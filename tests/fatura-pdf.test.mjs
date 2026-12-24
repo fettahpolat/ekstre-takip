@@ -35,6 +35,16 @@ test('PDF fatura: tutmayan toplam ve döviz işaretlenir, fatura olmayan okunmaz
   assert.equal(faturaPdfOku(ust + 'Ödenecek Tutar  130,00 USD').para_birimi, 'USD');
   assert.equal(faturaPdfOku('Dekont\nTutar 100,00 TL'), null);
 });
+test('PDF fatura: farklı etiketler tanınır, kısmi tahsilat şüpheli kalır', () => {
+  const dene = s => { const x = faturaPdfOku(ust + s.join('\n')); return [x.matrah, x.kdv, x.tevkifat, x.odenecek, x.tutarli]; }, mal = 'Mal Hizmet Toplam Tutarı  1.000,00 TL', kdv = 'Hesaplanan KDV(%20)  200,00 TL', top = 'Vergiler Dahil Toplam Tutar  1.200,00 TL';
+  assert.deepEqual(dene(['KDV Hariç Toplam Tutar  1.000,00 TL', kdv, 'KDV Dahil Toplam Tutar  1.200,00 TL', 'Ödenecek Tutar  1.200,00 TL']), [1000, 200, 0, 1200, true]);
+  assert.deepEqual(dene([mal, 'Toplam Artırım  100,00 TL', 'Hesaplanan KDV(%20)  220,00 TL', 'Vergiler Dahil Toplam Tutar  1.320,00 TL', 'Ödenecek Tutar  1.320,00 TL']), [1100, 220, 0, 1320, true]);
+  assert.deepEqual(dene([mal, kdv, 'Tevkifatlı KDV Tutarı  100,00 TL', top, 'Ödenecek Tutar  1.100,00 TL']), [1000, 200, 100, 1100, true]);
+  assert.deepEqual(dene([mal, 'Hesaplanan KDV (1.000,00 x %20)  200,00 TL', top, 'Ödenecek Tutar  1.200,00 TL']), [1000, 200, 0, 1200, true]);
+  assert.deepEqual(dene([mal, 'Vergiler Dahil Toplam Tutar  1.000,00 TL', 'Ödenecek Tutar  1.000,00 TL']), [1000, 0, 0, 1000, true]);   // KDV'siz (istisna)
+  assert.equal(dene([mal, top, 'Ödenecek Tutar  1.200,00 TL'])[4], false);   // KDV satırı okunamadıysa
+  assert.equal(dene([mal, kdv, top, 'Tahsilat Tutarı  500,00 TL', 'Ödenecek Tutar  700,00 TL'])[4], false);
+});
 test('PDF fatura: postadan bilinen yön ve firma öncelikli', () => {
   const g = bilinenleTamamla(f, [{ fatura_no: 'DEN2026000000007', yon: 'giden', karsi_vkn: '2222222222', karsi_unvan: 'Örnek İnşaat' }]);
   assert.deepEqual([g.yon, g.satici.vkn, g.alici], ['giden', '1111111111', { vkn: '2222222222', unvan: 'Örnek İnşaat' }]);

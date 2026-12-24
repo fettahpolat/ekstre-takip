@@ -6,6 +6,17 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-24 · PDF faturada farklı etiketler
+**İstek:** "Soruyu gönder" (yerel modele fatura etiketleri soruldu).
+
+**Yapılanlar:** Yerel modelin önerdiği etiketler sınandı. Hiçbirinde yanlış tutar kabul edilmiyordu, ama bazı doğru faturalar gereksiz yere şüpheli sayılıyordu. "KDV Hariç / KDV Dahil Toplam", "Toplam Artırım", "Tevkifatlı KDV", parantez içinde matrah yazan KDV satırı ve KDV'siz (istisna) fatura artık okunur. Kısmi tahsilat düşülmüş fatura bilerek şüpheli kalır.
+
+**Dosyalar:** `js/fatura-pdf.js`, `tests/fatura-pdf.test.mjs`.
+
+**Doğrulama:** `npm test` 261 test geçti; tarayıcıda PDF akışı yeniden denendi. Gerçek fatura PDF'iyle denenmedi.
+
+**Açık işler / sonraki adımlar:** Arşivdeki 8 faturanın gerçek PDF'iyle deneme (kullanıcı).
+
 ## 2026-12-24 · PDF faturadan tutar okuma, EDM bağlantısı, hızlı firma kaydı
 **İstek:** "Geliştirmeye devam", 8. tur.
 
