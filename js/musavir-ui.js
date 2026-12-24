@@ -30,14 +30,15 @@ export function firmalar(ctx) {
     const bag = secili.reduce((t, f) => t + (deger(f).santiye ? f.faturalar.filter(x => !x.santiye_id).length : 0), 0), yeni = secili.filter(f => !f.cari).length;
     if (!confirm(`${secili.length} firma kaydedilsin mi?\n${yeni} yeni cari kartı açılır, şantiyesi seçilmemiş ${bag} fatura seçtiğiniz şantiyeye bağlanır. Cariye borç yazılmaz.`)) return;
     try {
+      const alan = f => { const d = deger(f); return { tur: d.tur || null, gider_kalemi: d.kalem.trim().slice(0, 60) || null, varsayilan_santiye_id: d.santiye || null }; };
+      const adlar = new Set(veri.cariler.map(c => sade(c.ad))), kart = new Map(secili.filter(f => f.cari).map(f => [f, f.cari.id]));
+      const acilacak = secili.filter(f => !f.cari).map(f => { let ad = f.unvan.slice(0, 110); if (adlar.has(sade(ad))) ad += ` (${(f.vkn || f.anahtar).slice(-4)})`; adlar.add(sade(ad)); return { f, y: { id: crypto.randomUUID(), ad, vkn: f.vkn || null, ...alan(f) } }; });
+      for (const f of kart.keys()) await S.guncelle('cariler', f.cari.id, alan(f));
+      if (acilacak.length) { await S.ekle('cariler', acilacak.map(x => x.y)); for (const x of acilacak) kart.set(x.f, x.y.id); }
       for (const f of secili) {
-        const d = deger(f), alan = { tur: d.tur || null, gider_kalemi: d.kalem.trim().slice(0, 60) || null, varsayilan_santiye_id: d.santiye || null };
-        let c = f.cari;
-        if (c) await S.guncelle('cariler', c.id, alan); else [c] = await S.ekle('cariler', { ad: f.unvan.slice(0, 120), ...(f.vkn ? { vkn: f.vkn } : {}), ...alan });
-        for (const x of f.faturalar) {
-          const y = { ...(x.cari_id ? {} : { cari_id: c.id }), ...(d.santiye && !x.santiye_id && x.durum !== 'islendi' ? { santiye_id: d.santiye } : {}) };
-          if (Object.keys(y).length) await S.guncelle('faturalar', x.id, y);
-        }
+        const sid = deger(f).santiye, carisiz = f.faturalar.filter(x => !x.cari_id), bagla = sid ? f.faturalar.filter(x => !x.santiye_id && x.durum !== 'islendi') : [];
+        if (carisiz.length) await S.topluGuncelle('faturalar', carisiz.map(x => x.id), { cari_id: kart.get(f) });
+        if (bagla.length) await S.topluGuncelle('faturalar', bagla.map(x => x.id), { santiye_id: sid });
         delete mu.firma[f.anahtar];
       }
     } finally { await ctx.yenile(); }

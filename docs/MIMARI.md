@@ -64,6 +64,8 @@ Her silme `islem_gunlugu`'na düşer. `js/silinenler.js` (saf) listeyi, `js/sili
 `js/ui.js` `tablo()` 250 satırı geçen listeyi parça parça çizer, `beforeprint` ile hepsini açar. Uzun listelerde satırı `() => [...]` olarak verin; hücreler ancak çizilirken hazırlanır.
 
 ## İrsaliye eşleştirme (024)
+`js/fatura-pdf.js` (saf): `faturaPdfOku` XML'siz PDF faturanın metninden numara, taraf ve tutarları okur; matrah + vergi = toplam ve toplam − tevkifat = ödenecek tutmazsa `tutarli: false` döner, tutar yazılmaz ve fatura cariye işlenmez. XML her zaman esastır. `edmBaglantisi` bildirim postasındaki görüntüleme adresini verir (yalnız EDM adresi). Yüzlerce kayda aynı değişiklik için `S.topluGuncelle` kullanılır.
+
 `js/irsaliye.js` (saf, içe aktarma yapmaz; asistan fonksiyonuna kopyalanır): `irsaliyeEsle`, `miktarFarki`. `cariyeYaz` faturayı yazmadan önce aynı numaralı tesellümleri bağlar; bağlanan tesellümün borcunu veritabanı kaldırır.
 
 ## Fatura işleme (022)

@@ -145,6 +145,11 @@ export async function guncelle(tablo, id, alanlar) {
   if (DENEME) { const r = yerel()[tablo].find(x => x.id === id); const eski = structuredClone(r); if (KORUNAN.some(a => a in alanlar && String(alanlar[a]) !== String(r[a]))) kapaliAyKoru(tablo, r, { ...r, ...alanlar }); Object.assign(r, alanlar); gunlukYaz(tablo, 'guncelle', eski, r); yaz(); return; }
   hata(await sb.from(tablo).update(alanlar).eq('id', id));
 }
+/* Aynı değişikliği birçok kayda yazar: yüzlerce satır için yüzlerce istek yerine birkaç istek */
+export async function topluGuncelle(tablo, idler, alanlar) {
+  if (DENEME) { for (const id of idler) await guncelle(tablo, id, alanlar); return; }
+  for (let i = 0; i < idler.length; i += 150) hata(await sb.from(tablo).update(alanlar).in('id', idler.slice(i, i + 150)));
+}
 export async function sil(tablo, id) {
   if (DENEME) {
     const v = yerel();
