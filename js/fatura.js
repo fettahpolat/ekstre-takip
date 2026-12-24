@@ -155,7 +155,7 @@ const sadeAd = s => String(s || '').toLocaleLowerCase('tr').replace(/[.,]/g, ' '
    Öneri yalnız ön doldurmadır; şantiye ve cariyi Fettah seçer. */
 export function eslestir({ paket, vkn, faturalar = [], cariler = [], cari_hareketleri = [] }) {
   return paket.faturalar.map(f => {
-    const yon = f.satici.vkn && f.satici.vkn === vkn ? 'giden' : f.alici.vkn && f.alici.vkn === vkn ? 'gelen' : null;
+    const yon = f.yon ? f.yon : f.satici.vkn && f.satici.vkn === vkn ? 'giden' : f.alici.vkn && f.alici.vkn === vkn ? 'gelen' : null;
     const karsi = yon === 'giden' ? f.alici : f.satici;
     const kayit = faturalar.find(x => (f.ettn && x.ettn && String(x.ettn).toLowerCase() === f.ettn) || (x.fatura_no === f.fatura_no && (!yon || x.yon === yon))) || null;
     const cari = (kayit?.cari_id && cariler.find(c => c.id === kayit.cari_id)) || (karsi.vkn && cariler.find(c => c.vkn === karsi.vkn)) || cariler.find(c => sadeAd(c.ad) && sadeAd(c.ad) === sadeAd(karsi.unvan)) || null;
@@ -166,12 +166,14 @@ export function eslestir({ paket, vkn, faturalar = [], cariler = [], cari_hareke
     const uyarilar = [];
     if (!yon) uyarilar.push('Faturanın iki tarafında da şirketin vergi numarası yok; bu paket başka bir firmaya ait olabilir.');
     if (f.para_birimi && f.para_birimi !== 'TRY') uyarilar.push(`Para birimi ${f.para_birimi}: tutar TL'ye çevrilmeden yazılmaz.`);
+    if (f.pdften && !f.tutarli) uyarilar.push("PDF'teki matrah, KDV ve ödenecek birbirini tutmuyor; bu faturanın XML'ini yükleyin.");
+    if (f.pdften && !f.tarih) uyarilar.push('Fatura tarihi okunamadı.');
     if (!(f.odenecek > 0)) uyarilar.push('Ödenecek tutar okunamadı.');
     if (kayit?.durum === 'islendi') uyarilar.push('Bu fatura daha önce cariye işlenmiş.');
     return {
       fatura: f, yon, karsi, kayit, cari_oneri: cari ? { id: cari.id, ad: cari.ad } : { id: null, ad: karsi.unvan || '' },
       santiye_oneri: kayit?.santiye_id || cari?.varsayilan_santiye_id || onceki?.santiye_id || sonHareket?.santiye_id || null, uyarilar,
-      hazir: !!yon && f.para_birimi === 'TRY' && f.odenecek > 0 && kayit?.durum !== 'islendi',
+      hazir: !!yon && f.para_birimi === 'TRY' && f.odenecek > 0 && (!f.pdften || (f.tutarli && !!f.tarih)) && kayit?.durum !== 'islendi',
     };
   });
 }

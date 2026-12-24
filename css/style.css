@@ -338,3 +338,6 @@ main>.satir+.kutu{margin-top:10px}
 .yalniz-baski{display:none}
 @media print{.yalniz-baski{display:grid}}
 .tablo-devam{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px;border-top:1px solid var(--cizgi);position:sticky;left:0}
+
+/* Fatura onay tablosu: şantiye ve cari okunur genişlikte, uyarı satıra sığar */
+td .onay-secim{min-width:170px}td .onay-uyari{white-space:normal;min-width:150px;max-width:230px}

@@ -6,6 +6,22 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-24 · PDF faturadan tutar okuma, EDM bağlantısı, hızlı firma kaydı
+**İstek:** "Geliştirmeye devam", 8. tur.
+
+**Yapılanlar:**
+- **PDF fatura:** XML'i olmayan e-Fatura / e-Arşiv PDF'i artık okunur (önceden alınmıyordu). Numara, tarih, taraflar, matrah, KDV, tevkifat ve ödenecek PDF metninden gelir. Hesap kuruşu kuruşuna tutmazsa yalnız dosya saklanır, tutar yazılmaz, cariye işlenmez. Malzeme satırları PDF'ten gelmez. XML varsa o esastır.
+- **Arşivde PDF'i duran faturalar:** Faturalar sayfasında tek düğmeyle tutarları okunur ve onaya gelir; dosya ikinci kez saklanmaz.
+- **EDM'de aç:** bildirim postasındaki görüntüleme bağlantısı fatura satırında.
+- **Fatura firmaları** kaydı ve toplu şantiyeye bağlama: fatura başına bir istek yerine firma başına bir iki istek; yeni cari kartları tek seferde açılır.
+- Fatura onay tablosunda şantiye kutusu okunmayacak kadar dardı, uyarı kesiliyordu; düzeltildi.
+
+**Dosyalar:** `js/fatura-pdf.js`, `js/fatura.js`, `js/ui.js`, `js/musavir-ui.js`, `js/store.js`, `css/`, `tests/fatura-pdf.test.mjs`, `docs/MIMARI.md`.
+
+**Doğrulama:** `npm test` 260 test geçti. Uydurma PDF'lerle tarayıcıda denendi: okuma, tutmayan toplam, cariye işleme, arşivden okuma, 80 firma / 400 fatura toplu kayıt. Gerçek fatura PDF'iyle denenmedi.
+
+**Açık işler / sonraki adımlar:** Arşivdeki 8 giden faturanın tutarı düğmeyle okunup kontrol edilecek (kullanıcı). Okunamayan fatura biçimi çıkarsa `js/fatura-pdf.js`'e eklenecek. Gelen kutusunda 48 dekont onay bekliyor.
+
 ## 2026-12-24 · Asistana sitenin yeni adresi için izin
 **İstek:** "Asistan iznini ekle".
 

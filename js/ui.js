@@ -26,6 +26,7 @@ import * as YU from './yonetim-ui.js';
 import * as FI from './fatura-islem.js';
 import * as PU from './patron-ui.js';
 import * as SI from './silinenler-ui.js';
+import { faturaPdfOku, bilinenleTamamla, edmBaglantisi } from './fatura-pdf.js';
 import { TABLO_ADI } from './silinenler.js';
 import * as MU from './musavir-ui.js';
 import { yasalTakvim } from './kdv.js';
@@ -1548,8 +1549,31 @@ async function faturaPaketiOku(dosyalar) {
     if (/\.(xml|pdf)$/i.test(d.name)) ham.push({ ad: d.name, veri: new Uint8Array(await d.arrayBuffer()) });
     else try { ham.push(...(await F.arsivAc(await d.arrayBuffer(), { rarAc })).map(x => (dosyalar.length > 1 ? { ...x, ad: `${d.name}/${x.ad}` } : x))); } catch (e) { throw new Error(`${d.name}: ${e.message}`); }
   }
+  await faturaPaketiHazirla(ham, dosyalar.length > 1 ? `${dosyalar.length} dosya` : dosyalar[0].name);
+}
+/* XML'i olmayan PDF'ler metninden okunur; XML varsa o esastır. ham: [{ ad, veri, belgeId? }] (belgeId: zaten arşivde) */
+async function pdfFaturalariEkle(paket, ham) {
+  const l = ham.filter(x => paket.yetim_pdf.includes(x.ad)); if (!l.length) return;
+  const okunan = new Set();
+  await FI.ilerleyerek(l, async x => {
+    const buffer = x.veri.buffer.slice(x.veri.byteOffset, x.veri.byteOffset + x.veri.byteLength), oku = faturaPdfOku((await O.dosyadanMetin(buffer, 'fatura.pdf')).metin, x.ad.split('/').pop());
+    if (!oku) return;
+    okunan.add(x.ad);
+    if (paket.faturalar.some(f => f.fatura_no === oku.fatura_no) || veri.faturalar.some(f => f.fatura_no === oku.fatura_no && f.xml_belge_id)) return;   // XML'i var: PDF'ten okunan onun yerine geçmez
+    paket.faturalar.push({ ...bilinenleTamamla(oku, veri.faturalar), xml: null, pdf: { ad: x.ad.split('/').pop(), veri: x.veri, belgeId: x.belgeId } });
+  }, 'PDF');
+  await O.ocrKapat(); paket.yetim_pdf = paket.yetim_pdf.filter(a => !okunan.has(a));
+}
+async function arsivdekiPdfleriOku(liste) {
+  const ham = [];
+  const hata = await FI.ilerleyerek(liste, async f => { const b = veri.belgeler.find(x => x.id === f.pdf_belge_id); ham.push({ ad: `${f.fatura_no}/${b.ad}`, veri: new Uint8Array(await (await S.dosyaOku(b.yol)).arrayBuffer()), belgeId: b.id }); }, 'dosya');
+  if (!ham.length) throw new Error('Arşivdeki PDF\'ler açılamadı: ' + hata[0]?.[1]);
+  await faturaPaketiHazirla(ham, 'Arşivdeki PDF faturalar');
+}
+async function faturaPaketiHazirla(ham, ad) {
   const paket = F.paketCoz(ham);
-  if (!paket.faturalar.length) throw new Error(`Dosyalarda okunabilen e-Fatura XML'i bulunamadı.${paket.okunamayan.length ? ` Okunamayan ${paket.okunamayan.length} XML var.` : ''}`);
+  await pdfFaturalariEkle(paket, ham);
+  if (!paket.faturalar.length) throw new Error(`Dosyalarda okunabilen e-Fatura bulunamadı.${paket.okunamayan.length ? ` Okunamayan ${paket.okunamayan.length} XML var.` : ''}${paket.yetim_pdf.length ? ` ${paket.yetim_pdf.length} PDF fatura olarak okunamadı.` : ''}`);
   const kayitli = veri.ayarlar.find(a => a.anahtar === 'sirket_vkn')?.deger;
   let vkn = F.bizimVkn(paket, kayitli);
   if (!vkn) {
@@ -1559,13 +1583,14 @@ async function faturaPaketiOku(dosyalar) {
   }
   if (!kayitli) await ayarYaz('sirket_vkn', vkn);
   const satirlar = F.eslestir({ paket, vkn, faturalar: veri.faturalar, cariler: veri.cariler, cari_hareketleri: veri.cari_hareketleri });
-  faturaPaket = { ad: dosyalar.length > 1 ? `${dosyalar.length} dosya` : dosyalar[0].name, yetim: paket.yetim_pdf, okunamayan: paket.okunamayan,
+  faturaPaket = { ad, yetim: paket.yetim_pdf, okunamayan: paket.okunamayan,
     satirlar: satirlar.map(s => ({ ...s, sec: s.hazir, santiye_id: s.santiye_oneri || (veri.santiyeler.length === 1 ? veri.santiyeler[0].id : ''), cari_ad: s.cari_oneri.ad || '' })) };
   if (!kayitli) await yenile(); else ciz();
 }
 
 async function faturaDosyaKaydet(d, tarih) {
   if (!d) return null;
+  if (d.belgeId) return d.belgeId;
   const buffer = d.veri.buffer.slice(d.veri.byteOffset, d.veri.byteOffset + d.veri.byteLength);
   return (await A.belgeKaydet(ctx(), { ad: d.ad, mime: '', buffer }, { belge_turu: 'fatura', tarih: tarih || bugun })).belge.id;
 }
@@ -1581,6 +1606,8 @@ async function faturaIsle(s, cariye) {
   const pdf = await faturaDosyaKaydet(f.pdf, f.tarih), xml = await faturaDosyaKaydet(f.xml, f.tarih);
   const y = { ...F.faturaAlanlari(s, { derin: !veri.v20Yok, irsaliye: !veri.v24Yok }), pdf_belge_id: pdf || s.kayit?.pdf_belge_id || null, xml_belge_id: xml, durum: 'dosya',
     ...(s.santiye_id ? { santiye_id: s.santiye_id } : {}), ...(cariye ? { cari_id: cari.id } : {}) };
+  // Toplamı tutmayan ya da tarihi okunamayan PDF'in yalnız dosyası saklanır; şüpheli tutar yazılmaz, fatura "dosya bekliyor" kalır
+  if (f.pdften && !(f.tutarli && f.tarih)) Object.assign(y, { matrah: null, kdv: null, toplam: null, odenecek: null, durum: 'bildirim', ...(veri.v20Yok ? {} : { tevkifat: null, diger_vergi: null, kdv_dagilim: null }) });
   let fid = s.kayit?.id;
   if (fid) await S.guncelle('faturalar', fid, y); else { const [n] = await S.ekle('faturalar', y); fid = n.id; veri.faturalar.push(n); }
   const kayit = veri.faturalar.find(x => x.id === fid); if (kayit) Object.assign(kayit, y);
@@ -1605,24 +1632,24 @@ function faturaOnayTablosu() {
   const satir = s => {
     const f = s.fatura;
     const sec = el('input', { type: 'checkbox', checked: s.sec, disabled: !s.yon || s.kayit?.durum === 'islendi', onchange: e => { s.sec = e.target.checked; } });
-    const santiye = el('select', { onchange: e => { s.santiye_id = e.target.value; } }, el('option', { value: '' }, 'Şantiye seçin'), veri.santiyeler.map(x => el('option', { value: x.id, selected: x.id === s.santiye_id }, x.ad)));
-    const cari = el('input', { type: 'text', list: dl, value: s.cari_ad, size: 22, oninput: e => { s.cari_ad = e.target.value; } });
+    const santiye = el('select', { class: 'onay-secim', 'aria-label': `${f.fatura_no} şantiyesi`, onchange: e => { s.santiye_id = e.target.value; } }, el('option', { value: '' }, 'Şantiye seçin'), veri.santiyeler.map(x => el('option', { value: x.id, selected: x.id === s.santiye_id }, x.ad)));
+    const cari = el('input', { type: 'text', class: 'onay-secim', 'aria-label': `${f.fatura_no} carisi`, list: dl, value: s.cari_ad, size: 22, oninput: e => { s.cari_ad = e.target.value; } });
     return [sec, rozet(s.yon === 'giden' ? 'Giden' : s.yon === 'gelen' ? 'Gelen' : '?', s.yon === 'giden' ? 'y' : ''),
-      el('div', {}, el('b', {}, f.fatura_no), el('div', { class: 'soluk' }, tr(f.tarih), f.tip && f.tip !== 'SATIS' ? ' · ' + f.tip : '')),
-      el('div', {}, s.karsi.unvan || '—', el('div', { class: 'soluk' }, s.karsi.vkn || '')),
+      el('div', {}, el('b', {}, f.fatura_no), el('div', { class: 'soluk' }, tr(f.tarih), f.tip && f.tip !== 'SATIS' ? ' · ' + f.tip : ''),
+        s.uyarilar.filter(u => !/daha önce/i.test(u)).map(u => el('div', { class: 'onay-uyari' }, '⚠ ' + u))),
+      el('div', { class: 'onay-uyari' }, s.karsi.unvan || '—', el('div', { class: 'soluk' }, s.karsi.vkn || '')),
       el('div', {}, tl(f.odenecek), el('div', { class: 'soluk' }, `KDV ${tl(f.kdv)}`)),
-      f.pdf ? rozet('PDF', 'y') : rozet('PDF yok', 's_'),
+      f.pdften ? rozet('Yalnız PDF', 's_') : f.pdf ? rozet('PDF', 'y') : rozet('PDF yok', 's_'),
       el('div', {}, santiye, s.santiye_oneri && s.santiye_oneri === s.santiye_id ? el('div', { class: 'soluk' }, 'öneri: son faturası') : null),
       el('div', {}, cari, s.cari_oneri.id ? el('div', { class: 'soluk' }, 'kayıtlı cari') : el('div', { class: 'soluk' }, 'yeni cari açılır')),
-      el('div', {}, s.kayit ? rozet(s.kayit.durum === 'islendi' ? 'Daha önce işlendi' : 'Postadan biliniyor', s.kayit.durum === 'islendi' ? 'k' : 'y') : rozet('Postada yoktu'),
-        s.uyarilar.filter(u => !/daha önce/i.test(u)).map(u => el('div', { class: 'soluk' }, '⚠ ' + u)))];
+      el('div', {}, s.kayit ? rozet(s.kayit.durum === 'islendi' ? 'Daha önce işlendi' : 'Postadan biliniyor', s.kayit.durum === 'islendi' ? 'k' : 'y') : rozet('Postada yoktu'))];
   };
   const hazir = p.satirlar.filter(s => s.hazir);
   return kutu(
     el('h2', {}, `Onay: ${p.ad}`),
     el('p', { class: 'soluk' }, `${p.satirlar.length} fatura okundu, ${hazir.length} tanesi cariye işlenmeye hazır. Her fatura için şantiyeyi ve cariyi siz seçin; öneriler aynı firmanın son faturasından gelir. Gelen fatura cariye borç, Germba'nın kestiği fatura cariye satış (cari bize borçlu) olarak yazılır. Tutar olarak ödenecek tutar (tevkifat düşülmüş) kullanılır.`),
     p.okunamayan.length ? uyari('s_', `Okunamayan ${p.okunamayan.length} XML: ${p.okunamayan.slice(0, 5).join(', ')}${p.okunamayan.length > 5 ? ' …' : ''}`) : null,
-    p.yetim.length ? uyari('s_', `Hiçbir faturayla eşleşmeyen ${p.yetim.length} PDF alınmadı: ${p.yetim.slice(0, 5).join(', ')}${p.yetim.length > 5 ? ' …' : ''}`) : null,
+    p.yetim.length ? uyari('s_', `Fatura olarak okunamayan ${p.yetim.length} PDF alınmadı: ${p.yetim.slice(0, 5).join(', ')}${p.yetim.length > 5 ? ' …' : ''}`) : null,
     el('datalist', { id: dl }, veri.cariler.map(c => el('option', { value: c.ad }))),
     tablo(['', 'Yön', 'Fatura', 'Karşı taraf', 'Ödenecek', 'Belge', 'Şantiye', 'Cari', 'Durum'], p.satirlar.map(satir), { sayisal: [4] }),
     el('div', { class: 'satir' },
@@ -1638,10 +1665,13 @@ function faturalar() {
   const bekleyen = F.bekleyenAylar(veri.faturalar, bugun);
   const sayi = d => veri.faturalar.filter(f => f.durum === d).length;
 
+  const arsivde = veri.faturalar.filter(f => f.durum === 'bildirim' && f.pdf_belge_id && veri.belgeler.some(b => b.id === f.pdf_belge_id));
+  const posta = new Map(veri.postalar.map(p => [p.id, p])), edm = f => (f.posta_id ? edmBaglantisi(posta.get(f.posta_id)?.onizleme) : null);
   const girdi = el('input', { type: 'file', multiple: true, accept: '.zip,.rar,.xml,.pdf,application/zip,application/x-rar-compressed,application/vnd.rar' });
   const yukle = kutu(el('h2', {}, 'EDM toplu indirme yükle'),
-    el('p', { class: 'soluk' }, "EDM portalından faturaları toplu indirip ZIP veya RAR dosyalarını seçin; birkaç ayı birden seçebilirsiniz. Tek tek XML ve PDF de olur. Dosya bu tarayıcıda açılır, hiçbir yere gönderilmez. XML'den tutar, KDV ve tarih okunur; PDF faturaya eklenir. Kaydetmeden önce onay ekranı gelir."),
-    el('div', { class: 'satir' }, girdi, btn('Oku', async () => { if (!girdi.files.length) throw new Error('Önce dosya seçin.'); await faturaPaketiOku([...girdi.files]); }, 'ana')));
+    el('p', { class: 'soluk' }, "EDM portalından faturaları toplu indirip ZIP veya RAR dosyalarını seçin; birkaç ayı birden seçebilirsiniz. Tek tek XML ve PDF de olur. Dosya bu tarayıcıda açılır, hiçbir yere gönderilmez. XML'den tutar, KDV, tarih ve malzeme satırları okunur. XML yoksa tutar PDF'ten okunur; malzeme satırları gelmez, toplamı tutmayan PDF işlenmez. Kaydetmeden önce onay ekranı gelir."),
+    el('div', { class: 'satir' }, girdi, btn('Oku', async () => { if (!girdi.files.length) throw new Error('Önce dosya seçin.'); await faturaPaketiOku([...girdi.files]); }, 'ana')),
+    arsivde.length ? el('p', {}, btn(`Arşivde PDF'i duran ${arsivde.length} faturanın tutarını oku`, () => arsivdekiPdfleriOku(arsivde))) : null);
 
   const f = faturaFiltre, aylar = [...new Set(veri.faturalar.map(x => String(x.tarih || x.bildirim_tarihi || '').slice(0, 7)).filter(Boolean))].sort().reverse();
   const ara = sadelestirAd(f.ara || '');
@@ -1659,7 +1689,7 @@ function faturalar() {
       const degisecek = baglanacak.filter(x => x.santiye_id !== sid), tasinan = degisecek.filter(x => x.santiye_id).length;
       if (!degisecek.length) throw new Error('Bu faturalar zaten bu şantiyeye bağlı.');
       if (!confirm(`${degisecek.length} fatura "${santiyeAdi(sid)}" şantiyesine bağlansın mı?${tasinan ? ` ${tasinan} tanesi şu an başka şantiyeye bağlı, taşınacak.` : ''}`)) return;
-      try { for (const x of degisecek) await S.guncelle('faturalar', x.id, { santiye_id: sid }); } finally { await yenile(); }
+      try { await S.topluGuncelle('faturalar', degisecek.map(x => x.id), { santiye_id: sid }); } finally { await yenile(); }
     }, 'ana'))) : null;
   const islenecek = liste.filter(x => FI.islenebilir(x) && x.santiye_id);
   const topluIsle = islenecek.length ? el('p', {}, btn(`Şantiyesi belli ${islenecek.length} faturayı cariye işle`, () => FI.toplu(santiyeCtx(), islenecek), 'ana')) : null;
@@ -1681,6 +1711,7 @@ function faturalar() {
       x.santiye_id || x.cari_id ? `${santiyeAdi(x.santiye_id)} · ${cariAdi(x.cari_id)}` : '—',
       el('div', { class: 'satir' },
         x.pdf_belge_id && veri.belgeler.some(b => b.id === x.pdf_belge_id) ? btn('PDF', () => belgeIndir(x.pdf_belge_id), 'kucuk') : null,
+        edm(x) ? el('a', { href: edm(x), target: '_blank', rel: 'noopener noreferrer', title: 'Faturayı EDM sayfasında açar' }, "EDM'de aç") : null,
         x.durum === 'bildirim' ? btn('Yok say', async () => { await S.guncelle('faturalar', x.id, { durum: 'yok' }); await yenile(); }, 'kucuk') : null,
         x.durum === 'yok' ? btn('Geri al', async () => { await S.guncelle('faturalar', x.id, { durum: 'bildirim' }); await yenile(); }, 'kucuk') : null,
         FI.islenebilir(x) && x.santiye_id ? btn('Cariye işle', () => FI.toplu(santiyeCtx(), [x]), 'kucuk') : null,
