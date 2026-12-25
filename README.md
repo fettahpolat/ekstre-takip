@@ -64,6 +64,22 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 - 017 (Gmail gibi posta kutusu, `js/posta-ui.js`): HTML posta güvenli çerçevede (betik çalışmaz, uzak resimler izinle; izleme pikseli engellenir), konuşma görünümü, ek önizleme (PDF sayfaları, resim) ve indirme, yanıtla / tümünü yanıtla / ilet, yeni posta (biçimlendirme, Cc/Bcc, sürükle bırak ek, kişi önerisi), otomatik taslak, gönderimi geri al, planlı gönderim, erteleme, etiketler, filtreler, Gmail arama komutları (`from:`, `to:`, `subject:`, `has:attachment`, `is:unread`, `label:`, `before:`, `older_than:`, `larger:`, `-` ve `OR`), klavye kısayolları (`c`, `j/k`, `e`, `#`, `r`, `a`, `f`, `g i` …). Saf çekirdek `js/posta-kutu.js`; gönderim fonksiyonda SMTP 465 ile, gönderilen posta Sent klasörüne de yazılır.
 - Kod: `js/posta-analiz.js` (kurallar), `js/posta-kutu.js` (konuşma, arama, filtre, HTML temizleme, yanıt taslağı), `js/posta-tarayici.js` (IMAP/SMTP çekirdeği), `tools/posta-govde.ts` → `node tools/posta-uret.mjs` → `supabase/functions/posta/index.ts`.
 
+## Şantiye çalışma alanı ve SGK dosyası (018)
+- Şantiyeler listesinden seçilen şantiyede yalnız o şantiyenin kayıtları görünür: özet ve bekleyen işler, cariler, SGK dosyası, taşeron ve işçi, çek ve daire, belgeler. Toplu görünümler menüde "Tüm şantiyeler" altındadır.
+- SGK dosyası: ruhsat başına dosya, belge kontrol listesi, asgari işçilik tahmini, aylık bildirge ve prim durumu, çalışan listesi. Sicil ve kimlik numarası tutulmaz.
+- Kod: `js/santiye-isler.js`, `js/santiye-sgk.js` (saf), `js/santiye-ui.js`. Araştırma: `docs/SGK_ARASTIRMASI.md`.
+
+## Panel, borç yaşları ve aylık rapor
+Panel şirketin genel durumunu ve sıradaki hazırlık adımlarını gösterir. **Aylık patron raporu** tek sayfa PDF olarak kaydedilir.
+
+## Fatura firmaları, KDV hazırlığı ve malzeme fiyatları (020)
+Faturası gelen firma bir kez tanıtılır; faturaları şantiyeye bağlanır. Yüklenen e-faturalardan ayın KDV'si, müşavir için Excel paketi ve malzeme fiyat geçmişi çıkar. **Ara** sayfası bütün kayıtlarda ad, numara ve tutar arar.
+
+## Bütçe, nakit akışı ve ay kapanışı (019)
+- Şantiyede **Bütçe ve takip:** bütçe ile gerçekleşen maliyet, kâr / zarar, nakit akışı, ay kapanışı, şantiye günlüğü. **Taşeron ve işçi > Hakediş icmali** teminatlı hesap özeti, **Cariler > Mutabakat** imzalatılacak döküm verir. Şirket geneli nakit akışı ve şantiyelerin kâr / zararı menüde Finans altındadır.
+- Kapatılan ayın cari kayıtlarını veritabanı kilitler; ay yeniden açılabilir.
+- Kod: `js/butce.js`, `js/nakit.js`, `js/ay-kapanis.js` (saf), `js/yonetim-ui.js`. Bütün akış: `docs/TASARIM.md`.
+
 ## Asistan (007)
 - Panelde Asistan sayfası: Claude (Anthropic API, Supabase `asistan` fonksiyonu) veriyi okuma araçlarıyla sorgular, kurallı denetimi çalıştırır, düzeltme önerisi ve geliştirme isteği yazar. Öneriler yalnız kullanıcı onayıyla panelden uygulanır; yazılabilir tablo/alanlar `js/asistan.js` içindeki YAZILIR listesindedir, silme yoktur.
 - Günlük denetim `js/denetim.js`: eksik ekstre, onay bekleyenler, tehlikeli ve IBAN değişikliği postaları, mükerrer harcama, şantiyeye bağlanmamış Germba harcaması, fazla ödenmiş cari, dekontsuz hareket. Panelde ve her sabah Telegram'da.
@@ -112,7 +128,7 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 
 ## Excel arşivinden aktarım (014)
 - Menüde Belge ve iletişim grubuna **Arşivden aktar (Excel)** eklendi. Hesap `js/arsiv-aktar.js` (saf; testleri `tests/arsiv.test.mjs`, yalnız uydurma veriyle).
-- Dosyalar tarayıcıda okunur, değiştirilmez. Her sayfada başlık satırı bulunur; yan yana tablolar (ör. ödemeler + yevmiye) ayrı blok olur. Blok türü tahmin edilir ve değiştirilebilir: ortak gider, cari ödemesi, yevmiye (cari borcu), asgari ücret bordrosu, vergi/SGK ödemesi, aktarma.
+- Dosyalar tarayıcıda okunur, değiştirilmez. Her sayfada başlık satırı bulunur; yan yana tablolar (ör. ödemeler + yevmiye) ayrı blok olur. Blok türü tahmin edilir ve değiştirilebilir: ortak gider, cari ödemesi, yevmiye (cari borcu), maaş (cari alacağı), harcama (kişiye iade edilecek), asgari ücret bordrosu, vergi/SGK ödemesi, aktarma.
 - Aktarılmayanlar: masraf listesi, mizan, banka/kart ekstresi, hakediş takip, gelen fatura listesi, tahsilat ve kümülatif tabloları (bunlar sistemde başka yerden gelir veya kayıtlardan hesaplanır).
 - IBAN, TC kimlik, kart, hesap, sicil ve vergi no sütunları okunmaz; açıklamadaki bu tür numaralar `[gizli]` yapılır.
 - Her satır içerikten üretilen `arsiv_anahtar` taşır (`cari_hareketleri`, `bordro`, `vergi_odemeleri`; kullanıcı başına tekil). Aynı dosya tekrar yüklenince eklenmez. Aynı şantiye, cari, tarih ve tutarla zaten kayıtlı satırlar "tekrar olabilir" diye işaretlenir ve varsayılan olarak atlanır.
@@ -133,6 +149,7 @@ Giriş ekranında e-postayı yazıp "Şifremi unuttum"a basınca Supabase bir ye
 Mustafa Kemal kalıpçı carilerinin Excel düzeninden (EFT, yevmiye, asgari, harcama sayfaları) çıkarıldı. Şantiyeler sayfasında bir cariye tıklayınca ilk sekme **Cari defteri** olur:
 - **Dört bölüm:** Ödemeler (ödeme yapan, ödeme alan, tutar, şekil, resmi/gayri) · Yevmiye ve işler (ay, tür: yevmiye/maaş/metraj/diğer, iş, gün, ücret, toplam) · Harcamalar (kişinin kendi parasıyla yaptığı, kendisine iade edilecek harcamalar; Excel'deki "Alacaklı") · Asgari ücret (bordro tablosu).
 - **Excel gibi:** hücreye tıklayıp yazılır, Enter kaydeder ve aşağı iner, Tab sağa geçer, Esc vazgeçer, Delete boşaltır, oklarla gezilir. `=5000-2250`, `31,5*3500` gibi dört işlem yazılabilir. Sayı `27.139,65` veya `27139.65`, tarih `14.09.2026`, ay `2026 ağustos` / `Kasım 2025` biçiminde okunur.
+- **Satır sırası:** satır başındaki ⠿ sürüklenir (veya Alt+↑ / Alt+↓). Sıra `ayarlar` tablosunda durur, kayıtlar değişmez; "Tarih sırasına dön" ile kaldırılır.
 - **Excel'den yapıştırma:** Excel'de satırları (başlık satırıyla veya başlıksız) seçip kopyalayın, defterde bir hücreyi seçip Ctrl+V. Başlık varsa sütunlar adına göre eşleşir ("Ödeme yapan", "Yömye Sayısı", "Toplam Alacak"...); "Toplam/Kalan" satırları ve zaten kayıtlı satırlar atlanır, eklenecekler onaya sunulur.
 - **Özet:** toplam alacak (yevmiye gün sayısıyla) − toplam ödenen (resmi, gayri resmi, asgari ayrı) = kalan, yönüyle yazılır ("Germba'nın borcu" / "fazla ödenmiş"). Excel'deki `ABS()` yönü gizliyordu. Germba yerine ödeyenler (virman) ayrıca gösterilir.
 - **Uyarılar:** ücreti girilmemiş yevmiye, 1900 gibi yanlış tarih, açıklamada soru ("bize mi ait?"), mükerrer olabilecek satır, ödenmemiş asgari, cariden başkasına yapılan ödeme.

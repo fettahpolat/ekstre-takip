@@ -33,6 +33,392 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Doğrulama:** `npm test` 196 geçti; `kutu-fntest.mjs` HEPSİ GEÇTİ.
 
 **Açık işler:** `posta` ve `asistan` fonksiyonları Supabase panelinden yeni `index.ts` ile Deploy edilmeli. Zamanlayıcının 10:00'daki posta çağrıları 503 dönmüş; deploy sonrası tarama kayıtları izlenmeli.
+## 2026-12-25 · KDV tevkifatı alt sınırı ve KDV 2 günü
+**İstek:** İki noktayı düzelt (12.000 TL tevkifat alt sınırı, KDV 2 günü).
+
+**Yapılanlar:**
+- Yapı denetim faturasında, firmanın o şantiyedeki KDV dahil toplamı yılın sınırını (2025: 9.900, 2026: 12.000) aşmıyorsa tevkifat uyarısı verilmez. Bölünmüş faturalar toplanır; tutarı okunmamış fatura varsa uyarı susmaz. Yapım işi kuralı (5 milyon) aynı.
+- KDV 2 günü değişmedi: GİB'in tablosu da ayın 25'ini gösteriyor.
+- Taslağı yerel model yazdı; toplamı yıllara böldüğü ve boş tutarı sıfır saydığı için düzeltildi.
+
+**Dosyalar:** `js/resmi.js`, `js/resmi-ui.js`, `tests/resmi.test.mjs`, `supabase/functions/asistan/index.ts` (üretildi), `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`, `.claude/skills/mevzuat-guncelleme/SKILL.md`.
+
+**Doğrulama:** `npm test` geçti. Alt sınır iki meslek kaynağından doğrulandı; tebliğ metni (mevzuat.gov.tr) açılamadı. Kaynaklar yapı denetimi adıyla anmıyor, genel kural uygulandı.
+
+**Açık işler / sonraki adımlar:** Asistan fonksiyonunun yeni hali üretildi ama **canlıya yüklenmedi** (canlıda v15): sabah raporu yapı denetim faturasında eski kuralı kullanır, şu an böyle fatura yok. 2027 rakamlarıyla birlikte yüklenecek, Verify JWT kapalı. 2027 sınırı ilan edilince eklenecek; o zamana kadar 2026 sınırı kullanılır. Mali müşavire sorulacak: yapı denetimde taksitli faturalar tek iş mi sayılır?
+
+## 2026-12-25 · Asistan: yerel model ve çevrimiçi model
+**İstek:** Ücretli API yerine yerel modellerle çalışsın; altyapı hem yerel hem çevrimiçi yapıları desteklesin.
+
+**Yapılanlar:**
+- Asistan sayfasında "Cevabı kim versin?" seçimi. Varsayılan bu bilgisayardaki Ollama; tarayıcı doğrudan bağlanır.
+- Çevrimiçi yolda Claude'un yanına OpenAI uyumlu servis desteği.
+- Bakiye ve toplamları model değil kod hesaplar (`cari_durumu`, `tutar_toplami`).
+- Dönüştürücünün taslağını yerel model yazdı; araç sonuçlarını ve sistem kurallarını düşürdüğü için yeniden yazıldı.
+
+**Dosyalar:** `js/yerel-model.js` (yeni), `js/asistan.js`, `js/cari.js`, `js/store.js`, `js/ui.js`, `index.html`, `tools/asistan-govde.ts`, `supabase/functions/asistan/index.ts` (üretildi), `tests/yerel-model.test.mjs`, `tests/asistan.test.mjs`, `KURULUM.md`, `docs/MIMARI.md`.
+
+**Doğrulama:** `npm test` geçti. Tarayıcıda sahte model sunucusuyla izin yok, bağlanma, soru, cevap ve telefon genişliği denendi. Gerçek üç yerel model aynı araç yapısıyla ve uydurma rakamlarla ayrıca denendi; araç ve rakamlar doğruydu, biri bir soruda boş cevap verdi. Ollama'da siteye izin verildi (yabancı site reddediliyor); canlı sitede kullanıcı "Bağlı" yazısını gördü. Canlı kayıtlarla soru-cevap henüz doğrulanmadı.
+
+**Açık işler / sonraki adımlar:** Asistan fonksiyonu canlıya yüklendi (v15, depodakiyle aynı; girişsiz istek reddediliyor). İlk sabah raporu ve OpenAI uyumlu servis canlıda henüz denenmedi. Telefondan yerel modele erişim yok.
+
+## 2026-12-25 · Hakediş uyarıları (denetim kuralları 35-37)
+**İstek:** "Uyarıları ekle."
+
+**Yapılanlar:** Günlük denetim üç durumu sorar: hakediş toplamı sözleşme bedelini aştı, aynı metraj iki kez yazılmış olabilir, birim fiyat değişmiş. Son ikisi yalnız son 60 günün kayıtlarına bakar. Bedeli eksik, bitmiş veya iptal sözleşmede aşım uyarısı verilmez. Yerel modelin taslağı kuruşu TL ile karşılaştırdığı ve Türkçe harfleri yanlış çevirdiği için yeniden yazıldı.
+
+**Dosyalar:** `js/denetim.js`, `tests/denetim.test.mjs`, `supabase/functions/asistan/index.ts` (üretildi), `docs/TASARIM.md`, `.claude/skills/hakedis-kontrol/SKILL.md`.
+
+**Doğrulama:** `npm test` 277 test geçti; deneme modunda tarayıcıda görüldü.
+
+**Açık işler / sonraki adımlar:** Asistan fonksiyonu sonradan yüklendi (v15); 35-37. kurallar sabah raporuna da girer. Ay kapanışı listesi bankayı saymıyor. Malzeme ve ceza kesintisi için alan yok.
+
+## 2026-12-25 · İki yeni beceri: ay kapanışı ve hakediş kontrolü
+**İstek:** "Becerileri yaz."
+
+**Yapılanlar:**
+- **ay-kapanisi:** kapanış sırası, banka ile cari karşılaştırma sorgusu, mutabakat farkını bulma yolları.
+- **hakedis-kontrol:** ödeme öncesi 9 kontrol; sözleşme aşımı, tekrar eden metraj ve değişen birim fiyat sorgusu.
+- Konu listesi yerel modelden alındı; verdiği örnekler ve KDV oranı yanlış olduğu için metin yeniden yazıldı.
+
+**Dosyalar:** `.claude/skills/ay-kapanisi/SKILL.md`, `.claude/skills/hakedis-kontrol/SKILL.md`, `CLAUDE.md`.
+
+**Doğrulama:** Sorgular yerel PostgreSQL'de bilerek hatalı ve doğru uydurma kayıtlarla denendi; yalnız hatalılar çıktı. `npm test` 276 test geçti.
+
+**Açık işler / sonraki adımlar:** Site sözleşme aşımı, tekrar eden metraj ve birim fiyat değişimi için kendiliğinden uyarmıyor; günlük denetime eklenebilir. Ay kapanışı listesi bankayı saymıyor. Malzeme ve ceza kesintisi için alan yok.
+
+## 2026-12-25 · 2027 resmi rakamları
+**İstek:** "2027'yi araştır."
+
+**Yapılanlar:** 1 Ocak 2027 kart borcu dilimleri (40.000 / 200.000 TL) eklendi; Aralık ekstreleri eski dilimle hesaplanmaya devam eder. Nakit sınırı ve yapım tevkifatında değişiklik bulunamadı. Vergi cezası ilan edilmediği, ücret cezasında kaynaklar ayrıldığı için ikisi değiştirilmedi. Tablo ve kaynaklar `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md` içinde.
+
+**Dosyalar:** `js/engine.js`, `tests/engine.test.mjs`, `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`.
+
+**Doğrulama:** `npm test` 276 test geçti; `tools/yayin-kontrol.mjs` geçti.
+
+**Açık işler / sonraki adımlar:** Ocak başında ceza tutarları (VUK tebliği, Çalışma Bakanlığı tablosu), yapı denetim tevkifatı, KDV oranları ve beyan günleri kontrol edilip `MEVZUAT` güncellenecek.
+
+## 2026-12-25 · İki yeni beceri: mevzuat güncelleme ve yayın kontrolü
+**İstek:** "İki beceriyi yaz."
+
+**Yapılanlar:**
+- **mevzuat-guncelleme:** yıla bağlı rakamların koddaki yeri, kaynak sırası, sağlama ve güncelleme adımları.
+- **yayin-kontrol:** hesap, ekran, veritabanı, kişisel veri ve yayın sırası listesi; önceki işlerde çıkan hatalardan derlendi.
+- **`tools/yayin-kontrol.mjs`:** eklenen satırlarda IBAN, TC kimlik, kart, telefon, vergi no ve anahtar arar; göç numarasını, günlük kaydını, `config.js`'i, üretilen fonksiyonları ve mevzuat yılını denetler. Bulduğu numarayı ekrana yazmaz.
+- Tarayıcının ilk taslağı yerel modele yazdırıldı; IBAN uzunluğu ve TC kimlik hesabı yanlış olduğu için yeniden yazıldı.
+
+**Dosyalar:** `.claude/skills/mevzuat-guncelleme/SKILL.md`, `.claude/skills/yayin-kontrol/SKILL.md`, `tools/yayin-kontrol.mjs`, `tests/yayin-kontrol.test.mjs`, `CLAUDE.md`.
+
+**Doğrulama:** `npm test` 275 test geçti; araç bu değişikliğin kendisinde ve bilerek bozulmuş bir kopyada denendi.
+
+**Açık işler / sonraki adımlar:** `MEVZUAT` tek yıllık; nakit sınırı değişirse önce yıla göre ayrılmalı. 2027 ceza tutarları ocakta araştırılacak.
+
+## 2026-12-24 · Ücretli pazarlar kendiliğinden eklenir
+**İstek:** "30'a bölüyoruz", "Pazarı ödüyoruz".
+
+**Yapılanlar:**
+- Aylık ücreti 30'a bölünen personelde pazarlar puantaja yazılmadan hakedişe eklenir. O hafta hiç çalışmayana eklenmez; henüz gelmemiş pazar sayılmaz.
+- Eksiksiz ay 28, 30 veya 31 çekse de 30 gün, yani tam aylık ücrettir (kuruş farkı da kapanır).
+- Pazara yazılan satır geçerlidir: 0 yevmiye ödenmez, 2 yevmiye pazar çalışmasına fazladan ödeme demektir.
+- Personel ay sonu, işlenecek yevmiyeler, ay kapanışı ve asgari bordrosu aynı hesabı kullanır. Günlük ücretli personel ve taşeron ekibinde değişiklik yok.
+- Yerel modelin taslağı pazar çalışana pazarı iki kez ödediği ve yerel saat kullandığı için yeniden yazıldı.
+
+**Dosyalar:** `js/puantaj.js`, `js/personel.js`, `js/personel-ui.js`, `js/santiye-hesap.js`, `js/ui.js`, `tests/personel.test.mjs`, docs, SKILL.md.
+
+**Doğrulama:** `npm test` 273 test geçti; tarayıcıda uydurma veriyle denendi.
+
+**Açık işler / sonraki adımlar:** Hafta içi eksik günü olana pazarın yine ödenmesi ve pazar çalışana ne ödendiği kullanıcıyla netleşecek.
+
+## 2026-12-24 · Bize bağlı personel ve taşeron ekibi ayrımı, personel ay sonu (027)
+**İstek:** Doğrudan bağlı personel ile taşeron ekibi ayrı izlensin; aylık ücretten günlük yevmiye ve aylık hakediş hesaplansın.
+
+**Yapılanlar:**
+- **İşçi kartı:** kime bağlı (biz / taşeronun ekibi), SGK durumu, aylık ücret ve kaça bölüneceği (30 / 26). Günlük yevmiye kendiliğinden bulunur. Bize bağlı personelin carisi kendiliğinden açılır.
+- **Personel ay sonu** sayfası (şantiyede Taşeron ve işçi, menüde Tüm şantiyeler): önceki aydan + hakediş − bankadan asgari − avans = kalan. Hakedişi cariye işler, SGK'lılara asgari bordrosu hazırlar, kalanı ödendi yazar. Puantaj yoksa gün elle girilir.
+- **Çift borç hatası:** götürü taşeronun işçisine puantaj girilince yevmiyesi de taşerona borç yazılıyordu. Artık yalnız "Yevmiye" ile çalışan taşeronda yazılır (varsayılan götürü).
+- **Taşeron sayfası:** çalışma şekli, ekibi, SGK durumları ve ay ay ödenen asgari.
+- SGK'lı kişinin asgarisi bordroda yokken kalan ödenemez (asgari iki kez ödenmesin).
+- **Günlük denetim:** SGK'sız görünen personel (34). Net asgari ücret: 2026 28.075,50; 2027 36.521,10 (haber ve meslek siteleri; sayfadan değiştirilebilir).
+- Hesabın ilk taslağı yerel modele yazdırıldı; yarım kaldığı, borcu iki kez saydığı ve bordro ayını yanlış aldığı için yeniden yazıldı.
+
+**Dosyalar:** `js/personel.js`, `js/personel-ui.js`, `js/santiye-hesap.js`, `js/ay-kapanis.js`, `js/denetim.js`, `js/asistan.js`, `js/santiye-isler.js`, `js/store.js`, `js/ui.js`, `css/style.css`, `supabase/migrations/027_personel.sql`, `tests/personel.test.mjs`, `tests/rls_027_test.sql`, docs, SKILL.md.
+
+**Doğrulama:** `npm test` 272 test geçti. Yerel PostgreSQL'de 56.000 hakediş − 28.075,50 asgari = 27.924,50 kalan; 200.000 götürü − 28.075,50 = 171.924,50 kalan. Tarayıcıda uydurma veriyle denendi.
+
+**Açık işler / sonraki adımlar:** SGK gün önerisi mali müşavirin bordrosuyla karşılaştırılmalı.
+
+## 2026-12-24 · Resmi ve gerçek hesap, taşeron faturasında çift borç (026)
+**İstek:** "Türkiye'deki şantiye muhasebesinin gayri ve resmi işleyişini araştır, öğren, ona göre geliştir."
+
+**Yapılanlar:**
+- **Araştırma:** nakit sınırı, ücretin bankadan ödenmesi, KDV tevkifatı, stopaj, ortak hesabı, asgari işçilik, daire KDV'si. Sahadaki işleyişle yan yana tablo: `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`.
+- **Çift borç hatası:** hakedişi caride yazılı taşeronun faturası da tam borç yazılıyordu. Artık toplu işlemede durur; Ayrıntı'da "yazılı işin faturası" veya "yeni iş" seçilir. Yazılı işin faturasında yalnız fark (KDV) borç olur; bağ geri alınabilir.
+- **Resmi ve gerçek hesap** sayfası (Finans ve şantiye > Cariler): belgesi eksik iş, sınırı aşan nakit ve cezasız bildirim son günü, elden ücret, tevkifatı kontrol edilecek faturalar.
+- **Günlük denetim:** nakit sınırı (30), çift borç şüphesi (31), tevkifat (32), eski yılın rakamları (33).
+- Nakit denetiminin ilk taslağı yerel modele yazdırıldı; kuruş/TL, tekrar eden kayıt ve peşin alım hataları nedeniyle yeniden yazıldı.
+
+**Dosyalar:** `js/resmi.js`, `js/resmi-ui.js`, `js/fatura-islem.js`, `js/denetim.js`, `js/butce.js`, `js/store.js`, `js/ui.js`, `js/santiye-isler.js`, `js/asistan.js`, `tools/asistan-uret.mjs`, `supabase/migrations/026_is_belgesi.sql`, `tests/resmi.test.mjs`, `tests/rls_026_test.sql`, docs, SKILL.md.
+
+**Doğrulama:** `npm test` 268 test geçti. Yerel PostgreSQL'de 100.000 hakediş + 112.000 fatura = 112.000 borç; hatalı karşılık reddedildi. Tarayıcıda uydurma veriyle denendi.
+
+**Açık işler / sonraki adımlar:** Rakamları mali müşavire onaylatmak; kat karşılığı işte stopajı ve daire satış KDV oranını sormak. Ödemelerde "Ödeme şekli" doldurulmalı, yoksa nakit denetimi göremez.
+
+## 2026-12-24 · PDF faturada farklı etiketler
+**İstek:** "Soruyu gönder" (yerel modele fatura etiketleri soruldu).
+
+**Yapılanlar:** Yerel modelin önerdiği etiketler sınandı. Hiçbirinde yanlış tutar kabul edilmiyordu, ama bazı doğru faturalar gereksiz yere şüpheli sayılıyordu. "KDV Hariç / KDV Dahil Toplam", "Toplam Artırım", "Tevkifatlı KDV", parantez içinde matrah yazan KDV satırı ve KDV'siz (istisna) fatura artık okunur. Kısmi tahsilat düşülmüş fatura bilerek şüpheli kalır.
+
+**Dosyalar:** `js/fatura-pdf.js`, `tests/fatura-pdf.test.mjs`.
+
+**Doğrulama:** `npm test` 261 test geçti; tarayıcıda PDF akışı yeniden denendi. Gerçek fatura PDF'iyle denenmedi.
+
+**Açık işler / sonraki adımlar:** Arşivdeki 8 faturanın gerçek PDF'iyle deneme (kullanıcı).
+
+## 2026-12-24 · PDF faturadan tutar okuma, EDM bağlantısı, hızlı firma kaydı
+**İstek:** "Geliştirmeye devam", 8. tur.
+
+**Yapılanlar:**
+- **PDF fatura:** XML'i olmayan e-Fatura / e-Arşiv PDF'i artık okunur (önceden alınmıyordu). Numara, tarih, taraflar, matrah, KDV, tevkifat ve ödenecek PDF metninden gelir. Hesap kuruşu kuruşuna tutmazsa yalnız dosya saklanır, tutar yazılmaz, cariye işlenmez. Malzeme satırları PDF'ten gelmez. XML varsa o esastır.
+- **Arşivde PDF'i duran faturalar:** Faturalar sayfasında tek düğmeyle tutarları okunur ve onaya gelir; dosya ikinci kez saklanmaz.
+- **EDM'de aç:** bildirim postasındaki görüntüleme bağlantısı fatura satırında.
+- **Fatura firmaları** kaydı ve toplu şantiyeye bağlama: fatura başına bir istek yerine firma başına bir iki istek; yeni cari kartları tek seferde açılır.
+- Fatura onay tablosunda şantiye kutusu okunmayacak kadar dardı, uyarı kesiliyordu; düzeltildi.
+
+**Dosyalar:** `js/fatura-pdf.js`, `js/fatura.js`, `js/ui.js`, `js/musavir-ui.js`, `js/store.js`, `css/`, `tests/fatura-pdf.test.mjs`, `docs/MIMARI.md`.
+
+**Doğrulama:** `npm test` 260 test geçti. Uydurma PDF'lerle tarayıcıda denendi: okuma, tutmayan toplam, cariye işleme, arşivden okuma, 80 firma / 400 fatura toplu kayıt. Gerçek fatura PDF'iyle denenmedi.
+
+**Açık işler / sonraki adımlar:** Arşivdeki 8 giden faturanın tutarı düğmeyle okunup kontrol edilecek (kullanıcı). Okunamayan fatura biçimi çıkarsa `js/fatura-pdf.js`'e eklenecek. Gelen kutusunda 48 dekont onay bekliyor.
+
+## 2026-12-24 · Asistana sitenin yeni adresi için izin
+**İstek:** "Asistan iznini ekle".
+
+**Yapılanlar:** Site artık `fettahpolat.dev` adresinden açılıyor; `asistan` fonksiyonu yalnız eski adrese izin verdiği için tarayıcı sohbeti engelliyordu. İki adrese de izin verildi; `PANEL_ADRESI` ile ek adres tanımlanabilir. Giriş denetimi değişmedi.
+
+**Dosyalar:** `tools/asistan-govde.ts`, `supabase/functions/asistan/index.ts` (canlıda v12).
+
+**Doğrulama:** `npm test` 255 test geçti. Canlıda iki adres kabul edildi, yabancı adrese izin verilmedi, girişsiz çağrı 401 aldı.
+
+**Açık işler / sonraki adımlar:** Asistana giriş yapılmış hâlde bir soru sorulup cevabı görülecek (kullanıcı).
+
+## 2026-12-24 · Silinenleri geri getirme (025), m² maliyeti
+**İstek:** Gece boyu geliştirme, 7. tur.
+
+**Yapılanlar:**
+- **Rapor > Silinenler:** yanlışlıkla silinen çek, daire, taksit, puantaj, fatura, banka hareketi gibi kayıtlar listelenir, "Geri getir" ile döner. Daire silinirken giden taksitler ve cari borcu birlikte gelir. Önceden yalnız cari defteri, bordro ve hakediş geri alınabiliyordu.
+- Bütçe sayfasında m² başına bugüne kadarki maliyet ve inşaat sonu tahmini (alan, SGK dosyasındaki ruhsat alanından).
+- Silinenler listesinin ilk taslağı yerel modele yazdırıldı; sıralama, kimlik ve test beklentisi hataları düzeltildi.
+
+**Dosyalar:** `js/silinenler.js`, `js/silinenler-ui.js`, `js/store.js`, `js/ui.js`, `js/yonetim-ui.js`, `supabase/migrations/025_silinenler.sql`, `tests/silinenler.test.mjs`, `tests/rls_025_test.sql`.
+
+**Doğrulama:** `npm test` 255 test geçti. Yerel PostgreSQL'de daire, 3 taksit, çek ve fatura silinip getirildi; bakiye aynı çıktı, yabancı ve oturumsuz çağrı reddedildi. Tarayıcıda denendi. 025 canlıya uygulandı.
+
+**Bilinen sınırlar:**
+- 025'ten önce silinenler listede yoktur. Arşivdeki dosya ve postalar geri gelmez.
+- Silinen fatura geri gelince cari bağı kurulur, tesellüm bağı elle yeniden seçilir.
+
+## 2026-12-24 · Uzun tablolarda hız, KDV hariç maliyet
+**İstek:** Gece boyu geliştirme, 6. tur.
+
+**Yapılanlar:**
+- Sistem yıllarca kullanılmış gibi denendi (20.000 cari satırı, 5.000 fatura, 15.000 puantaj). Tüm cariler, Malzeme tesellüm ve Ortak gider sayfaları 4-5 saniyede açılıyordu; 0,3 saniyenin altına indi. Uzun tablo ilk 200 satırı gösterir, devamı düğmeyle gelir, **yazdırırken hepsi çıkar**; toplamlar her zaman bütün satırları kapsar.
+- Tesellümde fatura seçerken artık yalnız o firmanın faturaları listelenir (bütün firmalarınki geliyordu).
+- Bütçe sayfasında maliyetin ne kadarının KDV olduğu ve KDV hariç tutarı yazar.
+- `asistan` fonksiyonu 27, 28 ve 29. kurallarla yeniden yüklendi.
+
+**Dosyalar:** `js/ui.js` (`tablo`), `js/dom.js`, `js/butce.js` (`maliyetKdv`), `js/yonetim-ui.js`, `css/style.css`, `tests/yonetim.test.mjs`.
+
+**Doğrulama:** `npm test` 253 test geçti. Tarayıcıda süreler ölçüldü; 3.000 satırlık tablonun yazdırırken eksiksiz açıldığı görüldü.
+
+**Açık işler / sonraki adımlar:**
+- Kullanıcı: ilk tam yedek, fatura firmalarını tanıtma, EDM arşivini yükleme, daire ve bütçe girişi.
+
+## 2026-12-24 · Fatura, irsaliye ve saha teslimi eşleştirme (024)
+**İstek:** Gece boyu geliştirme, 5. tur.
+
+**Yapılanlar:**
+- **Risk giderildi:** aynı mal hem tesellümle hem faturayla cariye borç yazılabiliyordu. e-Faturanın içindeki irsaliye numarası okunur; aynı numaralı tesellüm fatura işlenirken kendiliğinden bağlanır, borç bire iner. Sahada yalnız son haneler yazılmışsa da ("123") eşleşir. Tesellüm sonradan girilirse de bağlanır.
+- **Miktar karşılaştırma:** fatura ayrıntısında "Faturada 40 m³, sahada 37,5 m³" gibi fark görünür; elle bağlanabilir, ayrılabilir.
+- Denetime 28. kural (çift borç şüphesi) ve 29. kural (faturadaki miktar sahadakinden %1'den fazla).
+- Para akışı tetikleyicileri zorlandı (hakediş taşıma, bordro geri alma, çek cirosu ve karşılıksız, daire devri ve iptali, banka, kapalı ay): bakiyeler elle hesaplananla aynı, düzeltme gerekmedi.
+
+**Dosyalar:** `js/irsaliye.js` (saf), `js/fatura.js`, `js/fatura-islem.js`, `js/denetim.js`, `js/asistan.js`, `js/ui.js`, `js/store.js`, `tools/asistan-uret.mjs`, `supabase/migrations/024_irsaliye.sql`, `tests/irsaliye.test.mjs`, `tests/rls_024_test.sql`.
+
+**Doğrulama:** `npm test` 252 test geçti. Yerel PostgreSQL'de bağlanmadan 1.540, bağlanınca 840 TL borç görüldü. Tarayıcıda uydurma XML ile uçtan uca denendi. 024 canlıya uygulandı.
+
+**Açık işler / sonraki adımlar:**
+- Gerçek EDM dosyasında irsaliye alanının dolu geldiği ilk yüklemede görülecek.
+
+## 2026-12-24 · Tam yedek ve güvenli geri yükleme (023), ödeme listesi, rahat veri girişi
+**İstek:** Gece boyu geliştirme, 4. tur.
+
+**Yapılanlar:**
+- **Hata düzeltildi:** yedekten geri yükleme tablo tablo yazıyordu; ortada bir hata çıkarsa yarım kalıyordu. Hakediş gibi hesaplanan sütunlu tablolar hiç yüklenemiyor, cari satırları çakışıyordu. Artık tek işlemde yüklenir (023): ya hepsi ya hiçbiri. Duran kayda dokunmaz.
+- **Tam yedek:** kayıtlar ve arşivdeki dosyalar tek ZIP. Geri yüklemede eksik dosyalar da yerine konur; yeni bir hesaba da yüklenebilir.
+- Denetime 27. kural: 30 gündür (veya hiç) yedek alınmadıysa hatırlatır.
+- **Ödeme listesi (Finans):** eldeki para en eski borçtan başlayarak dağıtılır, elle değiştirilir, yazdırılıp imzalatılır. Ödenen tutar cariye girilen gerçek ödemeden okunur; liste ödeme kaydı oluşturmaz, çift kayıt olmaz.
+- **Hata düzeltildi:** `1,250.50` biçiminde yapıştırılan tutar 1,25 okunuyordu.
+- Ay ve saat alanları insanın yazdığı biçimleri kabul eder (11.2026, Kasım 2026, 0830).
+- `asistan` fonksiyonunun canlıdaki kopyası 24, 25 ve 26. kurallarla yenilendi (sürüm 10).
+
+**Dosyalar:** `js/store.js`, `js/zip.js` (`zipYaz`), `js/excel.js` (`ayOku`, `saatOku`), `js/odeme-listesi.js` (saf), `js/patron-ui.js`, `js/denetim.js`, `js/ui.js`, `js/santiye-ui.js`, `tools/asistan-govde.ts`, `supabase/migrations/023_yedek.sql`, `tests/yedek.test.mjs`, `tests/giris.test.mjs`, `tests/odeme-listesi.test.mjs`, `tests/rls_023_test.sql`.
+
+**Doğrulama:** `npm test` 248 test geçti. 023 yerel PostgreSQL'de: dolu sistemin yedeği boş sisteme yüklendi, 17 tablo birebir aynı çıktı; bozuk yedek hiçbir satır yazmadı. Canlıda geri alınan bir işlemle prova edildi (0 satır eklendi). Tarayıcıda yedek al, her şeyi sil, geri yükle denendi; bütün sayfalardaki formlar doldurulup gönderildi.
+
+**Açık işler / sonraki adımlar:**
+- Ayarlar sayfasından ilk tam yedek alınacak (kullanıcı).
+- Gerçek EDM arşiviyle ilk yükleme kullanıcı tarafından yapılacak.
+
+## 2026-12-23 · Faturayı şantiyelere bölme, çift kayıt önleme (022)
+**İstek:** Gece boyu geliştirme, 3. tur.
+
+**Yapılanlar:**
+- Dosyası yüklenmiş fatura, dosya yeniden yüklenmeden cariye işlenir (tek tek ya da toplu).
+- Bir fatura birden çok şantiyeye bölünür; payların toplamı kuruşu kuruşuna tutmalıdır.
+- **Hata düzeltildi:** adı iki türlü yazılmış aynı firma (aynı vergi numarası) Fatura firmaları ekranında iki kez çıkıyor, iki cari açılabiliyordu.
+- **Hata düzeltildi:** işleme yarıda kalıp yeniden denenince fatura cariye iki kez yazılabiliyordu; veritabanı da engeller (022).
+- "Yalnız dosyaları kaydet" seçilen şantiyeyi artık saklar. Yeni açılan cariye tür ve gider kalemi kendiliğinden yazılır.
+- Toplu işlemede ekranda ilerleme görünür.
+- Denetime 26. kural: işlenmiş faturanın tutarı caridekiyle tutmuyorsa uyarır.
+
+**Dosyalar:** `js/fatura-islem.js`, `js/fatura.js`, `js/firma.js`, `js/ui.js`, `js/store.js`, `js/denetim.js`, `css/style.css`, `supabase/migrations/022_fatura_tek.sql`, `tests/fatura-islem.test.mjs`, `tests/rls_022_test.sql`.
+
+**Doğrulama:** `npm test` geçti; 022 yerel PostgreSQL'de denendi, canlıya uygulandı. Tarayıcıda uydurma XML ile kaydetme, toplu işleme, bölme ve hatalı bölmenin reddi denendi.
+
+**Açık işler / sonraki adımlar:**
+- Gerçek EDM arşiviyle ilk yükleme kullanıcı tarafından yapılacak.
+
+## 2026-12-23 · Patron paneli, borç yaşları, aylık rapor, baskı düzeltmesi (021)
+**İstek:** Gece boyu geliştirme, 2. tur.
+
+**Yapılanlar:**
+- **Panel** artık önce şirketin durumunu gösterir: carilere borç, alacak, 30 günde ödenecek ve gelecek, şantiyelerin maliyeti ve sonucu. Kart takibi altındadır.
+- **Kullanıma hazırlık** listesi: 6 adım, veriden kendiliğinden tamamlanır, gizlenebilir.
+- **Borç ve alacak yaşları:** ödeme en eski borçtan düşülür; 30, 60, 90 gün ve üstü.
+- **Aylık patron raporu:** ayın özeti, tek sayfa, PDF kaydedilir. Şirket içidir, gayri resmi kayıtları da içerir.
+- **Hata düzeltildi:** geniş tablolar A4 baskıda sağdan kesiliyordu; bütün sayfalarda sığar.
+- **Güvenlik (021):** `rls_auto_enable()` site üzerinden çağrılamaz.
+
+**Dosyalar:** `js/patron.js` (saf), `js/patron-ui.js`, `js/ui.js`, `css/style.css`, `supabase/migrations/021_yetki.sql`, `tests/patron.test.mjs`, `tests/rls_021_test.sql`.
+
+**Doğrulama:** `npm test` 233 test geçti; 021 yerel PostgreSQL'de denendi, canlıya uygulandı. Tarayıcıda uydurma veriyle panel, borç yaşları ve PDF gözle incelendi; 42 sayfanın baskı genişliği ölçüldü; telefonda taşma yok.
+
+**Açık işler / sonraki adımlar:**
+- Supabase'de sızmış şifre koruması kapalı; ayardan açılması kullanıcıya bırakıldı.
+
+## 2026-12-23 · Fatura derinliği, KDV hazırlığı, malzeme fiyatları (020)
+**İstek:** Site gece boyunca kullanıcı, müteahhit ve mali müşavir gözüyle geliştirilsin; hatalar bulunup düzeltilsin.
+
+**Yapılanlar:**
+- **Hata düzeltildi:** e-Fatura okunurken bütün vergiler KDV sayılıyordu; elektrik ve telefon faturasında tüketim ve iletişim vergisi de KDV'ye giriyordu. Artık yalnız 0015 kodlu vergi KDV'dir; öteki vergiler ve tevkifat ayrı saklanır.
+- **Hata düzeltildi:** yedek dosyası artık yalnız kayıt tablolarını yazar; ekran bayrakları karışmaz.
+- **Hata düzeltildi:** sabah denetimi her tablodan en çok 1000 satır okuyabiliyordu; artık sayfa sayfa okur.
+- **Fatura firmaları:** firma bir kez tanımlanır (tür, gider kalemi, şantiye); cari kartı açılır, bekleyen faturaları şantiyeye bağlanır, sonraki faturalarda öneri gelir. Cariye borç yazmaz.
+- **KDV hazırlığı:** ayın hesaplanan, indirilecek, devreden ve KDV 2 tutarı; mali müşavir için Excel paketi. Tutarı bilinmeyen fatura varsa uyarır.
+- **Malzeme fiyatları:** e-fatura satırlarından miktar, birim fiyat değişimi ve en ucuz firma. Ek giriş istemez.
+- **Ara:** bütün kayıtlarda ad, numara ve tutar araması.
+- Fatura yüklemede birden çok dosya, tek tek XML ve PDF seçilebilir.
+- Aktarım: tutarı okunamayan ekler (reklam, proje) toplu olarak listeden çıkarılır; dosya silinmez.
+- Vergi sayfasında yaklaşan beyan ve ödeme günleri.
+- Faturadan gelen maliyet bütçede firmanın gider kalemine girer.
+
+**Dosyalar:** `supabase/migrations/020_fatura_derin.sql`, `js/kdv.js`, `js/malzeme.js`, `js/firma.js` (saf), `js/musavir-ui.js`, `js/fatura.js`, `js/excel.js`, `js/ui.js`, `js/store.js`, `js/butce.js`, `js/isletme-hesap.js`, `js/santiye-isler.js`, `js/asistan.js`, `tests/musavir.test.mjs`, `tests/rls_020_test.sql`.
+
+**Doğrulama:** `npm test` 228 test geçti. 020 yerel PostgreSQL'de iki kez çalıştı, canlıya uygulandı. Tarayıcıda uydurma XML ile uçtan uca denendi: firma tanıtma, yükleme, cariye işleme, KDV, Excel, malzeme, bütçe, arama. Bütün sayfalarda her düğmeye basan gezinti hatasız. Gerçek EDM dosyasıyla denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- Gerçek bir EDM dosyası yüklenip KDV toplamı mali müşavirin beyannamesiyle karşılaştırılacak.
+- Bütçede maliyet KDV dahildir; KDV hariç görünüm istenirse eklenecek.
+
+## 2026-12-23 · Şantiye muhasebe programının tamamlanması (019)
+**İstek:** Sistem gerçek bir şantiye muhasebe programı olsun; baştan sona tasarlansın ve proje bitirilsin.
+
+**Yapılanlar:**
+- Baştan sona akış ve bilerek yapılmayanlar: `docs/TASARIM.md`.
+- **Bütçe ve kâr / zarar:** kalem kalem bütçe, gerçekleşen maliyet, aşım, satış geliri, inşaat sonu tahmini. Menüde şantiyeler yan yana.
+- **Nakit akışı:** vadesi bilinen giriş ve çıkışlar 12 haftaya dağılır; eldeki para girilirse paranın yetmediği hafta görünür. Panelde 7 günlük ödeme toplamı.
+- **Ay kapanışı:** 8 maddelik kontrol listesi; kapanan ayın cari kayıtlarını veritabanı kilitler, ay yeniden açılabilir.
+- **Hakediş icmali:** teminat kesintisi, şimdi ödenebilecek tutar, imza yeri. Hakediş formlarına teminat yüzdesi eklendi.
+- **Cari mutabakatı** ve **Şantiye günlüğü.**
+- Denetim 25. kural (kapanmamış ay); şantiyenin bekleyen işlerine aşılan bütçe ve kapatılmamış ay eklendi.
+
+**Dosyalar:** `supabase/migrations/019_yonetim.sql`, `js/butce.js`, `js/nakit.js`, `js/ay-kapanis.js` (saf), `js/yonetim-ui.js`, `js/ui.js`, `js/store.js`, `js/santiye-isler.js`, `js/denetim.js`, `js/asistan.js`, `tools/asistan-govde.ts` (asistan fonksiyonu yeniden üretildi), `css/style.css`, `tests/yonetim.test.mjs`, `tests/rls_019_test.sql`.
+
+**Doğrulama:** `npm test` 218 test geçti (6 yeni). `tests/rls_019_test.sql` yerel PostgreSQL'de çalıştı: ikinci çalıştırma zararsız, kapalı ayda ekleme/değiştirme/silme reddedildi, açıklama ve teminat iadesi serbest, yabancı kullanıcı okuyamadı. Tarayıcıda deneme modunda bilgisayar ve telefon boyutunda bütün yeni ekranlar uydurma veriyle gezildi. Canlı Supabase ve gerçek veriyle denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- (Kapandı, 2026-12-23) 019 kullanıcının onayıyla canlı Supabase'de çalıştırıldı; mevcut kayıt sayıları değişmedi.
+- (Kapandı, 2026-12-23) PR 4 birleştirildi, site yayında.
+- `asistan` fonksiyonu yeniden yüklenene kadar 24. ve 25. kural yalnız panelde görünür.
+- Gerçek veri girişi: şantiyeler, Excel arşivi, faturaların bağlanması, bütçe kalemleri.
+- Mali müşavire: hakedişte stopaj ve tevkifat oranları, birim maliyet yılı, prim ödeme günü.
+
+## 2026-12-22 · Şantiye çalışma alanı ve SGK dosyası (018)
+**İstek:** Şantiyeye tıklayınca şantiye listesi çıksın; seçilen şantiyede yalnız o şantiyenin bölümleri, SGK dosyası ve carileri olsun; araştırma yapılsın ve site kullanıma alınsın.
+
+**Yapılanlar:**
+- **Şantiyeler** sayfası yalnız şantiye kartlarını gösterir (kalan borç, bekleyen iş). Karta tıklayınca o şantiyenin alanı açılır: Özet, Cariler, SGK dosyası, Taşeron ve işçi, Çek ve daire, Belge ve malzeme.
+- Mantık: eski sayfalar yeniden yazılmadı. `ui.js`'teki `kilit` (şantiye kimliği) açıkken aynı sayfalar o şantiyeye kilitlenir: şantiye seçicisi gizlenir, yeni kayıt o şantiyeye yazılır, şirket geneli kayıtlar gösterilmez. Menüdeki "Tüm şantiyeler" grubu eski toplu görünümleri kilitsiz açar.
+- **SGK dosyası:** ruhsat başına dosya, belge kontrol listesi ve yükleme, asgari işçilik tahmini, aylık bildirge ve prim durumu, bordrodan çalışan listesi. Kurallar ve kaynaklar: `docs/SGK_ARASTIRMASI.md`.
+- **Faturalar:** süzülen faturalar topluca şantiyeye bağlanabilir (cariye borç yazmaz; cariye işlenmiş olan değişmez). "Şantiyesi seçilmemiş" süzgeci eklendi.
+- Denetim 24. kural: biten inşaatın ilişiksizlik belgesi ve geçerliliği dolan belge. Fazla ödenmiş cari uyarısı artık "Tüm cariler"e gider.
+
+**Dosyalar:** `supabase/migrations/018_santiye_sgk.sql`, `js/santiye-sgk.js` ve `js/santiye-isler.js` (saf), `js/santiye-ui.js`, `js/ui.js`, `js/store.js`, `js/defter-ui.js`, `js/denetim.js`, `js/asistan.js`, `tools/asistan-govde.ts` (asistan fonksiyonu yeniden üretildi), `css/style.css`, testler.
+
+**Doğrulama:** `npm test` 212 test geçti (10 yeni). `tests/rls_018_test.sql` yerel PostgreSQL'de: ikinci çalıştırma zararsız, hatalı kayıtlar ve yabancı kullanıcı reddedildi, günlük yazıldı. Tarayıcıda deneme modunda, bilgisayar ve telefon boyutunda, iki şantiyeyle 20 sekmenin hepsi gezildi: öteki şantiyenin kaydı hiçbirinde görünmedi. Belge yükleme, prim kaydı, fatura bağlama ve 018 yapılmamış hâl denendi. Canlı Supabase ile denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- (Kapandı, 2026-12-22) 018 kullanıcının onayıyla canlı Supabase'de çalıştırıldı; mevcut kayıt sayıları değişmedi.
+- Yeni ekranların canlıda görünmesi için PR birleştirilecek.
+- `asistan` fonksiyonu yeniden yüklenene kadar 24. kural yalnız panelde görünür.
+- Gerçek veri girişi: şantiyeler, Excel arşivi, faturaların şantiyeye bağlanması.
+- Hangi yılın birim maliyetinin kullanılacağı ve prim ödeme günü mali müşavire sorulacak.
+
+## 2026-12-22 · Canlıdaki posta düzeltmesi depoya alındı
+**İstek:** Canlı `posta` fonksiyonu depodakinden yeniydi; depodan yeniden yüklenirse düzeltme kaybolurdu.
+
+**Yapılanlar:**
+- Canlı sürüm (10) ile depo satır satır karşılaştırıldı; tek fark `cors()`. Canlıdaki hâli aynen `tools/posta-govde.ts`'e alındı, `node tools/posta-uret.mjs` ile `supabase/functions/posta/index.ts` üretildi. Artık canlıyla aynı (dosya sonundaki boş satır dışında).
+- Mantık: istek yapan adres yansıtılır, site başka alan adından açılınca da posta çalışır. Yetki adrese değil oturum anahtarına bağlıdır; jetonsuz istek 401 alır, çerez kullanılmaz.
+- `tools/posta-test/kutu-fntest.mjs`: adres yansıtma ve jetonsuz isteğin reddi için denetim eklendi.
+
+**Doğrulama:** `kutu-fntest.mjs` "HEPSİ GEÇTİ" (sahte IMAP/SMTP), `npm test` 202 test geçti. Canlıya yükleme yapılmadı, gerek yok.
+
+**Açık işler / sonraki adımlar:**
+- `asistan` fonksiyonu (canlı ve depo) hâlâ yalnız `PANEL_ADRESI`'ndeki adreslere izin verir; site başka adresten açılırsa asistan sohbeti çalışmaz.
+- (Kapandı, 2026-12-22) Canlıdaki `swift-endpoint`, `asistan`'ın yanlış adla yüklenmiş kopyasıydı. Kod, zamanlanmış görev, veritabanı ve son 24 saatin kayıtlarında kullanan bulunmadı; kullanıcı panelden sildi. Canlıda `posta`, `asistan`, `bildirim` kaldı, silme sonrası posta taraması çalıştı.
+
+## 2026-12-22 · Cari defterinde satırları elle sıralama
+**İstek:** Açık işlerden "satır sırasını elle değiştirme (sürükle-bırak)".
+
+**Yapılanlar:**
+- Satır başındaki ⠿ tutamağı fareyle veya parmakla sürüklenir; Alt+↑ / Alt+↓ de taşır. Kilitli (🔒) satır da taşınır, içeriği değişmez. "Tarih sırasına dön" düğmesi elle sırayı siler.
+- Sıra kayıtlara değil `ayarlar` tablosuna yazılır: `defter_sira:<cari>:<şantiye>:<bölüm>` → satır kimlikleri listesi. Yeni veritabanı geçişi yok; işlem günlüğüne satır düşmez, tutarlar etkilenmez.
+- `js/defter.js`: `siraAnahtari`, `elleSirala` (yeni satırlar sona, silinenler yok sayılır), `siraTasi`. `js/izgara.js`: isteğe bağlı `tasi` (pointer olayları, kenarda kendiliğinden kaydırma, Esc). `js/defter-ui.js`, `css/style.css`, `js/ui.js` (`defterCtx`'e `ayarYaz`).
+- Excel'e indir ve yazdırma da elle verilen sırayı kullanır.
+
+**Doğrulama:** `npm test` 202 test geçti (1 yeni). Tarayıcıda deneme modunda masaüstü ve telefon (dokunma): taşıma, kilitli satır, Esc, klavye, listeyi kaydırarak sona taşıma, sayfa yenileme, yeni satır, tarih sırasına dönme. Sayfa hatası yok. Canlı Supabase ile denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- Tetikleyicinin silip yeniden yazdığı satır (ör. asgari ödemesi değişince) yeni kimlik alırsa listede sona düşer.
+- Aylık yevmiye çizelgesinde elle sıralama yok.
+
+## 2026-12-22 · Arşivden aktarıma maaş ve harcama tabloları
+**İstek:** Açık işlerden "Excel aktarımına maaş ve harcama (alacaklı) blok türleri".
+
+**Yapılanlar:**
+- `js/arsiv-aktar.js`: iki yeni blok türü. **Maaş** → `cari_hareketleri` `tur=borc`, `kategori=Maaş`, `donem`, 1 ay × tutar, tarih ay sonu ("Ad Soyad" sütunu varsa her satır kendi carisine). **Harcama** → `tur=borc`, `kategori=Harcama`, `odeyen`=kişi, `alan`=dükkân, belge boşsa `slip`; cari her zaman harcamayı yapan kişidir.
+- Tanıma: "Maaş / Aylık maaş / Aylık ücret" sütunu veya "maaş" adlı sayfa (ödeme yapan sütunu yoksa); "harcama" adlı sayfa, tablonun üstündeki "Alacaklı / Harcama" başlığı veya "Alacaklı" sütunu (kategori sütunu yoksa). Kategorili gider sayfası ortak gider kalır.
+- Aktarılmayanlar (nedeni listelenir): okunamayan ay, eksi tutar, tarihsiz harcama, ödemesini Germba'nın yaptığı harcama.
+- Düzeltme: "EFT", "yömyeler", "Asgari ödeme" gibi genel sayfa adları artık cari adı sanılmaz; ad dosya adından gelir.
+- `js/ui.js`: yeni türlerin cari ve yıl alanları, yeni kişi `personel` türüyle açılır, 016 yoksa açık hata.
+
+**Doğrulama:** `npm test` 201 test geçti (`tests/arsiv.test.mjs`'e 5 yeni). Tarayıcıda deneme modunda uydurma .xlsx ile: 4 tablo tanındı, 6 kayıt aktarıldı, cari kalanı doğru, sayfa hatası yok. Gerçek arşiv dosyasıyla denenmedi.
+
+**Açık işler / sonraki adımlar:**
+- Gerçek bir cari dosyasıyla sütun adları kontrol edilmeli.
+- 016 ve 017'nin canlı adımları tamam (2026-12-22'de bakıldı: tablolar, `asistan` ve `posta` fonksiyonları canlıda, kod `main`'de).
+- Canlıdaki `posta` fonksiyonunun `cors()` bölümü depodakinden yeni (istek yapan adresi yansıtır). Depodan yeniden yüklenirse bu düzeltme kaybolur; önce `tools/posta-govde.ts`'e alınmalı.
 
 ## 2026-12-19 · 017 Gmail gibi posta kutusu (okuma, yanıt, gönderim, taslak, planlı, etiket, filtre)
 **İstek:** Gmail gibi bir posta kutusu; postalar görüntülenmiyor; birebir Gmail gibi, bütün özellikleriyle.

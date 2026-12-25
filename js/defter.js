@@ -160,6 +160,28 @@ export function defter({ hareketler = [], bordro = [] }, { cariId, santiyeId }) 
   return out;
 }
 
+/* ---------- Elle sıralama ----------
+   Sıra, kayıtların kendisine değil ayarlar tablosuna yazılır (cari + şantiye + bölüm başına satır kimlikleri listesi); liste yoksa tarih sırası geçerlidir. */
+export const siraAnahtari = ({ cariId, santiyeId, bolum }) => `defter_sira:${cariId}:${santiyeId}:${bolum}`;
+
+/* Satırları idler sırasına dizer. Listede olmayan (yeni) satırlar kendi sırasıyla sona gelir; silinmiş ve tekrar eden kimlikler yok sayılır. */
+export function elleSirala(satirlar, idler) {
+  const harita = new Map(satirlar.map(s => [s.id, s])), sonuc = [];
+  for (const id of [...(idler || []), ...harita.keys()]) if (harita.has(id)) { sonuc.push(harita.get(id)); harita.delete(id); }
+  return sonuc;
+}
+
+/* id'yi hedefId'nin önüne veya arkasına taşır; sıra değişmiyorsa null */
+export function siraTasi(idler, id, hedefId, sonra) {
+  const kaynak = idler.indexOf(id);
+  if (kaynak < 0 || id === hedefId || !idler.includes(hedefId)) return null;
+  const yeni = idler.filter(x => x !== id);
+  const konum = yeni.indexOf(hedefId) + (sonra ? 1 : 0);
+  if (konum === kaynak) return null;
+  yeni.splice(konum, 0, id);
+  return yeni;
+}
+
 /* Satırın bir hücresinin değeri (görüntü için ham değer) */
 export function hucreDeger(bolum, satir, alan) {
   if (bolum === 'is' && alan === 'donem') return satir.donem || (satir.tarih ? String(satir.tarih).slice(0, 7) : null);

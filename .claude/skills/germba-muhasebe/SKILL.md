@@ -78,6 +78,7 @@ Tüm tablolar "Sıra Nu." ile başlar; tutar, tarih, açıklama hep vardır. Aç
 - Şantiyede cariye tıklayınca ilk sekme **Cari defteri (Excel gibi)**: Ödemeler · Yevmiye ve işler · Harcamalar (iade edilecek) · Asgari ücret · İşlem geçmişi. Hücre hücre düzenlenir, Excel'den Ctrl+V ile yapıştırılır (başlık satırı eşlenir), Excel'e indirilir.
 - Asıl kayıt `cari_hareketleri`: ödeme `tur=odeme`; yevmiye/maaş/metraj `tur=borc` + `kategori` (Yevmiye/Maaş/Metraj/Diğer iş) + `donem` (YYYY-AA), `kalem`, `miktar`, `birim`, `birim_fiyat` (tutar = miktar × birim fiyat); harcama `tur=borc`, `kategori=Harcama`, `odeyen`=kişi; `alan` = ödemeyi fiilen alan. Asgari `bordro` tablosunda; ödendi olunca tetikleyici cariye ödeme yazar.
 - Kalan = alacak − ödenen, yönüyle ("Germba'nın borcu" / "fazla ödenmiş"); Excel'deki ABS() kullanılmaz. Eksi tutar girilmez: kişi bizim yerimize başkasına ödediyse "Harcamalar"a yazılır.
+- Satırlar ⠿ tutamağıyla elle sıralanabilir; sıra yalnız görünümdür (`ayarlar`), hesabı etkilemez.
 - **Aylık yevmiye çizelgesi** sayfası şantiyenin "yömyeler" sayfasıdır; satır doğrudan kişinin carisine yazılır ("işlendi" işaretine gerek yok).
 - Her değişiklik `islem_gunlugu`'na tetikleyiciyle yazılır (geri alınabilir, silinemez).
 - Kod: `js/defter.js` (saf), `js/izgara.js` (ızgara), `js/defter-ui.js` (sayfa). Mimari: `docs/MIMARI.md`.
@@ -88,10 +89,24 @@ Tüm tablolar "Sıra Nu." ile başlar; tutar, tarih, açıklama hep vardır. Aç
 - Mimari: saf çekirdek (`js/*-hesap.js`, `js/defter.js`) + kayıt adaptörü (`js/store.js`) + arayüz (`js/*-ui.js`); yeni sayfa için `ui.js`'e yalnız SAYFA ve MENU satırı eklenir.
 
 ## Otomasyonda nasıl karşılanır
-Sitede var olanlar: para hareketleri, cari, gelen kutusu (WhatsApp/dekont/Excel), sohbet arama, dekont okuma (OCR), ekstre PDF, şantiye carileri (004-005), posta (006, 010), asistan ve günlük denetim (007), faturalar (008), puantaj ve yemek (009), ortak gider-hakediş-asgari-kümülatif (011), çek-daire-vergi (012), masraf-tesellüm-banka-yapı denetim (013), Excel arşivinden aktarım (014), cari kartı (015), cari defteri ve işlem günlüğü (016), Gmail gibi posta kutusu (017: okuma, yanıt, gönderim, taslak, planlı, etiket, filtre).
+Sitede var olanlar: para hareketleri, cari, gelen kutusu (WhatsApp/dekont/Excel), sohbet arama, dekont okuma (OCR), ekstre PDF, şantiye carileri (004-005), posta (006, 010), asistan (yerel veya çevrimiçi model) ve günlük denetim (007), faturalar (008), puantaj ve yemek (009), ortak gider-hakediş-asgari-kümülatif (011), çek-daire-vergi (012), masraf-tesellüm-banka-yapı denetim (013), Excel arşivinden aktarım (014), cari kartı (015), cari defteri ve işlem günlüğü (016), Gmail gibi posta kutusu (017: okuma, yanıt, gönderim, taslak, planlı, etiket, filtre), şantiye çalışma alanı ve SGK dosyası (018), bütçe-kâr/zarar, nakit akışı, ay kapanışı, hakediş icmali, mutabakat ve şantiye günlüğü (019).
+
+Fatura kuralları (020): KDV yalnız 0015 kodlu vergidir; elektrik ve telefon faturasındaki öteki vergiler indirilmez. Bizim kestiğimiz tevkifat KDV 2'dir. Firma bir kez tanıtılır (tür, gider kalemi, şantiye); birden çok şantiyeye mal verenin şantiyesi boş bırakılır.
+Maliyet cariye yazılan iş ve maldır, ödeme değildir. Teminat borçtan düşmez, yalnız şimdi ödenmez. Kapatılan ayın cari kaydı değişmez; düzeltme gerekirse ay yeniden açılır. Mutabakat dökümü gerçek hesaptır (gayri resmi ödeme de düşülür), resmi dosyaya konmaz. Bütün akış: `docs/TASARIM.md`.
+Şantiye çalışma alanı: Şantiyeler listesinden seçilen şantiyede yalnız o şantiyenin cari, bordro, taşeron, çek, daire ve belgeleri görünür. SGK dosyası yapı ruhsatı başına açılır; taşeron ayrı dosya açmaz, ana dosyada alt işveren olur. Asgari işçilik tahmini m² × birim maliyet × oranın %75'idir ve mali müşavire onaylatılır. Kurallar ve kaynaklar: `docs/SGK_ARASTIRMASI.md`.
 Posta kutusunda: muhasebe ekleri (fatura, dekont, ekstre) taramada belge arşivine ve Aktarım onayına düşer; tehlikeli posta karantinada kalır, bağlantıları ve resimleri kapalıdır. Banka/IBAN değişikliği bildiren posta yanıtlanmadan önce telefonla teyit edilir. Gönderilen postaya IBAN ve kimlik numarası elle yazılır, sisteme (taslak, filtre, etiket adı) kaydedilmez.
+İrsaliye ve fatura (024): mal önce irsaliyeyle gelir, faturası sonra kesilir; aynı mal iki kez borç yazılmaz. Tesellüm faturasına bağlanınca borç yalnız faturadan kalır, faturadaki miktar sahada alınanla karşılaştırılır. Silinen kayıt Rapor > Silinenler sayfasından geri gelir (025).
+
+Taşeron faturası (026): önce iş yapılır, fatura sonra gelir. Hakedişi veya yevmiyesi caride yazılıysa fatura o işin belgesidir; yalnız farkı (genelde tevkifat düşülmüş KDV) borç yazılır. Kullanıcı Faturalar > Ayrıntı'da seçer. Eksik belge, nakit sınırı, elden ücret ve tevkifat: Finans > Resmi ve gerçek hesap. Kurallar ve kaynaklar: `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`; rakamlar her yıl `js/resmi.js` MEVZUAT içinde yenilenir.
+
+Personel ve taşeron hesabı (027), sitedeki kayıt mantığı:
+- **Doğrudan bağlı personel** (`cariler.tur=personel`, kendi carisi): aylık ücret ÷ 30 veya 26 = günlük; gün × günlük = hakediş; bordrodaki asgari ve avanslar düşülür, kalan görünür.
+- Aylık ücret 30'a bölünür, pazarlar ücretlidir (kullanıcının kararı, 2026-12-24); hesap `js/puantaj.js` `personelPuantaj`.
+- **Taşeron ekibi** (`isciler.cari_id` = taşeronun carisi): götürü işte ekibin puantajı borç yazılmaz, adına ödenen asgari taşeronun hakedişinden düşer.
+- Kayıtta SGK durumu eksik veya "yok" olan kişi denetimde uyarı verir; amaç bildirimi tamamlatmaktır.
+
 Yeni modül eklerken:
-- Supabase'de yeni migration sıradaki numarayla (017, 018...), RLS "yalniz_sahip"; para tablosuysa `gunluk` tetikleyicisi bağlanır.
+- Supabase'de yeni migration sıradaki numarayla (020, 021...), RLS "yalniz_sahip"; para tablosuysa `gunluk` tetikleyicisi bağlanır; değilse `sil_gunluk` (025) ile silinenleri izlenir.
 - Hesaplar saf JS dosyasında, kuruşla; testler `npm test`.
 - Her modül günlük denetime bir kural ekler (vadesi gelen çek, ayın 25'i yapılandırma, eksik dekont vb.).
-- Excel'den aktarım için yukarıdaki sütun adları eşleştirme anahtarıdır.
+- Excel'den aktarım için yukarıdaki sütun adları eşleştirme anahtarıdır. Arşivden aktar sayfası maaş (`kategori=Maaş`) ve harcama / alacaklı (`kategori=Harcama`) tablolarını da tanır; ödemesini Germba'nın yaptığı harcama kişiye alacak yazılmaz.

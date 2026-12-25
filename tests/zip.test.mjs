@@ -46,3 +46,13 @@ test('belge: özet, güvenli ad, arşiv yolu, tür', async () => {
   assert.equal(B.turBul('virus.exe'), null);
   assert.equal(B.turBul('a.pdf', 'image/png'), null);   // uzantı ile içerik türü çelişirse reddedilir
 });
+
+test('zipYaz: yazılan ZIP geri okunur (Türkçe ad, boş dosya, ikili veri)', async () => {
+  const { zipYaz, crc32 } = await import('../js/zip.js');
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);   // CRC-32'nin bilinen sınama değeri
+  const l = [{ ad: 'kayitlar.json', veri: new TextEncoder().encode('{"ş":1}') }, { ad: 'dosyalar/u/çek ığü.pdf', veri: Uint8Array.from({ length: 70000 }, (_, i) => i % 251) }, { ad: 'bos', veri: new Uint8Array(0) }];
+  const b = await new Blob(zipYaz(l, new Date(2026, 11, 23, 10, 30))).arrayBuffer(), o = await zipOku(b);
+  assert.deepEqual(o.map(x => x.ad), l.map(x => x.ad));
+  for (const [i, x] of o.entries()) assert.deepEqual(Buffer.from(x.veri), Buffer.from(l[i].veri));
+  assert.throws(() => zipYaz([l[0], l[0]]), /aynı adlı/);
+});

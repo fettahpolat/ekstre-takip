@@ -33,6 +33,12 @@ await new Promise(r => imap.listen(19145, r));
 
 await import('/tmp/posta/fn.mjs');
 const iste = async (govde, baslik = { authorization: 'Bearer iyi-jeton' }) => { const r = await isleyici(new Request('https://x/functions/v1/posta', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://fettahpolat.github.io', ...baslik }, body: JSON.stringify(govde) })); return [r.status, await r.json()]; };
+{ // CORS: istek yapan adres yansıtılır (site başka alan adından açılınca da çalışır); yetkiyi yine jeton belirler
+  const o = await isleyici(new Request('https://x', { method: 'OPTIONS', headers: { origin: 'https://ornek.com', 'access-control-request-headers': 'authorization, x-yeni' } }));
+  const y = await isleyici(new Request('https://x', { method: 'POST', headers: { origin: 'https://ornek.com', 'content-type': 'application/json' }, body: '{}' }));
+  if (o.status !== 204 || o.headers.get('access-control-allow-origin') !== 'https://ornek.com' || o.headers.get('access-control-allow-headers') !== 'authorization, x-yeni') throw new Error('CORS yanıtı yanlış');
+  if (o.headers.get('access-control-allow-credentials') || y.status !== 401) throw new Error('jetonsuz istek reddedilmeli');
+}
 const ok = (ad, ...x) => console.log('✓', ad, ...x);
 
 // Filtre: tedarikçiden gelenlere "Tedarik" etiketi

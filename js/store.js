@@ -1,8 +1,12 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { sadelestir } from './belge.js';
-// Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir
-export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'oranlar', 'ayarlar', 'belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'postalar', 'faturalar', 'cari_hareketleri', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri'];
-const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri']);
+import { KORUNAN, kapaliMi } from './ay-kapanis.js';
+import { bellekOku } from './yerel-model.js';
+// Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir; cari_hareketleri, ona kendiliğinden yazan tablolardan önce gelir. 023'teki yedek_geri_yukle ile aynı sıra (tests/yedek.test.mjs denetler).
+export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
+const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari']);
+const V19 = new Set(['butce_kalemleri', 'ay_kapanislari', 'santiye_gunlugu']);   // 019_yonetim.sql
+const V18 = new Set(['sgk_dosyalari', 'santiye_belgeleri']);   // 018_santiye_sgk.sql
 const V11 = new Set(['hakedisler', 'bordro']);   // 011_asama1.sql
 const V13 = new Set(['tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri']);   // 013_asama3.sql
 const V12 = new Set(['cekler', 'daireler', 'taksitler', 'vergi_odemeleri']);   // 012_asama2.sql
@@ -49,6 +53,8 @@ export async function hepsiniOku() {
     for (let i = 0; ; i += 1000) {   // sunucu sayfa başına en çok 1000 satır verir
       const r = await sb.from(t).select('*').order('id').range(i, i + 999);
       // 002 güncellemesi yapılmadıysa yeni tablolar yoktur; eski özellikler çalışmaya devam etsin, ekran uyarı göstersin
+      if (r.error && V19.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v19Yok = true; break; }
+      if (r.error && V18.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v18Yok = true; break; }
       if (r.error && V13.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v13Yok = true; break; }
       if (r.error && V12.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v12Yok = true; break; }
       if (r.error && V11.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v11Yok = true; break; }
@@ -71,30 +77,54 @@ export async function hepsiniOku() {
   if (!v.v11Yok) { const r = await sb.from('cariler').select('brans').limit(1); if (r.error) v.v15Yok = true; }
   // 016 yapılmadıysa cari defteri (miktar, birim fiyat, ay) ve işlem günlüğü yoktur; defter uyarı gösterir
   if (!v.v11Yok) { const r = await sb.from('cari_hareketleri').select('miktar').limit(1); if (r.error) v.v16Yok = true; }
+  // 020 yapılmadıysa faturanın vergi ayrımı ve satırları saklanamaz, firma varsayılanları yoktur
+  if (!v.v8Yok) { const r = await sb.from('faturalar').select('satirlar').limit(1); if (r.error) v.v20Yok = true; }
+  // 024 yapılmadıysa faturadaki irsaliye numaraları saklanamaz
+  if (!v.v8Yok) { const r = await sb.from('faturalar').select('irsaliyeler').limit(1); if (r.error) v.v24Yok = true; }
+  // 026 yapılmadıysa fatura, caride yazılı işe bağlanamaz (tamamı borç yazılır)
+  if (!v.v8Yok) { const r = await sb.from('faturalar').select('is_karsiligi').limit(1); if (r.error) v.v26Yok = true; }
+  // 027 yapılmadıysa personelin SGK durumu ve aylık ücreti saklanamaz
+  if (!v.v9Yok) { const r = await sb.from('isciler').select('sgkli').limit(1); if (r.error) v.v27Yok = true; }
   // 017 yapılmadıysa postalarda etiket, taslak, planlı gönderim sütunları yoktur; posta kutusu bu klasörleri gizler
   if (!v.v6Yok) { const r = await sb.from('postalar').select('etiketler').limit(1); if (r.error) v.v17Yok = true; }
   return v;
 }
 /* İşlem günlüğü (016): canlıda veritabanı tetikleyicisi yazar (islem_gunlugu); deneme modunda aynı biçimde burada tutulur. */
-export const GUNLUKLU = new Set(['cari_hareketleri', 'bordro', 'hakedisler', 'cariler']);
-function gunlukYaz(tablo, islem, eski, yeni) {
-  if (!GUNLUKLU.has(tablo)) return;
+export const GUNLUKLU = new Set(['cari_hareketleri', 'bordro', 'hakedisler', 'cariler', 'sgk_dosyalari', 'santiye_belgeleri', 'butce_kalemleri', 'ay_kapanislari', 'santiye_gunlugu']);
+// 025: silinen kaydı günlüğe yazılan bütün tablolar
+const SIL_GUNLUK = new Set([...GUNLUKLU, 'hesaplar', 'santiyeler', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri']);
+/* Silineni, onunla birlikte silinenlerle geri getirir. gunlukNo: islem_gunlugu.id */
+export async function silineniGetir(gunlukNo) {
+  if (!DENEME) return hata(await sb.rpc('silineni_getir', { gunluk_no: gunlukNo }));
+  const v = yerel(), g = v.islem_gunlugu.find(x => x.id === gunlukNo), l = v.islem_gunlugu.filter(x => x.islem === 'sil' && x.zaman === g.zaman && !v[x.tablo].some(r => r.id === x.kayit_id));
+  for (const x of l) { kapaliAyKoru(x.tablo, x.eski); v[x.tablo].push(structuredClone(x.eski)); }
+  yaz(); return { [g.tablo]: l.length };
+}
+// Deneme modunda 019'daki kapalı ay kilidinin karşılığı (canlıda veritabanı tetikleyicisi korur)
+function kapaliAyKoru(tablo, ...satirlar) {
+  const k = tablo === 'cari_hareketleri' && satirlar.find(h => h && kapaliMi(yerel().ay_kapanislari, h.santiye_id, h.tarih));
+  if (k) throw new Error(`${String(k.tarih).slice(0, 7)} ayı bu şantiyede kapatılmış. Değiştirmek için önce Ay kapanışı sekmesinden ayı yeniden açın.`);
+}
+function gunlukYaz(tablo, islem, eski, yeni, zaman = new Date().toISOString()) {
+  if (!(islem === 'sil' ? SIL_GUNLUK : GUNLUKLU).has(tablo)) return;
   const v = yerel(); v.islem_gunlugu ||= [];
   const alanlar = islem === 'guncelle' ? Object.keys(yeni).filter(a => JSON.stringify(yeni[a] ?? null) !== JSON.stringify(eski[a] ?? null)).sort() : null;
   if (islem === 'guncelle' && !alanlar.length) return;
-  v.islem_gunlugu.push({ id: (v.islem_gunlugu.at(-1)?.id || 0) + 1, zaman: new Date().toISOString(), tablo, kayit_id: (yeni || eski).id, islem, alanlar, eski: eski ? structuredClone(eski) : null, yeni: yeni ? structuredClone(yeni) : null });
+  v.islem_gunlugu.push({ id: (v.islem_gunlugu.at(-1)?.id || 0) + 1, zaman, tablo, kayit_id: (yeni || eski).id, islem, alanlar, eski: eski ? structuredClone(eski) : null, yeni: yeni ? structuredClone(yeni) : null });
   if (v.islem_gunlugu.length > 5000) v.islem_gunlugu.splice(0, v.islem_gunlugu.length - 5000);
 }
 /* Günlükten okuma: { tablo, kayitIdler, limit } → en yeni önce */
-export async function gunlukOku({ tablo, kayitIdler, limit = 200 } = {}) {
+export async function gunlukOku({ tablo, kayitIdler, islem, limit = 200 } = {}) {
   if (DENEME) {
     let l = [...(yerel().islem_gunlugu || [])];
     if (tablo) l = l.filter(g => [].concat(tablo).includes(g.tablo));
+    if (islem) l = l.filter(g => g.islem === islem);
     if (kayitIdler) { const k = new Set(kayitIdler); l = l.filter(g => k.has(g.kayit_id)); }
     return structuredClone(l.reverse().slice(0, limit));
   }
   let q = sb.from('islem_gunlugu').select('*');
   if (tablo) q = q.in('tablo', [].concat(tablo));
+  if (islem) q = q.eq('islem', islem);
   if (kayitIdler) q = q.in('kayit_id', kayitIdler.slice(0, 300));
   return hata(await q.order('zaman', { ascending: false }).order('id', { ascending: false }).limit(limit));
 }
@@ -104,10 +134,19 @@ export async function tabloOku(tablo) {
   const out = [];
   for (let i = 0; ; i += 1000) { const p = hata(await sb.from(tablo).select('*').order('id').range(i, i + 999)); out.push(...p); if (p.length < 1000) return out; }
 }
+/* Yerel asistanın okuması; q js/asistan.js sorguDogrula çıktısıdır. Sahip denetimi veritabanındadır (RLS). */
+export async function sorguOku(q) {
+  if (DENEME) return bellekOku(yerel(), q);
+  let s = sb.from(q.tablo).select(q.alanlar.length ? q.alanlar.join(',') : '*');
+  for (const [a, op, d] of q.filtre) s = s[op](a, d);
+  if (q.sirala) s = s.order(q.sirala.replace(/^-/, ''), { ascending: !q.sirala.startsWith('-') });
+  return (hata(await s.limit(q.sinir)) || []).map(({ user_id, ...x }) => x);
+}
 export async function ekle(tablo, satirlar) {
   const dizi = [].concat(satirlar);
   if (!dizi.length) return [];
   if (DENEME) {
+    kapaliAyKoru(tablo, ...dizi);
     const y = dizi.map(s => ({ id: crypto.randomUUID(), ...(SAATLI.has(tablo) ? { olusturma: new Date().toISOString() } : {}), ...s }));
     yerel()[tablo].push(...y); for (const r of y) gunlukYaz(tablo, 'ekle', null, r); yaz(); return y;
   }
@@ -116,12 +155,20 @@ export async function ekle(tablo, satirlar) {
   return out;
 }
 export async function guncelle(tablo, id, alanlar) {
-  if (DENEME) { const r = yerel()[tablo].find(x => x.id === id); const eski = structuredClone(r); Object.assign(r, alanlar); gunlukYaz(tablo, 'guncelle', eski, r); yaz(); return; }
+  if (DENEME) { const r = yerel()[tablo].find(x => x.id === id); const eski = structuredClone(r); if (KORUNAN.some(a => a in alanlar && String(alanlar[a]) !== String(r[a]))) kapaliAyKoru(tablo, r, { ...r, ...alanlar }); Object.assign(r, alanlar); gunlukYaz(tablo, 'guncelle', eski, r); yaz(); return; }
   hata(await sb.from(tablo).update(alanlar).eq('id', id));
+}
+/* Aynı değişikliği birçok kayda yazar: yüzlerce satır için yüzlerce istek yerine birkaç istek */
+export async function topluGuncelle(tablo, idler, alanlar) {
+  if (DENEME) { for (const id of idler) await guncelle(tablo, id, alanlar); return; }
+  for (let i = 0; i < idler.length; i += 150) hata(await sb.from(tablo).update(alanlar).in('id', idler.slice(i, i + 150)));
 }
 export async function sil(tablo, id) {
   if (DENEME) {
     const v = yerel();
+    const once = [...SIL_GUNLUK].map(t => [t, v[t] || []]);
+    kapaliAyKoru(tablo, v[tablo].find(x => x.id === id));
+    if (tablo === 'santiyeler' && [...V19].some(t => (v[t] || []).some(x => x.santiye_id === id))) throw new Error('Bu şantiyenin bütçesi, kapanışı veya günlüğü var; önce onları silin.');
     if (tablo === 'hesaplar') {
       if (v.para_hareketleri.some(x => x.hesap_id === id)) throw new Error('Bu karta bağlı para hareketleri var. Önce onları silin veya kartı pasif yapın.');
       for (const t of ['ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri']) v[t] = v[t].filter(x => x.hesap_id !== id);
@@ -132,18 +179,25 @@ export async function sil(tablo, id) {
       const b = v.belgeler.find(x => x.id === id);
       for (const h of v.para_hareketleri) if (h.belge_id === id) h.belge_id = null;
       for (const g of v.gelen_kutusu) if (g.belge_id === id) g.belge_id = null;
+      for (const g of v.santiye_belgeleri || []) if (g.belge_id === id) g.belge_id = null;
       if (b) await dosyaSil(b.yol);
     }
     if (tablo === 'santiyeler' && v.cari_hareketleri.some(x => x.santiye_id === id)) throw new Error('Bu şantiyede cari hareketi var; önce onları silin.');
+    if (tablo === 'santiyeler' && [...(v.sgk_dosyalari || []), ...(v.santiye_belgeleri || [])].some(x => x.santiye_id === id)) throw new Error('Bu şantiyenin SGK dosyası veya belgesi var; önce onları silin.');
+    if (tablo === 'sgk_dosyalari' && (v.santiye_belgeleri || []).some(x => x.sgk_dosya_id === id)) throw new Error('Bu SGK dosyasına bağlı belgeler var; önce onları silin.');
+    if (tablo === 'cariler') for (const g of v.santiye_belgeleri || []) if (g.cari_id === id) g.cari_id = null;
     if (tablo === 'cariler' && v.cari_hareketleri.some(x => x.cari_id === id)) throw new Error('Bu cariye ait hareket var; önce onları silin.');
     if (tablo === 'santiyeler' && [...(v.puantaj || []), ...(v.yemek_kayitlari || [])].some(x => x.santiye_id === id)) throw new Error('Bu şantiyede puantaj veya yemek kaydı var; önce onları silin.');
     if (tablo === 'isciler' && (v.puantaj || []).some(x => x.isci_id === id)) throw new Error('Bu işçinin puantajı var; silmek yerine pasif yapın.');
     if (tablo === 'santiyeler') for (const i of v.isciler || []) if (i.santiye_id === id) i.santiye_id = null;
     if (tablo === 'cariler') for (const y of v.yemek_kayitlari || []) if (y.cari_id === id) y.cari_id = null;
-    if (tablo === 'cari_hareketleri') for (const f of v.faturalar || []) if (v.cari_hareketleri.some(h => h.id === id && h.fatura_id === f.id)) f.durum = 'dosya';
+    if (tablo === 'cari_hareketleri') for (const f of v.faturalar || []) if (v.cari_hareketleri.some(h => h.id === id && h.fatura_id === f.id) && !v.cari_hareketleri.some(h => h.id !== id && h.fatura_id === f.id)) f.durum = 'dosya';
     if (tablo === 'para_hareketleri') for (const g of v.gelen_kutusu) if (g.hareket_id === id) g.hareket_id = null;
-    const silinen = v[tablo].find(x => x.id === id); if (silinen) gunlukYaz(tablo, 'sil', silinen, null);
     v[tablo] = v[tablo].filter(x => x.id !== id);
+    if (tablo === 'daireler') v.taksitler = v.taksitler.filter(x => x.daire_id !== id);
+    if (tablo === 'abonelikler') v.abonelik_odemeleri = v.abonelik_odemeleri.filter(x => x.abonelik_id !== id);
+    const zaman = new Date().toISOString();   // birlikte silinenler aynı zamanla yazılır (canlıda 025 tetikleyicisi)
+    for (const [t, l] of once) if (l !== v[t]) { const duran = new Set((v[t] || []).map(x => x.id)); for (const x of l) if (!duran.has(x.id)) gunlukYaz(t, 'sil', x, null, zaman); }
     yaz(); return;
   }
   let yol = null;
@@ -176,8 +230,25 @@ export async function dosyaSil(yol) {
   const r = await sb.storage.from('belgeler').remove([yol]);
   if (r.error) throw new Error('Dosya silinemedi: ' + r.error.message);
 }
-// Yedekten geri yükleme: aynı kimlikli satır varsa dokunmaz, olmayanı ekler
+/* Yedekten gelen belge dosyalarını yerine koyar; duran dosyaya dokunmaz. dosyalar: Map(yol → Uint8Array). Dönüş: { konan, duran, olmayan: [ad] } */
+export async function dosyalariGeriKoy(belgeler, dosyalar, ilerleme = () => {}) {
+  const s = { konan: 0, duran: 0, olmayan: [] };
+  for (const [i, b] of belgeler.entries()) {
+    ilerleme(i + 1, belgeler.length);
+    if (await dosyaOku(b.yol).then(() => true, () => false)) { s.duran++; continue; }
+    const v = dosyalar.get(b.yol);
+    if (!v) { s.olmayan.push(b.ad); continue; }
+    try { await dosyaYaz(b.yol, new Blob([v], { type: b.tur || '' })); s.konan++; } catch { s.olmayan.push(b.ad); }
+  }
+  return s;
+}
+// Yedekten geri yükleme: var olan satıra dokunmaz, olmayanı ekler. Canlıda tek işlemdir (023): bir satır bile yazılamazsa hiçbiri yazılmaz.
 export async function geriYukle(yedek) {
+  if (!DENEME) {
+    const r = await sb.rpc('yedek_geri_yukle', { yedek: Object.fromEntries(TABLOLAR.map(t => [t, yedek[t] || []])) });
+    if (r.error && /PGRST202|42883|schema cache/.test(`${r.error.code} ${r.error.message}`)) throw new Error("Geri yükleme için Supabase SQL Editor'de supabase/migrations/023_yedek.sql bir kez çalıştırılmalı.");
+    return Object.values(hata(r)).reduce((a, b) => a + b, 0);
+  }
   const mevcut = await hepsiniOku(); let sayi = 0;
   for (const t of TABLOLAR) {
     const var_ = new Set(mevcut[t].map(x => x.id));

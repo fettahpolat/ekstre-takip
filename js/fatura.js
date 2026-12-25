@@ -1,6 +1,6 @@
 /* e-Fatura (UBL-TR) okuma ve EDM toplu indirme paketini eşleştirme. Saf fonksiyonlar; dosyalar tarayıcıda açılır, dışarı gönderilmez.
    Akış: arsivAc (ZIP/RAR, iç içe bir kat) → paketCoz (XML'leri oku, PDF'leri eşleştir) → eslestir (mevcut fatura satırı, cari ve şantiye önerisi)
-   → Fettah şantiye/cariyi seçip onaylar → cariHareketi (cariye yazılacak satır). */
+   → Fettah şantiye/cariyi seçip onaylar → faturaHareketleri (cariye yazılacak satır). */
 import { zipOku } from './zip.js';
 
 const SINIR = { dosya: 3000, tek: 50 * 1024 * 1024, toplam: 300 * 1024 * 1024 };
@@ -60,6 +60,28 @@ function taraf(xml) {
 }
 const tutar = (xml, ad) => { const v = deger(xml || '', ad); return v == null || v === '' ? null : tl2(kurus(v)); };
 
+/* Vergi ayrımı. KDV yalnız 0015 kodlu vergidir; elektrik ve telefon faturasındaki öteki vergiler (4071, 4080 ...) indirilemez, ayrı tutulur.
+   Kod yazılmamış eski XML'de vergi toplamı KDV sayılır. Tevkifat WithholdingTaxTotal'dadır. */
+function vergiAyir(govde) {
+  const alt = bloklar(govde, 'TaxTotal').flatMap(t => bloklar(t, 'TaxSubtotal')).map(x => ({ kod: deger(x, 'TaxTypeCode'), oran: deger(x, 'Percent'), matrah: tutar(x, 'TaxableAmount'), vergi: tutar(x, 'TaxAmount') || 0 }));
+  const tevkifat = tl2(bloklar(govde, 'WithholdingTaxTotal').reduce((t, x) => t + kurus(deger(x, 'TaxAmount')), 0));
+  const ilk = blok(govde, 'TaxTotal');
+  if (!alt.some(x => x.kod)) return { kdv: ilk ? tutar(ilk, 'TaxAmount') : null, diger_vergi: 0, tevkifat, kdv_dagilim: null };
+  const m = new Map(); let kdv = 0, diger = 0;
+  for (const x of alt) {
+    if (x.kod !== '0015') { diger += kurus(x.vergi); continue; }
+    kdv += kurus(x.vergi);
+    const oran = x.oran != null && x.oran !== '' ? Number(x.oran) : x.matrah ? Math.round(x.vergi / x.matrah * 100) : 0, g = m.get(oran) || { oran, matrah: 0, kdv: 0 };
+    g.matrah += kurus(x.matrah); g.kdv += kurus(x.vergi); m.set(oran, g);
+  }
+  return { kdv: tl2(kdv), diger_vergi: tl2(diger), tevkifat, kdv_dagilim: [...m.values()].map(g => ({ oran: g.oran, matrah: tl2(g.matrah), kdv: tl2(g.kdv) })) };
+}
+const BIRIM = { C62: 'adet', NIU: 'adet', EA: 'adet', KGM: 'kg', TNE: 'ton', MTQ: 'm³', MTK: 'm²', MTR: 'm', LM: 'mtül', LTR: 'lt', KWH: 'kWh', BG: 'torba', PA: 'paket', PK: 'paket', SET: 'takım', DAY: 'gün', HUR: 'saat', MON: 'ay' };
+const satirlariOku = xml => bloklar(xml, 'InvoiceLine').slice(0, 300).map(x => {
+  const kod = ozellik(x, 'InvoicedQuantity', 'unitCode') || '';
+  return { ad: (deger(blok(x, 'Item') || '', 'Name') || '').slice(0, 200), miktar: Number(deger(x, 'InvoicedQuantity') || 0), birim: BIRIM[kod] || kod, birim_fiyat: Number(deger(blok(x, 'Price') || '', 'PriceAmount') || 0), tutar: tutar(x, 'LineExtensionAmount') || 0 };
+}).filter(s => s.ad);
+
 /* Döner: { fatura_no, ettn, tarih, tip, profil, para_birimi, satici{vkn,unvan}, alici{vkn,unvan}, matrah, kdv, toplam, odenecek, gomulu_pdf: Uint8Array|null } veya null */
 export function ublOku(metin) {
   let xml = String(metin || '').replace(/^﻿/, '');
@@ -67,7 +89,6 @@ export function ublOku(metin) {
   xml = xml.replace(new RegExp(`${etiket('UBLExtensions')}[\\s\\S]*?${kapanis('UBLExtensions')}`), '');   // imza bloğundaki kimlikler karışmasın
   const govde = xml.split(new RegExp(etiket('InvoiceLine')))[0];   // satırlardaki ID/TaxTotal karışmasın
   const lmt = blok(govde, 'LegalMonetaryTotal');
-  const vergi = blok(govde, 'TaxTotal');
   let gomulu = null;
   for (const r of bloklar(govde, 'AdditionalDocumentReference')) {
     const nesne = /<(?:[\w.-]+:)?EmbeddedDocumentBinaryObject([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?EmbeddedDocumentBinaryObject>/.exec(r);
@@ -79,13 +100,13 @@ export function ublOku(metin) {
       if (gomulu) break;
     }
   }
-  const kdv = vergi ? tutar(vergi, 'TaxAmount') : null;
   return {
     fatura_no: deger(govde, 'ID'), ettn: (deger(govde, 'UUID') || '').toLowerCase() || null, tarih: deger(govde, 'IssueDate'),
     tip: deger(govde, 'InvoiceTypeCode'), profil: deger(govde, 'ProfileID'), para_birimi: deger(govde, 'DocumentCurrencyCode') || 'TRY',
     satici: taraf(blok(govde, 'AccountingSupplierParty')), alici: taraf(blok(govde, 'AccountingCustomerParty')),
-    matrah: tutar(lmt, 'TaxExclusiveAmount') ?? tutar(lmt, 'LineExtensionAmount'), kdv,
+    matrah: tutar(lmt, 'TaxExclusiveAmount') ?? tutar(lmt, 'LineExtensionAmount'), ...vergiAyir(govde), satirlar: satirlariOku(xml),
     toplam: tutar(lmt, 'TaxInclusiveAmount'), odenecek: tutar(lmt, 'PayableAmount') ?? tutar(lmt, 'TaxInclusiveAmount'),
+    irsaliyeler: [...new Set(bloklar(xml, 'DespatchDocumentReference').map(x => (deger(x, 'ID') || '').trim().slice(0, 40)).filter(Boolean))].slice(0, 200),
     gomulu_pdf: gomulu,
   };
 }
@@ -134,10 +155,10 @@ const sadeAd = s => String(s || '').toLocaleLowerCase('tr').replace(/[.,]/g, ' '
    Öneri yalnız ön doldurmadır; şantiye ve cariyi Fettah seçer. */
 export function eslestir({ paket, vkn, faturalar = [], cariler = [], cari_hareketleri = [] }) {
   return paket.faturalar.map(f => {
-    const yon = f.satici.vkn && f.satici.vkn === vkn ? 'giden' : f.alici.vkn && f.alici.vkn === vkn ? 'gelen' : null;
+    const yon = f.yon ? f.yon : f.satici.vkn && f.satici.vkn === vkn ? 'giden' : f.alici.vkn && f.alici.vkn === vkn ? 'gelen' : null;
     const karsi = yon === 'giden' ? f.alici : f.satici;
     const kayit = faturalar.find(x => (f.ettn && x.ettn && String(x.ettn).toLowerCase() === f.ettn) || (x.fatura_no === f.fatura_no && (!yon || x.yon === yon))) || null;
-    const cari = (karsi.vkn && cariler.find(c => c.vkn === karsi.vkn)) || cariler.find(c => sadeAd(c.ad) && sadeAd(c.ad) === sadeAd(karsi.unvan)) || null;
+    const cari = (kayit?.cari_id && cariler.find(c => c.id === kayit.cari_id)) || (karsi.vkn && cariler.find(c => c.vkn === karsi.vkn)) || cariler.find(c => sadeAd(c.ad) && sadeAd(c.ad) === sadeAd(karsi.unvan)) || null;
     // Şantiye önerisi: bu carinin/vergi numarasının son işlenen faturası
     const onceki = faturalar.filter(x => x.durum === 'islendi' && x.santiye_id && ((cari && x.cari_id === cari.id) || (karsi.vkn && x.karsi_vkn === karsi.vkn)))
       .sort((a, b) => String(b.tarih || '').localeCompare(String(a.tarih || '')))[0];
@@ -145,29 +166,39 @@ export function eslestir({ paket, vkn, faturalar = [], cariler = [], cari_hareke
     const uyarilar = [];
     if (!yon) uyarilar.push('Faturanın iki tarafında da şirketin vergi numarası yok; bu paket başka bir firmaya ait olabilir.');
     if (f.para_birimi && f.para_birimi !== 'TRY') uyarilar.push(`Para birimi ${f.para_birimi}: tutar TL'ye çevrilmeden yazılmaz.`);
+    if (f.pdften && !f.tutarli) uyarilar.push("PDF'teki matrah, KDV ve ödenecek birbirini tutmuyor; bu faturanın XML'ini yükleyin.");
+    if (f.pdften && !f.tarih) uyarilar.push('Fatura tarihi okunamadı.');
     if (!(f.odenecek > 0)) uyarilar.push('Ödenecek tutar okunamadı.');
     if (kayit?.durum === 'islendi') uyarilar.push('Bu fatura daha önce cariye işlenmiş.');
     return {
       fatura: f, yon, karsi, kayit, cari_oneri: cari ? { id: cari.id, ad: cari.ad } : { id: null, ad: karsi.unvan || '' },
-      santiye_oneri: onceki?.santiye_id || sonHareket?.santiye_id || null, uyarilar,
-      hazir: !!yon && f.para_birimi === 'TRY' && f.odenecek > 0 && kayit?.durum !== 'islendi',
+      santiye_oneri: kayit?.santiye_id || cari?.varsayilan_santiye_id || onceki?.santiye_id || sonHareket?.santiye_id || null, uyarilar,
+      hazir: !!yon && f.para_birimi === 'TRY' && f.odenecek > 0 && (!f.pdften || (f.tutarli && !!f.tarih)) && kayit?.durum !== 'islendi',
     };
   });
 }
 
-/* Cariye yazılacak satır. Gelen fatura: cariye borç (cari alacaklı). Giden fatura: satış (cari bize borçlu). */
-export function cariHareketi(s, { santiye_id, cari_id, fatura_id }) {
-  const f = s.fatura;
-  return { santiye_id, cari_id, fatura_id, tarih: f.tarih, tur: s.yon === 'giden' ? 'satis' : 'borc', tutar: f.odenecek,
-    aciklama: `${s.yon === 'giden' ? 'Satış faturası' : 'Fatura'} ${f.fatura_no}${f.tip && f.tip !== 'SATIS' ? ` (${f.tip})` : ''}`,
-    ek: {} };
+/* Cariye yazılacak satırlar. Gelen fatura: cariye borç (cari alacaklı). Giden fatura: satış (cari bize borçlu). paylar: [{ santiye_id, tutar }], toplamı faturaya kuruşu kuruşuna eşit olmalı. */
+export function faturaHareketleri(f, { cari_id, paylar = [] }) {
+  const kurus = v => Math.round(Number(v || 0) * 100), hata = m => { throw new Error(m); };
+  if (f.para_birimi && f.para_birimi !== 'TRY') hata(`Para birimi ${f.para_birimi}; TL'ye çevrilmeden cariye yazılmaz.`);
+  if (!(f.odenecek > 0)) hata('Faturanın ödenecek tutarı yok.');
+  if (!f.tarih) hata('Fatura tarihi yok.');
+  if (!cari_id) hata('Cari seçin.');
+  if (!paylar.length || paylar.some(p => !p.santiye_id)) hata('Şantiye seçin.');
+  if (new Set(paylar.map(p => p.santiye_id)).size !== paylar.length) hata('Aynı şantiye iki kez yazılmış.');
+  if (paylar.some(p => !(p.tutar > 0))) hata('Şantiye payı sıfırdan büyük olmalı.');
+  if (paylar.reduce((t, p) => t + kurus(p.tutar), 0) !== kurus(f.odenecek)) hata('Şantiye paylarının toplamı faturanın ödenecek tutarına eşit değil.');
+  return paylar.map(p => ({ santiye_id: p.santiye_id, cari_id, fatura_id: f.id, tarih: f.tarih, tur: f.yon === 'giden' ? 'satis' : 'borc', tutar: p.tutar,
+    aciklama: `${f.yon === 'giden' ? 'Satış faturası' : 'Fatura'} ${f.fatura_no}${f.tip && f.tip !== 'SATIS' ? ` (${f.tip})` : ''}${paylar.length > 1 ? ' · şantiye payı' : ''}`, ek: {} }));
 }
 
 /* faturalar tablosuna yazılacak alanlar (XML'den) */
-export function faturaAlanlari(s) {
+export function faturaAlanlari(s, { derin = true, irsaliye = true } = {}) {
   const f = s.fatura;
   return { yon: s.yon, fatura_no: f.fatura_no, ettn: f.ettn, tarih: f.tarih, karsi_vkn: s.karsi.vkn, karsi_unvan: s.karsi.unvan, tip: f.tip,
-    para_birimi: f.para_birimi, matrah: f.matrah, kdv: f.kdv, toplam: f.toplam, odenecek: f.odenecek };
+    para_birimi: f.para_birimi, matrah: f.matrah, kdv: f.kdv, toplam: f.toplam, odenecek: f.odenecek,
+    ...(derin ? { tevkifat: f.tevkifat, diger_vergi: f.diger_vergi, kdv_dagilim: f.kdv_dagilim, satirlar: f.satirlar } : {}), ...(irsaliye ? { irsaliyeler: f.irsaliyeler || [] } : {}) };
 }
 
 /* Dosyası yüklenmemiş fatura bildirimleri, aya göre: [{ ay: '2026-11', adet, gelen, giden }] (yeniden eskiye) */

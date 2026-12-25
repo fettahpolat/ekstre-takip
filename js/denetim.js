@@ -2,6 +2,9 @@
    panelde, Supabase "asistan" fonksiyonunda (her sabah Telegram raporu) ve yapay zekâ asistanının aracı olarak çalışır.
    Bulgu: { seviye: 'yuksek'|'orta'|'bilgi', konu, baslik, ayrinti, sayfa } */
 
+import { miktarFarki } from './irsaliye.js';
+import { MEVZUAT, nakitAsimlari, tevkifatKontrol, ciftBorcSuphesi } from './resmi.js';
+
 const gun = t => Math.floor(Date.parse(String(t).slice(0, 10) + 'T00:00:00Z') / 864e5);
 const isoGun = g => new Date(g * 864e5).toISOString().slice(0, 10);
 const kurus = v => Math.round(Number(v || 0) * 100);
@@ -15,6 +18,23 @@ export function sonKesim(kesimGunu, bugun) {
   const bu = ay(y, m);
   if (d >= Math.min(kesimGunu, new Date(Date.UTC(y, m, 0)).getUTCDate())) return bu;
   return m === 1 ? ay(y - 1, 12) : ay(y, m - 1);
+}
+
+/* Hakedişte üç şüphe: sözleşme bedelini aşan toplam, iki kez yazılmış olabilecek metraj, aynı işte değişen birim fiyat. Tutarlar kuruştur.
+   Aşım yalnız süren sözleşmede ve carinin bütün bedelleri biliniyorsa bakılır; şantiyesi yazılmamış sözleşme carinin bütün şantiyelerini kapsar.
+   Götürü işte metraj hep 1 olduğu için tekrar ve fiyat karşılaştırılmaz. */
+export function hakedisSuphesi(hakedisler, sozlesmeler) {
+  const grupla = (l, anahtar) => { const m = new Map(); for (const x of l) { const a = JSON.stringify(anahtar(x)); if (!m.has(a)) m.set(a, []); m.get(a).push(x); } return [...m.values()]; };
+  const sirali = [...hakedisler].sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))), olculen = sirali.filter(h => h.birim !== 'goturu');
+  const soz = sozlesmeler.filter(s => s.durum !== 'iptal' && s.cari_id), genel = new Set(soz.filter(s => !s.santiye_id).map(s => s.cari_id));
+  const yer = x => [x.cari_id, genel.has(x.cari_id) ? '' : x.santiye_id];
+  const asim = grupla(sirali, yer).map(l => {
+    const s = soz.filter(x => JSON.stringify(yer(x)) === JSON.stringify(yer(l[0]))), bedel = s.reduce((t, x) => t + kurus(x.bedel), 0);
+    return { kayitlar: l, bedel, yapilan: l.reduce((t, h) => t + Math.round(Number(h.metraj || 0) * kurus(h.birim_fiyat)), 0), gecerli: s.some(x => (x.durum || 'aktif') === 'aktif') && s.every(x => kurus(x.bedel) > 0) };
+  }).filter(x => x.gecerli && x.yapilan > x.bedel).map(({ gecerli, ...x }) => x);
+  const is = h => [h.santiye_id, h.cari_id, sade(h.kalem), h.birim];
+  return { asim, tekrar: grupla(olculen, h => [...is(h), sade(h.blok), Number(h.metraj)]).filter(l => l.length > 1),
+    fiyat: grupla(olculen, is).filter(l => new Set(l.map(h => kurus(h.birim_fiyat))).size > 1) };
 }
 
 export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
@@ -63,7 +83,7 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   for (const [a, k] of cari) if (k < -100) {
     const [s, c] = a.split('|');
     const sa = (v.santiyeler || []).find(x => x.id === s)?.ad || '?', ca = (v.cariler || []).find(x => x.id === c)?.ad || '?';
-    ekle('orta', 'cari', `${ca} (${sa}): işten ${tl(-k)} fazla ödenmiş görünüyor`, 'İş/mal kaydı eksik girilmiş olabilir veya fazla ödeme yapılmış.', 'santiyeler');
+    ekle('orta', 'cari', `${ca} (${sa}): işten ${tl(-k)} fazla ödenmiş görünüyor`, 'İş/mal kaydı eksik girilmiş olabilir veya fazla ödeme yapılmış.', 'cariler');
   }
   // 7) Belgesiz para hareketleri (son 30 gün)
   const belgesiz = (v.para_hareketleri || []).filter(h => !h.belge_id && h.nasil !== 'nakit' && bg - gun(h.tarih) <= 30);
@@ -118,13 +138,13 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   if (virman.size) ekle('bilgi', 'virman', `Son 30 günde ${virman.size} kişi Germba adına ödeme yaptı`,
     [...virman].map(([k, t]) => `${k}: ${tl(t)}`).join(' | ') + '. Bu tutarlar kişiye iade edilecek (virman). Ortak gider sayfasında toplamı görünür.', 'ortakGider');
 
-  // 13) Taşeron ekibinin geçen ayki yevmiyesi puantajda var ama cariye işlenmemiş
-  const ekip = new Map((v.isciler || []).filter(i => i.cari_id).map(i => [i.id, i.cari_id]));
+  // 13) Personelin veya yevmiyeli taşeron ekibinin geçen ayki yevmiyesi puantajda var ama cariye işlenmemiş (götürü taşeronun ekibi hakedişin içindedir)
+  const ekip = new Map((v.isciler || []).filter(i => { const c = (v.cariler || []).find(x => x.id === i.cari_id); return i.cari_id && !(c?.tur === 'taseron' && c.calisma !== 'yevmiye'); }).map(i => [i.id, i.cari_id]));
   if (ekip.size) {
     const gecen = (() => { const [y, m] = bugun.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
     const grup = new Set(puantaj.filter(p => ekip.has(p.isci_id) && String(p.tarih).startsWith(gecen)).map(p => `yevmiye:${p.santiye_id}:${ekip.get(p.isci_id)}:${gecen}`));
     const yok = [...grup].filter(k => !(v.cari_hareketleri || []).some(h => h.kaynak === k));
-    if (yok.length) ekle('orta', 'yevmiye', `${yok.length} taşeronun ${gecen} yevmiyesi cariye işlenmedi`, 'Taşeron hakediş sayfasındaki "Yevmiyeyi cariye işle" bölümünden tek tuşla işleyin.', 'taseron');
+    if (yok.length) ekle('orta', 'yevmiye', `${yok.length} carinin ${gecen} yevmiyesi işlenmedi`, 'Bize bağlı personeli Personel ay sonu, yevmiyeli taşeronu Taşeron hakediş ve yevmiye sayfasından işleyin.', 'personel');
   }
 
   // 14) Son 30 günün ortak giderlerinde fatura türü (resmi / gayri resmi / slip) boş; KDV listesi ve resmi raporlar için gerekli
@@ -195,7 +215,73 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
     ucretsiz.slice(0, 5).map(h => `${cariAd(h.cari_id)} ${h.donem || tarihYaz(h.tarih)}`).join(' | ') + '. Ücret girilmezse carinin alacağı eksik görünür.', 'yevmiye');
   const eskiTarih = (v.cari_hareketleri || []).filter(h => h.tarih && h.tarih < '2000-01-01');
   if (eskiTarih.length) ekle('yuksek', 'defter', `${eskiTarih.length} cari satırının tarihi yanlış (2000 öncesi)`,
-    eskiTarih.slice(0, 5).map(h => `${cariAd(h.cari_id)} ${tarihYaz(h.tarih)} ${tl(kurus(h.tutar))}`).join(' | ') + '. Excel\'de tarih yazılmadan sayı girilince 1900 yılı çıkar; cari defterinden düzeltin.', 'santiyeler');
+    eskiTarih.slice(0, 5).map(h => `${cariAd(h.cari_id)} ${tarihYaz(h.tarih)} ${tl(kurus(h.tutar))}`).join(' | ') + '. Excel\'de tarih yazılmadan sayı girilince 1900 yılı çıkar; cari defterinden düzeltin.', 'cariler');
+
+  // 24) Şantiye SGK dosyası (018): biten inşaatın ilişiksizlik belgesi, geçerliliği biten belge
+  const santAd = id => (v.santiyeler || []).find(s => s.id === id)?.ad || '?';
+  const iliskisiz = (v.sgk_dosyalari || []).filter(d => d.durum === 'bitti');
+  if (iliskisiz.length) ekle('orta', 'sgk', `${iliskisiz.length} biten inşaatın SGK ilişiksizlik belgesi alınmadı`,
+    iliskisiz.slice(0, 5).map(d => `${santAd(d.santiye_id)}: ${d.ad}`).join(' | ') + '. Şantiyenin SGK dosyası sekmesinden takip edin.', 'santiyeler');
+  const gecerlilik = (v.santiye_belgeleri || []).filter(b => b.gecerlilik && gun(b.gecerlilik) - bg <= 15);
+  if (gecerlilik.length) ekle(gecerlilik.some(b => gun(b.gecerlilik) < bg) ? 'orta' : 'bilgi', 'sgk', `${gecerlilik.length} şantiye belgesinin geçerliliği doldu veya dolmak üzere`,
+    gecerlilik.slice(0, 5).map(b => `${santAd(b.santiye_id)} ${tarihYaz(b.gecerlilik)}`).join(' | ') + '. Belgeyi yenileyip şantiyenin SGK dosyasına yükleyin.', 'santiyeler');
+
+  // 25) Ay kapanışı (019): en az bir ay kapatmış şantiyede, biteli 10 günü geçmiş önceki ay açık kaldıysa
+  const oncekiAy = isoGun(gun(bugun.slice(0, 7) + '-01') - 1).slice(0, 7), kapanis = v.ay_kapanislari || [];
+  const acikAy = Number(bugun.slice(8, 10)) <= 10 ? [] : [...new Set(kapanis.map(k => k.santiye_id))].filter(id => !kapanis.some(k => k.santiye_id === id && k.ay === oncekiAy)
+    && (v.cari_hareketleri || []).some(h => h.santiye_id === id && String(h.tarih).startsWith(oncekiAy)));
+  if (acikAy.length) ekle('bilgi', 'kapanis', `${acikAy.length} şantiyede ${oncekiAy} ayı kapatılmadı`, acikAy.map(santAd).join(', ') + '. Şantiyenin Ay kapanışı sekmesinden eksikleri tamamlayıp kapatın.', 'santiyeler');
+
+  // 26) Cariye işlenmiş faturanın tutarı ile caride yazan tutar tutmuyor (payın biri silinmiş veya tutar elle değişmiş olabilir)
+  const yazilan = new Map();
+  for (const h of v.cari_hareketleri || []) if (h.fatura_id) yazilan.set(h.fatura_id, (yazilan.get(h.fatura_id) || 0) + kurus(h.tutar));
+  const tutmayan = (v.faturalar || []).filter(f => f.durum === 'islendi' && f.odenecek != null && (yazilan.get(f.id) || 0) + kurus(f.is_karsiligi) !== kurus(f.odenecek));
+  if (tutmayan.length) ekle('orta', 'fatura', `${tutmayan.length} faturanın tutarı caridekiyle tutmuyor`,
+    tutmayan.slice(0, 5).map(f => `${f.fatura_no}: fatura ${tl(kurus(f.odenecek))}, caride ${tl(yazilan.get(f.id) || 0)}`).join(' | '), 'faturalar');
+
+  // 28) Aynı mal hem tesellümle hem faturayla borç yazılmış olabilir: cariye yazılan tesellüm, 45 gün içinde aynı firmanın işlenmiş faturası, aralarında bağ yok
+  const cift = (v.tesellum || []).filter(t => t.cariye_yaz && !t.fatura_id && Number(t.tutar) > 0 && (v.faturalar || []).some(f => f.yon === 'gelen' && f.durum === 'islendi' && f.cari_id === t.cari_id && f.tarih && gun(f.tarih) >= gun(t.tarih) && gun(f.tarih) - gun(t.tarih) <= 45));
+  if (cift.length) ekle('orta', 'tesellum', `${cift.length} teslimat hem irsaliyeyle hem faturayla borç yazılmış olabilir`,
+    cift.slice(0, 5).map(t => `${cariAd(t.cari_id)} ${tarihYaz(t.tarih)} ${t.malzeme} ${tl(kurus(t.tutar))}`).join(' | ') + '. Faturası geldiyse Malzeme tesellüm sayfasından faturasını seçin; borç bire iner.', 'tesellum');
+  // 29) Faturadaki miktar sahada teslim alınandan %1'den fazla
+  const eksikMal = (v.faturalar || []).filter(f => f.yon === 'gelen' && f.satirlar?.length).flatMap(f => { const bagli = (v.tesellum || []).filter(t => t.fatura_id === f.id); return bagli.length ? miktarFarki(f, bagli).filter(x => x.yuzde > 1).map(x => ({ f, x })) : []; });
+  if (eksikMal.length) ekle('orta', 'tesellum', `${eksikMal.length} faturada sahada alınandan fazla miktar yazıyor`,
+    eksikMal.slice(0, 5).map(({ f, x }) => `${f.karsi_unvan || cariAd(f.cari_id)} ${f.fatura_no}: faturada ${x.faturada}, sahada ${x.sahada} ${x.birim}`).join(' | ') + '. Eksik irsaliye girilmemişse firmadan fark faturası veya iade isteyin.', 'faturalar');
+
+  // 30) Nakit sınırı: son 30 günde aynı gün aynı kişiyle sınırı aşan nakit; bildirim süresi açıkken acildir
+  const nakit = nakitAsimlari((v.cari_hareketleri || []).filter(h => bg - gun(h.tarih) <= 30), { bugun });
+  if (nakit.length) ekle(nakit.some(x => x.bildirilebilir) ? 'yuksek' : 'orta', 'nakit', `${nakit.length} nakit işlem ${tl(kurus(MEVZUAT.nakitSiniri))} sınırını aşıyor`,
+    nakit.slice(0, 5).map(x => `${x.cari_id ? cariAd(x.cari_id) : x.alan} ${tarihYaz(x.tarih)}: ${tl(kurus(x.toplam))}${x.bildirilebilir ? ` (cezasız bildirim ${tarihYaz(x.bildirimSon)} gününe kadar)` : ''}`).join(' | ') + '. Mali müşavire haber verin; böyle ödemeleri bankadan yapın.', 'resmi');
+  // 31) Taşeronun hakedişi caride yazılıyken faturası da tam borç yazılmış
+  const ciftIs = ciftBorcSuphesi(v.cari_hareketleri || [], v.faturalar || []);
+  if (ciftIs.length) ekle('orta', 'fatura', `${ciftIs.length} taşeron faturası aynı işi ikinci kez borç yazmış olabilir`,
+    ciftIs.slice(0, 5).map(f => `${cariAd(f.cari_id)} ${f.fatura_no}: ${tl(kurus(f.odenecek))}`).join(' | ') + '. Fatura caride yazılı işinse carideki fatura satırını silip Faturalar > Ayrıntı\'dan yeniden işleyin.', 'faturalar');
+  // 32) Tevkifatı unutulmuş olabilecek faturalar (son 60 gün)
+  const tevk = tevkifatKontrol(v.faturalar || [], v.cariler || []).filter(x => x.fatura.tarih && bg - gun(x.fatura.tarih) <= 60);
+  if (tevk.length) ekle('orta', 'fatura', `${tevk.length} faturada KDV tevkifatı görünmüyor`, tevk.slice(0, 5).map(x => `${x.fatura.karsi_unvan || cariAd(x.fatura.cari_id)} ${x.fatura.fatura_no}: ${x.tur} ${x.pay}/10`).join(' | ') + '. Ödemeden önce mali müşavire sorun.', 'resmi');
+  // 33) Yeni yılda eski yılın sınır ve cezaları
+  if (Number(bugun.slice(0, 4)) > MEVZUAT.yil && v.cari_hareketleri?.length) ekle('bilgi', 'mevzuat', `Nakit sınırı ve ceza tutarları ${MEVZUAT.yil} yılına ait`, 'Yeni yılın rakamlarını mali müşavirden alıp güncelletin.', 'resmi');
+
+  // 34) SGK'sız görünen, bize bağlı aktif personel
+  const sgksiz = (v.isciler || []).filter(i => i.aktif !== false && i.sgkli === false);
+  if (sgksiz.length) ekle('bilgi', 'sgk', `${sgksiz.length} çalışan SGK'sız görünüyor`, 'Tespitte kişi başı ceza ve iş kazasında masraf riski var. İşe girişlerini mali müşavirle bildirin.', 'personel');
+
+  // 35-37) Hakediş: sözleşme bedeli aşılmış; aynı metraj iki kez, birim fiyat değişmiş (son kaydı 60 günden yeni olanlar)
+  const hs = hakedisSuphesi(v.hakedisler || [], v.sozlesmeler || []), yeniMi = l => bg - gun(l.at(-1).tarih) <= 60, isAdi = h => `${cariAd(h.cari_id)} ${h.kalem}${h.blok ? ' ' + h.blok : ''}`;
+  if (hs.asim.length) ekle('orta', 'hakedis', `${hs.asim.length} taşeronun hakedişi sözleşme bedelini aştı`,
+    hs.asim.slice(0, 5).map(x => `${cariAd(x.kayitlar[0].cari_id)}: sözleşme ${tl(x.bedel)}, hakediş ${tl(x.yapilan)}, fazlası ${tl(x.yapilan - x.bedel)}`).join(' | ') + '. Ek iş yapıldıysa ek sözleşme girin; yapılmadıysa ödemeden önce hakedişleri kontrol edin.', 'sozlesmeler');
+  const tekrarHk = hs.tekrar.filter(yeniMi);
+  if (tekrarHk.length) ekle('orta', 'hakedis', `${tekrarHk.length} hakediş iki kez yazılmış olabilir`,
+    tekrarHk.slice(0, 5).map(l => `${isAdi(l[0])}: ${Number(l[0].metraj).toLocaleString('tr-TR')} ${l[0].birim}, ${l.slice(-3).map(h => tarihYaz(h.tarih)).join(' ve ')}`).join(' | ') + '. İkisi ayrı yerse blok alanına katı da yazın (örneğin A 2. kat), uyarı kalkar.', 'taseron');
+  const fiyatHk = hs.fiyat.filter(yeniMi);
+  if (fiyatHk.length) ekle('bilgi', 'hakedis', `${fiyatHk.length} işte hakediş birim fiyatı değişmiş`,
+    fiyatHk.slice(0, 5).map(l => { const f = l.map(h => kurus(h.birim_fiyat)), son = f.at(-1), once = f.findLast(x => x !== son); return `${cariAd(l[0].cari_id)} ${l[0].kalem}: ${tl(once)} iken ${tl(son)}`; }).join(' | ') + '. Zam kararlaştırıldıysa sorun yok; değilse sözleşmedeki fiyata bakın.', 'taseron');
+
+  // 27) Yedek: 30 günden uzun süredir (veya hiç) alınmamış. Ayarlar okunmadıysa susar.
+  if (v.ayarlar && (v.cari_hareketleri?.length || v.belgeler?.length || v.faturalar?.length)) {
+    const son = v.ayarlar.find(a => a.anahtar === 'son_yedek')?.deger?.tarih, gecen = son ? bg - gun(son) : null;
+    if (!son || gecen > 30) ekle('orta', 'yedek', son ? `Son yedek ${gecen} gün önce alındı` : 'Henüz yedek alınmadı', 'Ayarlar sayfasında "Tam yedek indir" ile kayıtları ve dosyaları bilgisayarınıza indirin.', 'ayarlar');
+  }
 
   const sira = { yuksek: 0, orta: 1, bilgi: 2 };
   return b.sort((x, y) => sira[x.seviye] - sira[y.seviye]);

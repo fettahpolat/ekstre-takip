@@ -20,7 +20,7 @@ Bu belge, sisteme yeni bir modül ekleyecek kişinin (yazılımcı veya yapay ze
 1. **Tek asıl kayıt.** Para hareketinin asıl kaydı bir yerde tutulur. Cari borcu için asıl kayıt `cari_hareketleri`'dir. Hakediş, asgari bordro, çek, banka dağıtımı gibi kaynaklar cariye **tetikleyiciyle** satır yazar (`kaynak = <tür>:<id>`); bu satırlar arayüzde kilitlidir, kaynağından düzenlenir.
 2. **Hesaplanan değer saklanmaz.** Kalan borç, kümülatif, özet her açılışta satırlardan hesaplanır (Excel'deki `=SUM`, `=E6*F6` formüllerinin karşılığı).
 3. **Kuruşla hesap.** Tutarlar `Math.round(x * 100)` ile tam sayıya çevrilip toplanır; kuruş kaybı olmaz.
-4. **Her değişiklik günlüğe.** `islem_gunlugu` (016): `cari_hareketleri`, `bordro`, `hakedisler`, `cariler` tablolarındaki ekle/değiştir/sil, eski ve yeni değerle, tetikleyiciyle yazılır. Kullanıcı yalnız okuyabilir. Geri alma da yeni bir işlem olarak günlüğe düşer.
+4. **Her değişiklik günlüğe.** `islem_gunlugu` (016): `cari_hareketleri`, `bordro`, `hakedisler`, `cariler`, `sgk_dosyalari`, `santiye_belgeleri`, `butce_kalemleri`, `ay_kapanislari`, `santiye_gunlugu` tablolarındaki ekle/değiştir/sil, eski ve yeni değerle, tetikleyiciyle yazılır. Kullanıcı yalnız okuyabilir. Geri alma da yeni bir işlem olarak günlüğe düşer.
 5. **Gizlilik.** IBAN, TC kimlik, kart, vergi/SGK sicil numarası hiçbir sütuna, nota, teste veya belgeye yazılmaz. Testler yalnız uydurma veriyle yazılır.
 6. **Geriye uyum.** Her geçiş (`supabase/migrations/NNN_*.sql`) ikinci kez çalıştırılabilir, mevcut veriye dokunmaz. Geçiş çalıştırılmadıysa arayüz çökmez: `store.js` `vNNYok` bayrağı koyar, sayfa uyarı gösterip salt okunur kalır.
 7. **Gayri resmi kayıt** kümülatife girer, resmi rapor ve listelere (masraf listesi, fatura) asla girmez.
@@ -40,7 +40,55 @@ Kullanıcı hücreye yazar ─► izgara.js (klavye, yapıştırma, odak)
 ```
 - Bölümler: `odeme` (tur odeme), `is` (tur borc; Yevmiye/Maaş/Metraj/Diğer iş), `harcama` (tur borc, kategori "Harcama"), `asgari` (bordro tablosu).
 - Yeni satır, zorunlu alanlar dolana kadar tarayıcıda **taslak** kalır; dolunca kaydedilir.
+- Satır sırası: varsayılan tarih/ay; elle sıralanırsa `ayarlar` tablosunda `defter_sira:<cari>:<şantiye>:<bölüm>` listesi (`elleSirala`, `siraTasi`). Kayıtlara sıra sütunu eklenmez.
 - Excel'den yapıştırma `yapistirCoz`: başlık satırı varsa sütun adına göre eşler (eş anlamlılar `BASLIK` tablosunda).
+
+## Şantiye çalışma alanı (018)
+- `sayfa = ['santiye', id, sekme]` iken `ciz()` → `kilitUygula()` `kilit` değişkenini o şantiyeye kurar ve sayfa durumlarındaki `santiyeId`'leri eşitler. Sekme düzeni `js/santiye-isler.js` `SEKMELER`'dedir; anahtarlar `SAYFA` ile aynıdır.
+- `git('bordro')` şantiye içindeyken o şantiyenin sekmesine gider; `menudenGit('bordro')` şantiyeden çıkıp toplu görünümü açar.
+- Şantiyeyle ilgili yeni sayfa: şantiye seçicisini `kilit` varken gizleyin, listeyi `kilitUyar` ile süzün, `SEKMELER`'e ekleyin. `form()` içindeki `santiye_id` alanı kilitliyken kendiliğinden gizlenir ve doldurulur.
+
+## Fatura ve mali müşavir ekranları (020)
+`js/musavir-ui.js` ekranları çizer; hesaplar saf dosyalarda: `js/firma.js` (faturaları firmaya göre toplama, genel arama), `js/kdv.js` (aylık ve yıllık KDV, yasal günler), `js/malzeme.js` (fatura satırlarından fiyat). `faturalar.satirlar` ve `kdv_dagilim` jsonb'dir, XML'den dolar, elle yazılmaz. Firmanın gider kalemi cari hareketine kopyalanmaz (ortak gidere karışmasın diye); bütçe onu cariden okur.
+
+## Yedek (023)
+Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkıştırmasız). Geri yükleme canlıda `yedek_geri_yukle(jsonb)` ile tek işlemdir. Yeni tablo eklerken adı hem `js/store.js` `TABLOLAR` hem yeni göçte bu fonksiyonun listesine aynı sırayla girer; `cari_hareketleri` ona yazan tablolardan önce, `ay_kapanislari` en sonda kalır (`tests/yedek.test.mjs`).
+
+## Ödeme listesi
+`js/odeme-listesi.js` (saf): `dagit`, `listeDurumu`. Listeler `ayarlar` içinde `odeme_listeleri` (en yeni başta, 52 liste). Ödeme kaydı üretmez; ödenen, cari hareketlerinden okunur.
+
+## Silinenler (025)
+Her silme `islem_gunlugu`'na düşer. `js/silinenler.js` (saf) listeyi, `js/silinenler-ui.js` sayfayı verir; `silineni_getir(no)` aynı anda silinenleri tek işlemde geri yazar (023'teki yükleyiciyi kullanır). Yeni kayıt tablosu eklenirse 025'teki dizi, `js/store.js` `SIL_GUNLUK` ve `TABLO_ADI` birlikte güncellenir.
+
+## Uzun tablolar
+`js/ui.js` `tablo()` 250 satırı geçen listeyi parça parça çizer, `beforeprint` ile hepsini açar. Uzun listelerde satırı `() => [...]` olarak verin; hücreler ancak çizilirken hazırlanır.
+
+## İrsaliye eşleştirme (024)
+`js/fatura-pdf.js` (saf): `faturaPdfOku` XML'siz PDF faturanın metninden numara, taraf ve tutarları okur; matrah + vergi = toplam ve toplam − tevkifat = ödenecek tutmazsa `tutarli: false` döner, tutar yazılmaz ve fatura cariye işlenmez. XML her zaman esastır. `edmBaglantisi` bildirim postasındaki görüntüleme adresini verir (yalnız EDM adresi). Yüzlerce kayda aynı değişiklik için `S.topluGuncelle` kullanılır.
+
+`js/resmi.js` (saf, içe aktarma yapmaz; asistan fonksiyonuna kopyalanır): nakit sınırı, elden ücret, belge farkı, tevkifat ve çift borç denetimi. Yıllık sınır ve cezalar yalnız `MEVZUAT` nesnesindedir; kaynakları `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`. `cariyeYaz`, taşeronun yazılı işi varken karar verilmemiş faturayı reddeder; karar Faturalar > Ayrıntı'da verilir.
+
+`js/personel.js` (saf): personelin ay sonu hesabı, SGK günü önerisi, bordro hazırlama. `isciler.cari_id` cari türüne göre okunur: `personel` ise kişi bize bağlıdır, `taseron` ise o taşeronun ekibidir. `cariler.calisma` boşsa taşeron götürü sayılır. Arayüz `js/personel-ui.js`.
+
+`js/irsaliye.js` (saf, içe aktarma yapmaz; asistan fonksiyonuna kopyalanır): `irsaliyeEsle`, `miktarFarki`. `cariyeYaz` faturayı yazmadan önce aynı numaralı tesellümleri bağlar; bağlanan tesellümün borcunu veritabanı kaldırır.
+
+## Fatura işleme (022)
+Yükleme, listeden toplu işleme ve bölme aynı yoldan geçer: `js/fatura.js` `faturaHareketleri` (saf, denetler) → `js/fatura-islem.js` `cariyeYaz`. Başka yerden `fatura_id`'li cari satırı yazılmaz.
+
+## Patron görünümü (021)
+`js/patron.js` (saf): `yaslandir` (ödeme en eski borçtan düşer), `borcYaslari` (cari, şantiyeler arası netleşir), `aylikOzet`, `kurulumAdimlari`. Ekranlar `js/patron-ui.js`: panelin üst bölümü, borç yaşları, aylık rapor. Yeni tablo yoktur.
+
+## Yönetim ekranları (019)
+- Akış ve hesap kuralları `docs/TASARIM.md`'dedir. Saf hesaplar: `js/butce.js`, `js/nakit.js`, `js/ay-kapanis.js`; ekranlar `js/yonetim-ui.js`, bağlam `yonetimCtx()`.
+- Bütçe, nakit ve icmal sonuçları saklanmaz; yalnız `ay_kapanislari.ozet` kapanış anının fotoğrafıdır ve sonradan değişen ayı bulmaya yarar.
+- `kapali_ay_koru` tetikleyicisi `cari_hareketleri` üzerindedir; hakediş, çek gibi kaynaklar cariye yazdığı için onlar da korunur. `on conflict` ile yazan kaynaklarda kararı güncelleme adımı verir. Deneme modundaki karşılığı `store.js` `kapaliAyKoru`.
+
+## Asistanın modeli: yerel veya çevrimiçi
+- Çekirdek (`js/asistan.js` `sohbet`) tek biçimle çalışır; model dışarıdan `api(istek)` olarak verilir. Kurallar, araçlar ve öneri denetimi iki yolda da aynıdır.
+- Yerel: tarayıcı → `js/yerel-model.js` → bu bilgisayardaki Ollama. Okuma `store.js` `sorguOku` ile, oturum sahibinin yetkisiyle. Sunucu, ev bilgisayarındaki modele ulaşamadığı için bağlantı tarayıcıdadır. Adres `index.html` güvenlik kuralında yalnız `127.0.0.1:11434` olarak açıktır.
+- Çevrimiçi: tarayıcı → Supabase `asistan` fonksiyonu → Claude veya OpenAI uyumlu servis (`openaiIstek`, `openaiCevap`). Anahtar yalnız sunucudadır.
+- Yerel yol çalışmazsa kendiliğinden çevrimiçine geçilmez; ücret ve veri aktarımı kullanıcının seçimidir.
+- Hesabı model yapmaz: `cari_durumu` aracı ve `tutar_toplami` alanı sonucu kuruşla hazır verir.
 
 ## Yeni modül eklerken kontrol listesi
 1. `supabase/migrations/` altında sıradaki numarayla geçiş; RLS `yalniz_sahip`; gerekiyorsa `gunluk` tetikleyicisini yeni tabloya da bağlayın (`016_cari_defter.sql` sonundaki döngü).

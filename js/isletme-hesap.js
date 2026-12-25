@@ -40,6 +40,9 @@ export function kdvAyir(toplam, oran) {
 /* Masraf listesine girebilecek satır: elle girilmiş ortak gider, gayri resmi değil */
 const masrafAdayi = h => h.kategori && GIDER_TURLERI.has(h.tur) && !h.kaynak && h.fatura_turu !== 'gayri_resmi';
 
+/* Ayın KDV'si indirilecek fişleri (fatura değil, oranı girilmiş): [{...h, matrah, kdv, toplam, oran}] */
+export const ayFisleri = (hareketler, ay) => hareketler.filter(h => masrafAdayi(h) && !h.fatura_id && h.kdv_orani != null && String(h.tarih).startsWith(ay)).map(h => ({ ...h, ...kdvAyir(h.tutar, h.kdv_orani), oran: Number(h.kdv_orani) }));
+
 /* Dönemin masraf listesi: KDV oranına göre sayfalar + akaryakıt ayrı. Oranı girilmemiş slip/fiş satırları "eksik" döner. */
 export function masrafListesi(hareketler, { donemKod, santiyeId = '' } = {}) {
   const l = hareketler.filter(h => masrafAdayi(h) && (!santiyeId || h.santiye_id === santiyeId) && onGunDonemi(h.tarih).kod === donemKod);

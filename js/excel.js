@@ -82,6 +82,25 @@ export async function masrafExcel(m, { baslik, dosya, cariAdi, santiyeAdi }) {
   await indir(dosya, await wb.xlsx.writeBuffer(), XLSX);
 }
 
+/* Mali müşavir paketi: ayın KDV özeti, faturaları, fişleri, bordrosu ve vergi / SGK ödemeleri. Gayri resmi kayıt girmez. */
+export async function musavirExcel({ r, yillik, fisler, bordro, vergi, cariAdi, santiyeAdi, ayAdi }) {
+  const wb = new window.ExcelJS.Workbook(), gun = t => (t ? T(String(t).slice(0, 10)) : null);
+  const bilgi = wb.addWorksheet('Bilgi'); bilgi.getColumn(1).width = 34; bilgi.getColumn(2).width = 70; bilgi.getColumn(2).alignment = { horizontal: 'left' };
+  [['Dönem', ayAdi], ['Hesaplanan KDV', r.hesaplanan], ['İndirilecek KDV (fişler dahil)', r.indirilecek], ['Önceki aydan devreden', r.devreden], ['Ödenecek KDV', r.odenecek], ['Sonraki aya devreden', r.sonrakiDevreden], ['KDV 2 (sorumlu sıfatıyla)', r.kdv2],
+    ['Tutarı eksik fatura', r.tutarsiz.length], ['Not', 'Ön hazırlıktır, beyanname yerine geçmez. Tutarı eksik ve dövizli faturalar toplama girmemiştir.']].forEach(x => { const s = bilgi.addRow(x); if (typeof x[1] === 'number' && x[0] !== 'Tutarı eksik fatura') s.getCell(2).numFmt = TL; });
+  bilgi.getColumn(1).font = { bold: true };
+  const fatura = [['Tarih', x => gun(x.tarih || x.bildirim_tarihi), TARIH], ['Fatura no', x => x.fatura_no], ['Firma', x => x.karsi_unvan || ''], ['Vergi no', x => x.karsi_vkn || ''], ['Tür', x => x.tip || ''], ['Şantiye', x => santiyeAdi(x.santiye_id)],
+    ['Matrah', x => x.matrah, TL, 1], ['KDV', x => x.kdv, TL, 1], ['Tevkifat', x => x.tevkifat || 0, TL, 1], ['Diğer vergi', x => x.diger_vergi || 0, TL, 1], ['Toplam', x => x.toplam, TL, 1], ['Ödenecek', x => x.odenecek, TL, 1]];
+  sayfa(wb, 'Gelen faturalar', fatura, r.gelen); sayfa(wb, 'Giden faturalar', fatura, r.giden);
+  sayfa(wb, 'Orana göre', [['Yön', x => x.yon], ['KDV %', x => x.oran], ['Matrah', x => x.matrah, TL, 1], ['KDV', x => x.kdv, TL, 1]], [...r.oranlar.giden.map(o => ({ yon: 'Giden', ...o })), ...r.oranlar.gelen.map(o => ({ yon: 'Gelen ve fiş', ...o }))]);
+  sayfa(wb, 'Fişler', [['Tarih', x => gun(x.tarih), TARIH], ['Belge no', x => x.belge_no || ''], ['Firma', x => cariAdi(x.cari_id)], ['Şantiye', x => santiyeAdi(x.santiye_id)], ['Gider kalemi', x => x.kategori], ['KDV %', x => x.oran], ['Matrah', x => x.matrah, TL, 1], ['KDV', x => x.kdv, TL, 1], ['Toplam', x => x.toplam, TL, 1]], fisler);
+  sayfa(wb, 'Bordro', [['Ad', x => x.ad], ['Şantiye', x => santiyeAdi(x.santiye_id)], ['Taşeron', x => (x.cari_id ? cariAdi(x.cari_id) : '')], ['SGK günü', x => x.sgk_gun, null, 1], ['Asgari ücret', x => x.asgari_tutar, TL, 1], ['SGK primi', x => x.sgk_tutar, TL, 1], ['Durum', x => (x.durum === 'odendi' ? 'Ödendi' : 'Bekliyor')]], bordro);
+  sayfa(wb, 'Vergi ve SGK', [['Tür', x => x.tur], ['Dönem', x => x.donem || ''], ['Son gün', x => gun(x.vade), TARIH], ['Ana tutar', x => x.ana_tutar, TL, 1], ['Gecikme', x => x.gecikme, TL, 1], ['Ödendi', x => (x.odendi ? 'Evet' : 'Hayır')]], vergi);
+  sayfa(wb, 'Tutarı eksik', [['Tarih', x => gun(x.tarih || x.bildirim_tarihi), TARIH], ['Yön', x => (x.yon === 'giden' ? 'Giden' : 'Gelen')], ['Fatura no', x => x.fatura_no], ['Firma', x => x.karsi_unvan || '']], [...r.tutarsiz, ...r.dovizli]);
+  sayfa(wb, 'Yıl', [['Ay', x => x.ay], ['Hesaplanan', x => x.hesaplanan, TL, 1], ['İndirilecek', x => x.indirilecek, TL, 1], ['Devreden', x => x.devreden, TL], ['Ödenecek', x => x.odenecek, TL, 1], ['Sonraki aya', x => x.sonrakiDevreden, TL]], yillik);
+  await indir(`musavir-paketi-${r.ay}.xlsx`, await wb.xlsx.writeBuffer(), XLSX);
+}
+
 /* ---------- Geçmiş kayıtları toplu yükleme ---------- */
 export const SABLON = {
   Ekstreler: ['hesap', 'donem', 'kesim_tarihi', 'son_odeme_tarihi', 'donem_borcu', 'asgari_tutar', 'nakit_tutar', 'faizsiz_tutar', 'gercek_faiz', 'gercek_kkdf', 'gercek_bsmv', 'gercek_ucret', 'aciklama'],
@@ -106,11 +125,30 @@ export function sayiOku(v) {
   if (v === null || v === undefined || v === '') return null;
   if (typeof v === 'number') return v;
   let s = String(v).replace(/TL|₺|\s/g, '');
-  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  if (/^-?\d{1,3}(,\d{3})+\.\d+$/.test(s)) s = s.replace(/,/g, '');   // İngilizce biçim: 1,250.50
+  else if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
   else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   const n = Number(s);
   if (!Number.isFinite(n)) throw new Error(`Sayı okunamadı: ${v}`);
   return n;
+}
+const AYLAR = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
+/* Ay: 2026-11, 11/2026, 11.2026, Kasım 2026 → "2026-11" */
+export function ayOku(v) {
+  const s = String(v ?? '').trim().toLocaleLowerCase('tr'); if (!s) return null;
+  let x, y, m;
+  if ((x = s.match(/^(\d{4})[-./ ](\d{1,2})$/))) [, y, m] = x;
+  else if ((x = s.match(/^(\d{1,2})[-./ ](\d{4})$/))) [, m, y] = x;
+  else if ((x = s.match(/^(\p{L}+)[ -.]*(\d{4})$/u))) { y = x[2]; m = AYLAR.indexOf(x[1]) + 1; }
+  if (!(m >= 1 && m <= 12)) throw new Error(`Ay okunamadı: ${v}. Örnek: 11.2026 veya Kasım 2026.`);
+  return `${y}-${String(m).padStart(2, '0')}`;
+}
+/* Saat: 8:5, 08.30, 0830 → "08:30" */
+export function saatOku(v) {
+  const s = String(v ?? '').trim(); if (!s) return null;
+  const x = s.match(/^(\d{1,2})[:.](\d{1,2})$/) || s.match(/^(\d{1,2})(\d{2})$/);
+  if (!x || x[1] > 23 || x[2] > 59) throw new Error(`Saat okunamadı: ${v}. Örnek: 08:30.`);
+  return `${x[1].padStart(2, '0')}:${x[2].padStart(2, '0')}`;
 }
 export function tarihOku(v) {
   let y, m, d;

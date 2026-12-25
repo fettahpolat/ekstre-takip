@@ -54,6 +54,7 @@ export const VARSAYILAN_ORANLAR = [
   { baslangic: '2025-10-01', sinir1: 25000, sinir2: 150000, k1: [3.50, 3.80], k2: [4.00, 4.30], k3: [4.50, 4.80], nakit: [4.50, 4.80] },
   { baslangic: '2026-01-01', sinir1: 30000, sinir2: 180000, k1: [3.25, 3.55], k2: [3.75, 4.05], k3: [4.25, 4.55], nakit: [4.25, 4.55] },
   { baslangic: '2026-12-01', sinir1: 30000, sinir2: 180000, k1: [3.08, 3.38], k2: [3.58, 3.88], k3: [4.08, 4.38], nakit: [4.08, 4.38] },
+  { baslangic: '2027-01-01', sinir1: 40000, sinir2: 200000, k1: [3.08, 3.38], k2: [3.58, 3.88], k3: [4.08, 4.38], nakit: [4.08, 4.38] },
 ];
 export function oranListesi(kullanici = []) {
   const m = new Map(VARSAYILAN_ORANLAR.map(o => [o.baslangic, o]));

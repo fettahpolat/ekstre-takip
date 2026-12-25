@@ -157,7 +157,19 @@ Gelen postalar her 10 dakikada taranır; tehlikeli olanlar sunucudaki **Karantin
 7. Telegram ayarlıysa karantinaya posta alındığında kısa uyarı gelir.
 
 ### Yapay zekâ asistanı (007 güncellemesi)
-Panelde **Asistan** sayfası: Claude sistemdeki kayıtlara bakarak soruları cevaplar, hataları bulur, düzeltme önerir. Kendi başına kayıt değiştirmez; öneriyi siz "Onayla" deyince panel yazar. Fark ettiği eksikleri "Geliştirme istekleri" listesine yazar; geliştirme Claude projesinde yapılır. Her sabah kurallı denetim raporu Telegram'a gelir.
+Panelde **Asistan** sayfası: yapay zekâ modeli sistemdeki kayıtlara bakarak soruları cevaplar, hataları bulur, düzeltme önerir. Kendi başına kayıt değiştirmez; öneriyi siz "Onayla" deyince panel yazar. Fark ettiği eksikleri "Geliştirme istekleri" listesine yazar; geliştirme Claude projesinde yapılır. Her sabah kurallı denetim raporu Telegram'a gelir.
+**Cevabı kim verir?** Asistan sayfasından seçilir, seçim o tarayıcıda kalır.
+
+| | Bu bilgisayardaki model (varsayılan) | Çevrimiçi model |
+|---|---|---|
+| Ücret | Yok | Servise göre, kullandıkça |
+| Kayıtlar | Yapay zekâ için bilgisayardan çıkmaz | Soruyla ilgili kısmı servise gider |
+| Nerede çalışır | Yalnız Ollama kurulu bilgisayarda, Chrome ile | Her yerde, telefonda da |
+
+**Yerel model (Mac):** Terminal'de `launchctl setenv OLLAMA_ORIGINS "https://fettahpolat.dev"` çalıştırın, Ollama'yı kapatıp açın, Chrome'da Asistan sayfasında "Bağlantıyı dene" deyin. Bilgisayar yeniden başlayınca izin silinebilir; adımları tekrarlayın. Denenen modeller: `qwen3.8:27b-mlx` (güvenilir), `qwen3-coder:30b` (hızlı). Aşağıdaki 2. adım yerel model için de gereklidir; 3. adım sabah raporu ve çevrimiçi model içindir; 1. ve 4. adım yalnız çevrimiçi model içindir.
+
+**Claude yerine başka çevrimiçi servis:** OpenAI uyumlu her servis olur. Secrets'a `ASISTAN_API_ADRES` (https ile, genellikle `/v1` ile biter), `ASISTAN_API_ANAHTAR` ve `ASISTAN_MODEL` girilir. Ücretsiz servisler gönderilen veriyi eğitimde kullanabilir; muhasebe kaydı göndermeden önce şartlarını okuyun.
+
 1. **Claude API anahtarı:** console.anthropic.com'da hesap açın, Billing'den bakiye yükleyin ve aylık harcama sınırı koyun, **API Keys**'ten anahtar oluşturun. Anahtarı kimseyle paylaşmayın.
 2. Supabase > **SQL Editor**: `supabase/migrations/007_asistan.sql` (006'dan sonra).
 3. Supabase > **Edge Functions** > yeni fonksiyon **asistan**: `supabase/functions/asistan/index.ts` içeriği, **Verify JWT kapalı**.
@@ -167,7 +179,7 @@ Panelde **Asistan** sayfası: Claude sistemdeki kayıtlara bakarak soruları cev
    select cron.schedule('asistan-denetim', '5 6 * * *',
      replace((select command from cron.job where jobname = 'ekstre-bildirim'), '/functions/v1/bildirim', '/functions/v1/asistan'));
    ```
-6. Sorulan soruyla ilgili kayıtlar cevap üretmek için Anthropic'e gönderilir. Asistan postalardaki ve dosyalardaki talimatlara uymaz; para, ödeme, silme ve dışarıya mesaj işleri yetkisinde değildir.
+6. Sorulan soruyla ilgili kayıtlar cevap üretmek için çevrimiçi model seçiliyse servise gönderilir. Asistan postalardaki ve dosyalardaki talimatlara uymaz; para, ödeme, silme ve dışarıya mesaj işleri yetkisinde değildir.
 
 ### Faturalar: EDM e-Fatura takibi (008 güncellemesi)
 Panelde **Faturalar** sayfası. EDM'den gelen her fatura postası kendiliğinden bir satır açar (fatura no, firma, VKN, ETTN, tarih; tutar postada yoktur). Ay sonunda EDM portalından o ayın faturalarını toplu indirip ZIP veya RAR olarak yüklersiniz: dosya tarayıcıda açılır, XML'den tutar/KDV/tarih okunur, PDF faturaya eklenir. Şantiye ve cariyi siz seçer, onaylarsınız: gelen fatura cariye borç, Germba'nın kestiği fatura cariye satış (cari bize borçlu) olarak yazılır. Ayın 1-5'i arasında geçen ayın dosyaları yüklenmemişse sabah denetimi Telegram'a ve panele yazar.
@@ -179,6 +191,35 @@ Panelde **Faturalar** sayfası. EDM'den gelen her fatura postası kendiliğinden
 Panelde **Puantaj ve yemek** sayfası. İşçileri bir kez eklersiniz (ad, kategori, günlük ücret, mesai saat ücreti). Her gün şantiyeyi ve tarihi seçip çalışanları işaretlersiniz; saat boş kalırsa giriş-çıkıştan hesaplanır. Ay sonunda çizelge, toplam yevmiye ve tutar kendiliğinden çıkar, yazdırılabilir. Yemek sayısı şantiye, gün ve öğün başına girilir; aylık toplam ve tutar hesaplanır, puantajdaki işçi sayısıyla karşılaştırılır.
 1. Supabase > **SQL Editor**: `supabase/migrations/009_puantaj_yemek.sql` (008'den sonra). Yalnız yeni tablo ekler.
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (sabah denetimine yemek hatırlatması eklendi). Güncellenmezse hatırlatma yalnız panelde görünür.
+
+### Şantiye çalışma alanı ve SGK dosyası (018 güncellemesi)
+Menüde **Şantiyeler**'e tıklayınca şantiye listesi, bir şantiyeye tıklayınca yalnız o şantiyenin bölümleri açılır.
+1. Supabase > **SQL Editor**: `supabase/migrations/018_santiye_sgk.sql` (017'den sonra). Yalnız iki yeni tablo ekler; mevcut veriye dokunmaz. Yapılmazsa SGK dosyası ve belge bölümü kapalı kalır, geri kalanı çalışır.
+2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (ilişiksizlik ve belge geçerliliği uyarısı). Güncellenmezse uyarı yalnız panelde görünür.
+3. Başlangıç: şantiyeleri ekleyin; şantiyede **Belge ve malzeme > Excel'den aktar** ile eski dosyaları alın; **Faturalar** sayfasında firmaya göre süzüp faturaları şantiyeye bağlayın; **SGK dosyası**'nı açıp belgeleri yükleyin.
+
+### Fatura tekrar kilidi (022 güncellemesi)
+Supabase > **SQL Editor**: `supabase/migrations/022_fatura_tek.sql`. Veriye dokunmaz.
+
+### Silinenleri geri getirme (025 güncellemesi)
+Supabase > **SQL Editor**: `supabase/migrations/025_silinenler.sql`. Veriye dokunmaz; yalnız bundan sonra silinenler listelenir.
+
+### İrsaliye eşleştirme (024 güncellemesi)
+Supabase > **SQL Editor**: `supabase/migrations/024_irsaliye.sql`. Veriye dokunmaz.
+
+### Yedekten geri yükleme (023 güncellemesi)
+Supabase > **SQL Editor**: `supabase/migrations/023_yedek.sql`. Veriye dokunmaz. Ayda bir Ayarlar > "Tam yedek indir" deyin.
+
+### Yetki düzeltmesi (021 güncellemesi)
+Supabase > **SQL Editor**: `supabase/migrations/021_yetki.sql`. Veriye dokunmaz.
+
+### Fatura vergileri ve firmalar (020 güncellemesi)
+Supabase > **SQL Editor**: `supabase/migrations/020_fatura_derin.sql` (019'dan sonra). Faturaya ve cariye sütun ekler; mevcut veriyi değiştirmez.
+
+### Bütçe, nakit akışı ve ay kapanışı (019 güncellemesi)
+1. Supabase > **SQL Editor**: `supabase/migrations/019_yonetim.sql` (018'den sonra). Üç yeni tablo, hakedişe iki sütun ve kapalı ay kilidi ekler; mevcut veriyi değiştirmez. Yapılmazsa bütçe, ay kapanışı ve şantiye günlüğü uyarı gösterir, geri kalanı çalışır.
+2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (kapatılmamış ay uyarısı). Güncellenmezse uyarı yalnız panelde görünür.
+3. Başlangıç: şantiyede **Bütçe ve takip**'e girip gider kalemlerini ve beklenen satış gelirini yazın; menüde **Nakit akışı**'na bugün elde olan parayı girin. Ay bitince **Ay kapanışı**'ndaki eksikleri tamamlayıp ayı kapatın.
 
 ### Posta kutusu: Gmail gibi okuma, yazma, gönderme (017 güncellemesi)
 Posta sayfası Gmail benzeri bir posta kutusu oldu: postalar HTML olarak (güvenli çerçevede) görünür, konuşmalar bir arada açılır, ekler önizlenir, siteden yanıt, iletme ve yeni posta gönderilir, taslak, planlı gönderim, erteleme, etiket ve filtre vardır.

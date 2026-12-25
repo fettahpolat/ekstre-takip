@@ -2,10 +2,11 @@
    Klavye: oklar hücre değiştirir · Enter/F2 veya yazmaya başlamak düzenler · Enter kaydedip aşağı, Tab kaydedip sağa geçer · Esc vazgeçer
            Delete hücreyi boşaltır · Ctrl+C hücreyi kopyalar · Ctrl+V Excel'den kopyalanan hücreleri (birden çok satır olabilir) yapıştırır.
    Fare/dokunma: hücreye bir kez tıklamak seçer, seçili hücreye tekrar tıklamak (veya çift tıklamak) düzenler.
+   Sıralama (tasi verilirse): satır başındaki ⠿ tutamağı fareyle veya parmakla sürüklenir · Alt+↑ / Alt+↓ satırı taşır.
    En alttaki boş satır yeni kayıttır; zorunlu alanlar dolunca kaydedilir. Kilitli satır (başka sayfadan gelen) düzenlenmez, nedeni gösterilir.
 
    izgara({ id, sutunlar: [{ ad, etiket, tip, secenek, bicim, genis, dar }], satirlar: [{ id, deger(ad), kilit, rozet, uyari }],
-            yeniSatir: { deger(ad), ipucu } | null, yaz(satirId, ad, metin) → Promise<yeniId?>, sil(satirId), yapistir(satirId, ad, metin), alt: { ad: metin } }) */
+            yeniSatir: { deger(ad), ipucu } | null, yaz(satirId, ad, metin) → Promise<yeniId?>, sil(satirId), yapistir(satirId, ad, metin), tasi(satirId, hedefId, sonra) | null, alt: { ad: metin } }) */
 import { el, tl, tr } from './dom.js';
 
 export const YENI = '__yeni__';
@@ -117,12 +118,52 @@ export function izgara(o) {
     }
   };
 
+  /* Satırı sürükleme: pointer olayları fare ve dokunmada aynı çalışır. Kenara yaklaşınca liste kendiliğinden kayar; Esc vazgeçer. */
+  const surukle = (e, rid) => {
+    if (e.button !== 0 || duzen) return;
+    e.preventDefault();
+    const tutamak = e.currentTarget, tr0 = tutamak.closest('tr'), tb = tr0.closest('table'), kap = tb.closest('.izgara-kap');
+    const trler = [...tb.tBodies[0].rows].filter(r => r.dataset.rid !== YENI);
+    let hedef = null, sonra = false, raf = null, y = e.clientY, aktif = true;
+    tutamak.setPointerCapture(e.pointerId);
+    tr0.classList.add('suruklenen');
+    const isaretSil = () => { for (const r of trler) r.classList.remove('birak-ust', 'birak-alt'); };
+    const hesapla = () => {
+      const r = trler.find(x => y <= x.getBoundingClientRect().bottom) || trler.at(-1), k = r.getBoundingClientRect();
+      isaretSil();
+      hedef = r === tr0 ? null : r; sonra = y > k.top + k.height / 2;
+      hedef?.classList.add(sonra ? 'birak-alt' : 'birak-ust');
+    };
+    const kaydir = () => {
+      raf = null; if (!aktif) return;
+      const k = kap.getBoundingClientRect(), yon = y < k.top + 40 ? -1 : y > k.bottom - 40 ? 1 : 0;
+      if (yon) { kap.scrollTop += yon * 8; hesapla(); raf = requestAnimationFrame(kaydir); }
+    };
+    const hareket = ev => { y = ev.clientY; hesapla(); raf ??= requestAnimationFrame(kaydir); };
+    const temizle = () => {
+      if (!aktif) return; aktif = false;
+      isaretSil(); tr0.classList.remove('suruklenen');
+      if (raf !== null) cancelAnimationFrame(raf);
+      tutamak.removeEventListener('pointermove', hareket); tutamak.removeEventListener('pointerup', birak); tutamak.removeEventListener('pointercancel', temizle);
+      document.removeEventListener('keydown', kac, true);
+    };
+    const birak = () => { const h = hedef?.dataset.rid; temizle(); if (h) calis(() => o.tasi(rid, h, sonra)); };
+    const kac = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); temizle(); } };
+    tutamak.addEventListener('pointermove', hareket); tutamak.addEventListener('pointerup', birak); tutamak.addEventListener('pointercancel', temizle);
+    document.addEventListener('keydown', kac, true);
+  };
+
   const tusa = e => {
     if (duzen) return;
     const td = e.target.closest('td[data-alan]'); if (!td) return;
     const { rid, alan } = td.dataset;
     const git = (dr, dc) => { e.preventDefault(); sec(...komsu(rid, alan, dr, dc)); };
-    if (e.key === 'ArrowDown') git(1, 0);
+    if (e.altKey && o.tasi && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      const yon = e.key === 'ArrowDown' ? 1 : -1, [h] = komsu(rid, alan, yon, 0);
+      if (rid !== YENI && h !== YENI && h !== rid) { d.odak = true; calis(() => o.tasi(rid, h, yon > 0)); }
+    }
+    else if (e.key === 'ArrowDown') git(1, 0);
     else if (e.key === 'ArrowUp') git(-1, 0);
     else if (e.key === 'ArrowRight') git(0, 1);
     else if (e.key === 'ArrowLeft') git(0, -1);
@@ -155,7 +196,8 @@ export function izgara(o) {
     onfocusout: e => { if (!e.relatedTarget || !t.contains(e.relatedTarget)) d.odak = false; } },
     el('thead', {}, el('tr', {}, el('th', { class: 'no' }, '#'), o.sutunlar.map(s => el('th', { 'data-alan': s.ad, class: [s.tip === 'para' || s.tip === 'sayi' ? 's' : '', s.genis ? 'genis' : '', s.dar ? 'dar' : ''].join(' ').trim() || null, title: s.ipucu || null }, s.etiket)), o.sil ? el('th', { class: 'no' }) : null)),
     el('tbody', {}, satirlar.map((r, i) => el('tr', { 'data-rid': r.id, class: [r.yeni ? 'yeni' : '', r.kilit ? 'kilitli' : '', r.uyari ? 'uyarili' : '', r.sinif || ''].join(' ').trim() || null, title: r.uyari || null },
-      el('td', { class: 'no', title: r.kilit || r.uyari || null }, r.yeni ? (o.yeniSatir.taslak ? '✎' : '+') : String(i + 1), r.kilit ? ' 🔒' : '', r.uyari && !r.kilit ? ' ⚠' : ''),
+      el('td', { class: 'no', title: r.kilit || r.uyari || null },
+        o.tasi && !r.yeni ? el('button', { type: 'button', class: 'tutamak', tabIndex: -1, title: 'Sürükleyip sırasını değiştirin (Alt+↑ / Alt+↓)', 'aria-label': 'Satırı taşı', onpointerdown: e => surukle(e, r.id) }, '⠿') : null, r.yeni ? (o.yeniSatir.taslak ? '✎' : '+') : String(i + 1), r.kilit ? ' 🔒' : '', r.uyari && !r.kilit ? ' ⚠' : ''),
       o.sutunlar.map(s => el('td', {
         'data-rid': r.id, 'data-alan': s.ad, tabIndex: -1,
         class: [s.tip === 'para' || s.tip === 'sayi' ? 's' : '', s.genis ? 'genis' : '', s.dar ? 'dar' : ''].join(' ').trim() || null,

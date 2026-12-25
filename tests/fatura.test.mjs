@@ -111,10 +111,9 @@ test('bizimVkn ve eslestir: yön, mevcut bildirim, cari ve şantiye önerisi, uy
   assert.equal(r2.find(x => x.fatura.fatura_no === 'DBE2026000000123').hazir, false);
 
   // cariye yazılacak satır: gelen → borc (ödenecek tutar), giden → satis
-  assert.deepEqual(F.cariHareketi(a, { santiye_id: 'S1', cari_id: 'C1', fatura_id: 'F1' }),
-    { santiye_id: 'S1', cari_id: 'C1', fatura_id: 'F1', tarih: '2026-11-14', tur: 'borc', tutar: 11600, aciklama: 'Fatura DBE2026000000123', ek: {} });
-  assert.equal(F.cariHareketi(b, { santiye_id: 'S1', cari_id: 'C1' }).tur, 'satis');
-  assert.deepEqual(F.faturaAlanlari(a), { yon: 'gelen', fatura_no: 'DBE2026000000123', ettn: 'aaaaaaaa-1111-2222-3333-444444444444', tarih: '2026-11-14', karsi_vkn: '2222222222', karsi_unvan: 'DENEME BETON A.Ş.', tip: 'SATIS', para_birimi: 'TRY', matrah: 10000, kdv: 2000, toplam: 12000, odenecek: 11600 });
+  assert.deepEqual(F.faturaAlanlari(a), { yon: 'gelen', fatura_no: 'DBE2026000000123', ettn: 'aaaaaaaa-1111-2222-3333-444444444444', tarih: '2026-11-14', karsi_vkn: '2222222222', karsi_unvan: 'DENEME BETON A.Ş.', tip: 'SATIS', para_birimi: 'TRY', matrah: 10000, kdv: 2000, toplam: 12000, odenecek: 11600, tevkifat: 0, diger_vergi: 0, kdv_dagilim: null, satirlar: [], irsaliyeler: [] });
+  assert.ok(!('satirlar' in F.faturaAlanlari(a, { derin: false })), '020 yapılmadıysa yeni sütunlar yazılmaz');
+  assert.ok(!('irsaliyeler' in F.faturaAlanlari(a, { irsaliye: false })), '024 yapılmadıysa irsaliye sütunu yazılmaz');
 });
 
 test('bekleyenAylar: yalnız geçmiş aylardaki dosyası gelmemiş bildirimler', () => {

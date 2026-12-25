@@ -2,7 +2,7 @@
    Saf fonksiyonlar; tutarlar kuruş (tam sayı) üzerinden toplanır. Asıl kayıt cari_hareketleri'dir; hakediş ve asgari bordro
    oraya veritabanı tetikleyicisiyle yansır (kaynak: "hakedis:…", "bordro:…"), yevmiye panelden işlenir (kaynak: "yevmiye:…"). */
 import { ARTIRAN, AZALTAN } from './cari.js';
-import { satirTutari } from './puantaj.js';
+import { satirTutari, personelPuantaj } from './puantaj.js';
 
 const kurus = v => Math.round(Number(v || 0) * 100);
 const tl = k => k / 100;
@@ -76,9 +76,10 @@ export function yevmiyeOzet(puantaj, isciler, { cariId, santiyeId, ay }) {
 }
 export const yevmiyeKaynak = (santiyeId, cariId, ay) => `yevmiye:${santiyeId}:${cariId}:${ay}`;
 
-/* Puantajı olup cariye işlenmemiş (veya tutarı değişmiş) taşeron yevmiyeleri: [{ santiyeId, cariId, ay, tutar, islenen }] */
-export function islenecekYevmiyeler(puantaj, isciler, hareketler, { bugun } = {}) {
-  const ekipli = new Map(isciler.filter(i => i.cari_id).map(i => [i.id, i.cari_id]));
+/* Puantajı olup cariye işlenmemiş (veya tutarı değişmiş) yevmiyeler, personel ve yevmiyeli taşeron: [{ santiyeId, cariId, ay, tutar, islenen, personel? }] */
+export const goturuMu = c => c?.tur === 'taseron' && c.calisma !== 'yevmiye';   // götürü taşeronun ekibi hakedişin içindedir, yevmiyesi ayrıca borç olmaz
+export function islenecekYevmiyeler(puantaj, isciler, hareketler, { bugun, cariler = [] } = {}) {
+  const cari = new Map(cariler.map(c => [c.id, c])), ekipli = new Map(isciler.filter(i => i.cari_id && !goturuMu(cari.get(i.cari_id))).map(i => [i.id, i.cari_id]));
   const gruplar = new Map();
   for (const p of puantaj) {
     const c = ekipli.get(p.isci_id); if (!c) continue;
@@ -87,10 +88,11 @@ export function islenecekYevmiyeler(puantaj, isciler, hareketler, { bugun } = {}
     gruplar.set(k, (gruplar.get(k) || 0) + satirTutari(p));
   }
   const out = [];
-  for (const [k, tutar] of gruplar) {
+  for (const [k, toplam] of gruplar) {
     const [santiyeId, cariId, ay] = k.split('|');
+    const kisi = cari.get(cariId)?.tur === 'personel' && isciler.find(i => i.cari_id === cariId), tutar = kisi ? personelPuantaj(puantaj, kisi, santiyeId, ay, bugun).k : toplam;
     const h = hareketler.find(x => x.kaynak === yevmiyeKaynak(santiyeId, cariId, ay));
-    if (tutar > 0 && (!h || kurus(h.tutar) !== tutar)) out.push({ santiyeId, cariId, ay, tutar: tl(tutar), islenen: h ? Number(h.tutar) : null, hareketId: h?.id || null });
+    if (tutar > 0 && (!h || kurus(h.tutar) !== tutar)) out.push({ santiyeId, cariId, ay, tutar: tl(tutar), islenen: h ? Number(h.tutar) : null, hareketId: h?.id || null, ...(cari.get(cariId)?.tur === 'personel' ? { personel: true } : {}) });
   }
   return out.sort((a, b) => a.ay.localeCompare(b.ay));
 }

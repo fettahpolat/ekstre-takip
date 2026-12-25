@@ -7,6 +7,8 @@ export const BLOK_TURLERI = {
   gider: 'Ortak gider',
   odeme: 'Cari ödemesi',
   yevmiye: 'Yevmiye (cari borcu)',
+  maas: 'Maaş (cari alacağı)',
+  harcama: 'Harcama (kişiye iade edilecek)',
   bordro: 'Asgari ücret bordrosu',
   vergi: 'Vergi / SGK ödemesi',
   atla: 'Aktarma',
@@ -35,7 +37,9 @@ const ESLER = [
   ['brans', h => /^brans/.test(h)],
   ['yevmiye_sayisi', h => /^(yomye|yevmiye)( gun)?( sayisi)?$/.test(h)],
   ['gunluk', h => /^(yomye|yevmiye|gunluk) ucret/.test(h)],
-  ['alacak', h => /^toplam alacak|^alacak|^maas$/.test(h)],
+  ['alacakli', h => /^alacakli/.test(h)],
+  ['maas', h => /^(aylik )?maas( tutari?)?$|^aylik ucret$/.test(h)],
+  ['alacak', h => /^toplam alacak|^alacak/.test(h)],
   ['vergi_turu', h => /^vergi turu/.test(h)],
   ['donem', h => /^(vergi )?donem/.test(h)],
   ['durum', h => /^(odeme|odenme) durumu|^durum$/.test(h)],
@@ -208,12 +212,23 @@ function bloklaraBol(baslik) {
   return gruplar;
 }
 
-function blokTuru(g, ipucu) {
+/* Sayfa adı yalnız genel kelimelerden oluşuyorsa ("EFT", "yömyeler", "Asgari ödeme", "Sayfa1") kişi adı değildir; cari adı dosya adından alınır */
+const GENEL_SAYFA = new Set(['sayfa', 'sheet', 'eft', 'odeme', 'odemeler', 'odemeleri', 'yomye', 'yomyeler', 'yevmiye', 'yevmiyeler', 'asgari', 'asgariler', 'maas', 'maaslar',
+  'harcama', 'harcamalar', 'tablo', 'tablosu', 'alacakli', 'cari', 'ocak', 'subat', 'mart', 'nisan', 'mayis', 'haziran', 'temmuz', 'agustos', 'eylul', 'ekim', 'kasim', 'aralik']);
+const genelSayfaMi = ad => sade(ad).split(' ').every(k => /^\d+$/.test(k) || GENEL_SAYFA.has(k.replace(/\d+$/, '')));
+
+/* ipucu: dosya + sayfa adı; baslikIpucu: sayfa adı + tablonun üstündeki başlık yazıları */
+function blokTuru(g, ipucu, baslikIpucu) {
   const alanlar = new Set(g.sutunlar.map(s => s.alan)), hs = new Set(g.sutunlar.map(s => s.h));
   for (const [f, neden] of ATLA) if (f(hs)) return { tur: 'atla', neden };
   if (alanlar.has('asgari_tutar') || (alanlar.has('sgk_gun') && alanlar.has('brans'))) return { tur: 'bordro' };
   if (alanlar.has('ana_tutar') || alanlar.has('gecikme') || alanlar.has('vergi_turu')) return { tur: 'vergi' };
-  if (alanlar.has('yevmiye_sayisi') && (alanlar.has('alacak') || alanlar.has('tutar') || alanlar.has('gunluk'))) return { tur: 'yevmiye' };
+  if (alanlar.has('yevmiye_sayisi') && (alanlar.has('alacak') || alanlar.has('maas') || alanlar.has('tutar') || alanlar.has('gunluk'))) return { tur: 'yevmiye' };
+  const ip = sade(baslikIpucu);
+  if ((alanlar.has('ay') || alanlar.has('donem')) && !alanlar.has('odeyen') && !alanlar.has('yevmiye_sayisi')
+    && (alanlar.has('maas') || (/maas/.test(ip) && (alanlar.has('tutar') || alanlar.has('alacak'))))) return { tur: 'maas' };
+  if (alanlar.has('tarih') && !alanlar.has('kategori') && (alanlar.has('tutar') || alanlar.has('alacakli'))
+    && (alanlar.has('alacakli') || /harcama|alacakli/.test(ip))) return { tur: 'harcama' };
   if (!alanlar.has('tutar')) return { tur: 'atla', neden: 'Tutar sütunu bulunamadı.' };
   if (!alanlar.has('odeyen') && !alanlar.has('alan')) return { tur: 'atla', neden: 'Kimin ödediği veya kime ödendiği sütunu yok.' };
   const s = sade(ipucu);
@@ -235,15 +250,17 @@ export function dosyaAyristir(dosyaAdi, sayfalar) {
     const gruplar = bloklaraBol(rows[bi]).filter(g => g.sutunlar.length >= 3);
     gruplar.forEach((g, no) => {
       const ipucu = `${dosyaAdi} ${sy.ad}`;
-      const { tur, neden } = blokTuru(g, ipucu);
+      const ilk = g.sutunlar[0].i, son = g.sutunlar.at(-1).i;
+      const ustYazi = rows.slice(0, bi).flatMap(r => (r || []).slice(ilk, son + 1)).map(hucre).filter(x => typeof x === 'string');
+      const { tur, neden } = blokTuru(g, ipucu, [sy.ad, ...ustYazi].join(' '));
       const cariDosyasi = /cari|hesap/.test(sade(dosyaAdi)) && !/gider/.test(sade(ipucu));
-      const genelSayfa = /^(sayfa|sheet)\s*\d*$/i.test(String(sy.ad).trim());
+      const genelSayfa = genelSayfaMi(sy.ad);
       const govde = rows.slice(bi + 1).map((r, k) => ({ satirNo: bi + 2 + k, hucreler: g.sutunlar.map(s => (r || [])[s.i]) }));
       bloklar.push({
         anahtar: `${dosyaAdi}|${sy.ad}|${no}`, dosya: dosyaAdi, sayfa: sy.ad, no, tur, onerilenTur: tur, neden: neden || null,
         sutunlar: g.sutunlar.map(s => ({ ham: s.alan === 'gizli' ? `${s.ham} (okunmaz)` : s.ham, alan: s.alan })),
         satirlar: govde.filter(r => r.hucreler.some(c => !BOS(c))),
-        cariModu: tur === 'yevmiye' || (cariDosyasi && tur === 'odeme') || !g.sutunlar.some(s => s.alan === 'alan') ? 'sabit' : 'satir',
+        cariModu: tur === 'maas' ? (g.sutunlar.some(s => s.alan === 'ad' || s.alan === 'alan') ? 'satir' : 'sabit') : tur === 'yevmiye' || tur === 'harcama' || (cariDosyasi && tur === 'odeme') || !g.sutunlar.some(s => s.alan === 'alan') ? 'sabit' : 'satir',
         cariAd: genelSayfa ? String(dosyaAdi).replace(/\.xlsx?$/i, '') : String(sy.ad).trim(),
         yil: yilBul(sy.ad, dosyaAdi),
       });
@@ -317,7 +334,7 @@ export function blokKayitlari(blok, { tur = blok.tur, cariModu = blok.cariModu, 
     } else if (tur === 'yevmiye') {
       const ay = ayHatirla(ayCoz(c('ay'), c('yil')) || (tarih ? tarih.slice(0, 7) : null) || baglamAy);
       const gun = tutarOku(c('yevmiye_sayisi')), gunluk = tutarOku(c('gunluk'));
-      const tutar = gunluk && gun ? Math.round(gun * gunluk * 100) / 100 : tutarOku(c('alacak')) ?? tutarOku(c('tutar'));
+      const tutar = gunluk && gun ? Math.round(gun * gunluk * 100) / 100 : tutarOku(c('alacak')) ?? tutarOku(c('maas')) ?? tutarOku(c('tutar'));
       if (!tutar || tutar <= 0) { out.atlanan++; continue; }
       if (!ay) { uyar('Yevmiye ayı veya yılı okunamadı; aktarılmadı.'); out.atlanan++; continue; }
       const cari = temizle(cariModu === 'sabit' ? cariAd : metin(c('ad')) || cariAd, 120);
@@ -328,6 +345,33 @@ export function blokKayitlari(blok, { tur = blok.tur, cariModu = blok.cariModu, 
         aciklama: temizle(`Yevmiye ${ay}${gun ? `: ${gun} gün` : ''}${kisi && sade(kisi) !== sade(cari) ? ` (${kisi})` : ''}${aciklama ? ' · ' + aciklama : ''} (arşivden)`),
       } };
       anahtarParca = [ay, tutar, sade(cari), sade(kisi)];
+    } else if (tur === 'maas') {
+      const tutar = tutarOku(c('maas')) ?? tutarOku(c('alacak')) ?? tutarOku(c('tutar'));
+      if (!tutar || tutar <= 0) { out.atlanan++; continue; }
+      // Ay yazılmış ama okunamıyorsa ("?") tahmin edilmez; ay hücresi boşsa dönem, tarih veya ara başlık kullanılır
+      const ay = ayHatirla(hucre(c('ay')) !== null ? ayCoz(c('ay'), c('yil')) : ayCoz(c('donem'), c('yil')) || (tarih ? tarih.slice(0, 7) : null) || baglamAy);
+      if (!ay) { uyar('Maaş ayı veya yılı okunamadı; aktarılmadı.'); out.atlanan++; continue; }
+      const cari = temizle(cariModu === 'sabit' ? cariAd : metin(c('ad')) || metin(c('alan')) || cariAd, 120);
+      if (!cari) { uyar('Kişi adı yok; aktarılmadı.'); out.atlanan++; continue; }
+      kayit = { tablo: 'cari_hareketleri', cariAd: cari, satir: {
+        santiye_id: santiyeId, tarih: aySonu(ay), tur: 'borc', tutar, kategori: 'Maaş', donem: ay, miktar: 1, birim: 'ay', birim_fiyat: tutar,
+        aciklama: temizle(`Maaş ${ay}${aciklama ? ' · ' + aciklama : ''} (arşivden)`),
+      } };
+      anahtarParca = [ay, tutar, sade(cari)];
+    } else if (tur === 'harcama') {
+      const tutar = tutarOku(c('tutar')) ?? tutarOku(c('alacakli'));
+      if (!tutar) { out.atlanan++; continue; }
+      if (tutar < 0) { uyar('Eksi tutar aktarılmadı.'); out.atlanan++; continue; }
+      if (!tarih) { uyar(hucre(tarihHam) === null ? 'Tarih boş; aktarılmadı.' : `Tarih okunamadı ("${temizle(metin(tarihHam), 20)}"); aktarılmadı.`); out.atlanan++; continue; }
+      if (/germba/.test(sade(metin(c('odeyen'))))) { uyar('Ödemeyi Germba yapmış; kişiye iade edilecek harcama değil, aktarılmadı.'); out.atlanan++; continue; }
+      const cari = temizle(cariAd, 120);   // cari her zaman harcamayı yapan kişidir; "Ödeme alan" dükkândır
+      if (!cari) { uyar('Harcamayı yapan kişi yok; aktarılmadı.'); out.atlanan++; continue; }
+      const alan = temizle(metin(c('alan')), 120);
+      kayit = { tablo: 'cari_hareketleri', cariAd: cari, satir: {
+        santiye_id: santiyeId, tarih, tur: 'borc', tutar, kategori: 'Harcama', odeyen: cari.slice(0, 60), alan,
+        odeme_turu: odemeTuru(metin(c('odeme_turu'))), fatura_turu: faturaTuru(metin(c('fatura'))) || 'slip', aciklama: aciklama || 'Harcama (arşivden)',
+      } };
+      anahtarParca = [tarih, tutar, sade(cari), sade(alan), sade(aciklama)];
     } else if (tur === 'bordro') {
       const asgari = tutarOku(c('asgari_tutar')) ?? tutarOku(c('tutar'));
       const ad = temizle(metin(c('alan')) || metin(c('ad')), 120);

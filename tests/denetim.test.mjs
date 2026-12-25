@@ -120,3 +120,53 @@ test('denetim: sabit ödeme, masraf listesi, cariye atanmamış banka hareketi, 
   assert.equal(denetle(v, '2026-12-16').some(x => /masraf listesi hazır/.test(x.baslik)), false);
   assert.ok(denetle(v, '2027-01-02').some(x => /21\.12\.2026-31\.12\.2026/.test(x.baslik)) === false);
 });
+
+test('denetim: şantiye SGK dosyası (biten inşaat, geçerliliği dolan belge)', () => {
+  const v = { santiyeler: [{ id: 's', ad: 'Deneme' }], sgk_dosyalari: [{ santiye_id: 's', ad: 'A blok', durum: 'bitti' }, { santiye_id: 's', ad: 'B blok', durum: 'acik' }],
+    santiye_belgeleri: [{ santiye_id: 's', gecerlilik: '2026-12-01' }, { santiye_id: 's', gecerlilik: '2027-06-01' }] };
+  const b = denetle(v, '2026-12-22').filter(x => x.konu === 'sgk');
+  assert.equal(b.length, 2);
+  assert.match(b[0].ayrinti, /Deneme: A blok/);
+  assert.match(b[1].baslik, /^1 şantiye belgesinin/);
+});
+
+test('26. kural: işlenmiş faturanın tutarı caridekiyle tutmalı', () => {
+  const v = { faturalar: [{ id: 'a', durum: 'islendi', fatura_no: 'A1', odenecek: 0.3 }, { id: 'b', durum: 'islendi', fatura_no: 'B1', odenecek: 100 }, { id: 'c', durum: 'dosya', fatura_no: 'C1', odenecek: 5 }],
+    cari_hareketleri: [{ fatura_id: 'a', tutar: 0.1, tarih: '2026-12-01' }, { fatura_id: 'a', tutar: 0.2, tarih: '2026-12-01' }, { fatura_id: 'b', tutar: 60, tarih: '2026-12-01' }] };
+  const b = denetle(v, '2026-12-23').filter(x => /tutmuyor/.test(x.baslik));
+  assert.equal(b.length, 1); assert.match(b[0].ayrinti, /^B1: fatura 100,00 TL, caride 60,00 TL$/);
+});
+
+test('27. kural: 30 günden eski veya hiç alınmamış yedek hatırlatılır', () => {
+  const v = t => ({ belgeler: [{ id: 'b' }], ayarlar: t ? [{ anahtar: 'son_yedek', deger: { tarih: t, tam: true } }] : [] });
+  const b = x => denetle(x, '2026-12-23').filter(y => y.konu === 'yedek').map(y => y.baslik);
+  assert.deepEqual(b(v()), ['Henüz yedek alınmadı']);
+  assert.deepEqual(b(v('2026-11-20')), ['Son yedek 33 gün önce alındı']);
+  assert.deepEqual(b(v('2026-12-01')), []);
+  assert.deepEqual(b({ ayarlar: [] }), []);
+});
+
+test('35-37. kurallar: sözleşme aşımı, tekrar eden metraj, değişen birim fiyat', () => {
+  const h = (tarih, ek = {}) => ({ santiye_id: 's', cari_id: 'c', tarih, kalem: 'İç sıva', blok: 'A', birim: 'm2', metraj: 100, birim_fiyat: 300, ...ek });
+  const bak = (hakedisler, sozlesmeler = []) => denetle({ cariler: [{ id: 'c', ad: 'Deneme' }], hakedisler, sozlesmeler }, '2026-12-25').filter(x => x.konu === 'hakedis');
+  const soz = (bedel, ek = {}) => ({ santiye_id: 's', cari_id: 'c', durum: 'aktif', bedel, ...ek });
+  // Aşım: tam bedel serbest, bir kuruş fazlası uyarır
+  assert.deepEqual(bak([h('2026-12-01')], [soz(30000)]), []);
+  const [a] = bak([h('2026-12-01', { birim_fiyat: 300.01 })], [soz(30000)]);
+  assert.match(a.ayrinti, /^Deneme: sözleşme 30\.000,00 TL, hakediş 30\.001,00 TL, fazlası 1,00 TL/); assert.equal(a.sayfa, 'sozlesmeler');
+  assert.equal(bak([h('2026-12-01')], [soz(20000), soz(10000)]).length, 0);                       // ek sözleşme bedele eklenir
+  assert.equal(bak([h('2026-12-01')], [soz(20000), soz(10000, { durum: 'iptal' })]).length, 1);
+  assert.equal(bak([h('2026-12-01')], [soz(20000), soz(null)]).length, 0);                        // bir bedel bilinmiyor
+  assert.equal(bak([h('2026-12-01')], [soz(20000, { durum: 'bitti' })]).length, 0);
+  assert.equal(bak([h('2026-12-01')], [soz(20000, { santiye_id: 's2' })]).length, 0);
+  assert.equal(bak([h('2026-12-01'), h('2026-12-02', { santiye_id: 's2', blok: 'B' })], [soz(50000, { santiye_id: null })]).length, 1);   // genel sözleşme iki şantiyeyi toplar
+  // Tekrar: büyük harf ve boşluk fark etmez; blok, metraj veya şantiye farklıysa tekrar değildir
+  const [t, ...d] = bak([h('2026-12-01'), h('2026-12-10', { kalem: ' İÇ  SIVA', blok: 'a', metraj: '100.000' })]);
+  assert.equal(d.length, 0); assert.match(t.ayrinti, /İç sıva A: 100 m2, 01\.12\.2026 ve 10\.12\.2026/);
+  assert.deepEqual(bak([h('2026-12-01'), h('2026-12-10', { blok: 'A 2. kat' }), h('2026-12-10', { metraj: 101 }), h('2026-12-10', { santiye_id: 's2' })]), []);
+  assert.deepEqual(bak([h('2026-09-01'), h('2026-10-01')]), []);                                  // eski kayıt her gün hatırlatılmaz
+  // Fiyat: en son değişiklik yazılır; götürü iş karşılaştırılmaz
+  const [f] = bak([h('2026-12-10', { birim_fiyat: 350, metraj: 50 }), h('2026-12-01')]);
+  assert.equal(f.seviye, 'bilgi'); assert.match(f.ayrinti, /300,00 TL iken 350,00 TL/);
+  assert.deepEqual(bak([h('2026-12-01', { birim: 'goturu', metraj: 1 }), h('2026-12-10', { birim: 'goturu', metraj: 1, birim_fiyat: 500 })]), []);
+});
