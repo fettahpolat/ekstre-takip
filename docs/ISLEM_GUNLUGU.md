@@ -6,6 +6,20 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-25 · İki yeni beceri: ay kapanışı ve hakediş kontrolü
+**İstek:** "Becerileri yaz."
+
+**Yapılanlar:**
+- **ay-kapanisi:** kapanış sırası, banka ile cari karşılaştırma sorgusu, mutabakat farkını bulma yolları.
+- **hakedis-kontrol:** ödeme öncesi 9 kontrol; sözleşme aşımı, tekrar eden metraj ve değişen birim fiyat sorgusu.
+- Konu listesi yerel modelden alındı; verdiği örnekler ve KDV oranı yanlış olduğu için metin yeniden yazıldı.
+
+**Dosyalar:** `.claude/skills/ay-kapanisi/SKILL.md`, `.claude/skills/hakedis-kontrol/SKILL.md`, `CLAUDE.md`.
+
+**Doğrulama:** Sorgular yerel PostgreSQL'de bilerek hatalı ve doğru uydurma kayıtlarla denendi; yalnız hatalılar çıktı. `npm test` 276 test geçti.
+
+**Açık işler / sonraki adımlar:** Site sözleşme aşımı, tekrar eden metraj ve birim fiyat değişimi için kendiliğinden uyarmıyor; günlük denetime eklenebilir. Ay kapanışı listesi bankayı saymıyor. Malzeme ve ceza kesintisi için alan yok.
+
 ## 2026-12-25 · 2027 resmi rakamları
 **İstek:** "2027'yi araştır."
 
