@@ -116,3 +116,11 @@ test('ek hesap: artı bakiyeden kesilen faiz borç yazılmaz', () => {
   const r = kh([{ tarih: '2026-09-01', tip: 'yatan', tutar: 500 }, { tarih: '2026-09-30', tip: 'faiz', tutar: 100, kkdf: 15, bsmv: 15 }], '2026-10-02');
   assert.equal(r.alacak, 370); assert.equal(r.faizBorcu, 0);
 });
+
+test('2027 kart borcu dilimleri yalnız 1 Ocak 2027’den sonra uygulanır', async () => {
+  const { uygulananOran, oranListesi } = await import('../js/engine.js');
+  const o = (tarih, borc) => uygulananOran({ tur: 'kart', segment: 'bireysel' }, oranListesi(), tarih, 'alisveris', borc).akdi;
+  assert.deepEqual([o('2026-12-31', 35000), o('2027-01-01', 35000)], [3.58, 3.08]);
+  assert.deepEqual([o('2026-12-31', 190000), o('2027-01-01', 190000)], [4.08, 3.58]);
+  assert.deepEqual([o('2027-01-01', 40000), o('2027-01-01', 200000), o('2027-01-01', 200000.01)], [3.58, 3.58, 4.08]);
+});
