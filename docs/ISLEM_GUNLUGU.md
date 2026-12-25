@@ -17,7 +17,7 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 **Dosyalar:** `js/yerel-model.js` (yeni), `js/asistan.js`, `js/cari.js`, `js/store.js`, `js/ui.js`, `index.html`, `tools/asistan-govde.ts`, `supabase/functions/asistan/index.ts` (üretildi), `tests/yerel-model.test.mjs`, `tests/asistan.test.mjs`, `KURULUM.md`, `docs/MIMARI.md`.
 
-**Doğrulama:** `npm test` geçti. Tarayıcıda sahte model sunucusuyla izin yok, bağlanma, soru, cevap ve telefon genişliği denendi. Gerçek üç yerel model aynı araç yapısıyla ve uydurma rakamlarla ayrıca denendi; araç ve rakamlar doğruydu, biri bir soruda boş cevap verdi. Canlı site ile gerçek Ollama birlikte henüz denenmedi: önce Ollama'da siteye izin verilmeli.
+**Doğrulama:** `npm test` geçti. Tarayıcıda sahte model sunucusuyla izin yok, bağlanma, soru, cevap ve telefon genişliği denendi. Gerçek üç yerel model aynı araç yapısıyla ve uydurma rakamlarla ayrıca denendi; araç ve rakamlar doğruydu, biri bir soruda boş cevap verdi. Ollama'da siteye izin verildi (yabancı site reddediliyor); canlı sitede kullanıcı "Bağlı" yazısını gördü. Canlı kayıtlarla soru-cevap henüz doğrulanmadı.
 
 **Açık işler / sonraki adımlar:** Asistan fonksiyonu canlıya yüklenmedi (v14); OpenAI uyumlu servis ve 35-37. kurallar sabah raporunda yükleme sonrası çalışır. Telefondan yerel modele erişim yok.
 
