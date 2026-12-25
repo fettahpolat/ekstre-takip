@@ -15,7 +15,7 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 **Doğrulama:** `npm test` 277 test geçti; deneme modunda tarayıcıda görüldü.
 
-**Açık işler / sonraki adımlar:** Ay kapanışı listesi bankayı saymıyor. Malzeme ve ceza kesintisi için alan yok.
+**Açık işler / sonraki adımlar:** **Asistan fonksiyonu canlıya henüz yüklenmedi** (canlıda v14): 35-37. kurallar sitede çalışır, asistanın denetiminde ve sabah raporunda çıkmaz. `supabase/functions/asistan/index.ts` olduğu gibi yüklenecek, Verify JWT kapalı. Ay kapanışı listesi bankayı saymıyor. Malzeme ve ceza kesintisi için alan yok.
 
 ## 2026-12-25 · İki yeni beceri: ay kapanışı ve hakediş kontrolü
 **İstek:** "Becerileri yaz."
