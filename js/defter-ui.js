@@ -37,7 +37,7 @@ async function sil(ctx, tablo, id) {
 }
 
 const ayBicim = v => D.ayYazi(v) || String(v ?? '');
-const sutunlar = bolum => D.BOLUMLER[bolum].sutunlar.map(s => (s.tip === 'ay' ? { ...s, bicim: ayBicim } : s));
+const sutunlar = (bolum, altlar = []) => D.bolumSutunlari(bolum, altlar).map(s => (s.tip === 'ay' ? { ...s, bicim: ayBicim } : s));
 const yilOf = (satir, bugun) => String(satir?.donem || satir?.ay || satir?.tarih || bugun).slice(0, 4);
 
 /* ---------- Cari defteri ---------- */
@@ -45,7 +45,9 @@ export function cariDefteri(ctx, { cari, santiyeId }) {
   const { veri, bugun } = ctx;
   if (!santiyeId) return [ctx.uyari('s_', 'Defter şantiye bazlıdır. Yukarıdaki listeden şantiye seçin.')];
   const salt = veri.v16Yok ? 'Bu sayfada düzenleme için Supabase SQL Editor\'de supabase/migrations/016_cari_defter.sql bir kez çalıştırılmalı.' : null;
-  const baglam = { santiyeId, cariId: cari.id, cariAd: cari.ad, bugun };
+  const altlar = D.altTaseronlar(veri.cariler, cari.id);
+  const baglam = { santiyeId, cariId: cari.id, cariAd: cari.ad, bugun, altlar };
+  const ust = cari.ust_cari_id && veri.cariler.find(c => c.id === cari.ust_cari_id);
   const d = D.defter({ hareketler: veri.cari_hareketleri, bordro: veri.bordro || [] }, { cariId: cari.id, santiyeId });
   const oz = D.ozet(d), uy = D.uyarilar(d, { bugun, cariAd: cari.ad });
   const uyariOf = new Map(); for (const u of uy) if (u.satirId) uyariOf.set(u.satirId, [uyariOf.get(u.satirId), u.mesaj].filter(Boolean).join(' · '));
@@ -62,6 +64,19 @@ export function cariDefteri(ctx, { cari, santiyeId }) {
     el('div', { class: 'kutu kalan ' + oz.durum }, el('div', { class: 'soluk' }, 'Kalan'), el('b', {}, tl(Math.abs(oz.kalan)) + ' TL'), el('div', { class: 'kucuk-yazi' }, oz.durumYazi)),
     oz.asgariBekleyen ? ctx.kutu(el('div', { class: 'soluk' }, 'Ödenmeyen asgari'), el('b', {}, tl(oz.asgariBekleyen) + ' TL')) : null);
 
+  // Alt taşeronu olan taşeronda kimin için ne yazıldı; alt taşeronun kendi sayfasında ana taşeronun defterindeki payı
+  const altTablo = l => ctx.tablo(['Kimin için', 'İş (alacak)', 'Ödenen', 'Kalan', 'Ödenmeyen asgari'], l.map(x => [x.ad, tl(x.alacak), tl(x.odenen), tl(x.kalan), x.asgariBekleyen ? tl(x.asgariBekleyen) : '—']), { sayisal: [1, 2, 3, 4] });
+  const altKutu = altlar.length ? el('details', { open: true }, el('summary', {}, 'Alt taşeron dağılımı'),
+    el('p', { class: 'soluk' }, `Alt taşeronlara yapılan ödeme, ekiplerine ödenen asgari ve metrajları bu defterdedir; kalan ${cari.ad} ile birlikte hesaplanır. Satırın kimin için olduğunu "Alt taşeron" sütununda seçin (boş = ${cari.ad}).`),
+    altTablo(D.altOzet(d, altlar, cari.ad))) : null;
+  let ustKutu = null;
+  if (ust) {
+    const ud = D.defter({ hareketler: veri.cari_hareketleri, bordro: veri.bordro || [] }, { cariId: ust.id, santiyeId });
+    const pay = D.altOzet(ud, [cari], ust.ad).find(x => x.id === cari.id);
+    ustKutu = ctx.uyari('s_', el('b', {}, `${cari.ad}, ${ust.ad} adlı taşeronun alt taşeronudur. `), `Hesabı ana taşeronun (${ust.ad}) defterinde tutulur; ödemeleri, ekibinin asgarisi ve metrajı oraya "Alt taşeron: ${cari.ad}" diye yazılır.`,
+      pay ? el('div', {}, `Oradaki payı: iş ${tl(pay.alacak)} TL · ödenen ${tl(pay.odenen)} TL · kalan ${tl(pay.kalan)} TL${pay.asgariBekleyen ? ` · ödenmeyen asgari ${tl(pay.asgariBekleyen)} TL` : ''}.`) : null,
+      ctx.cariAc ? ' ' : null, ctx.cariAc ? ctx.btn(`${ust.ad} defterini aç`, () => ctx.cariAc(ust.id, santiyeId), 'kucuk') : null);
+  }
   const odeyenler = oz.odeyen.filter(x => !/^germba$/i.test(x.kisi));
   const virmanNot = odeyenler.length ? el('p', { class: 'soluk' }, 'Germba yerine ödeyenler (virman): ', odeyenler.map(x => `${x.kisi} ${tl(x.tutar)} TL`).join(' · ')) : null;
   const uyarilar = uy.length ? el('details', { class: 'yazdirma-yok', open: uy.some(u => u.seviye === 'yuksek') },
@@ -80,7 +95,7 @@ export function cariDefteri(ctx, { cari, santiyeId }) {
   else {
     const anahtar = `${cari.id}|${santiyeId}|${bolum}`;
     const tas = ds.taslak[anahtar] || {};
-    const sut = sutunlar(bolum);
+    const sut = sutunlar(bolum, altlar);
     const satirlar = d[bolum].map(h => ({ id: h.id, deger: a => D.hucreDeger(bolum, h, a), kilit: salt || D.kilit(h), rozet: D.kaynakAdi(h), uyari: uyariOf.get(h.id) }));
     const toplam = (alan, l = d[bolum]) => tl(l.reduce((t, x) => t + Math.round(Number(x[alan] || 0) * 100), 0) / 100);
     const alt = bolum === 'asgari' ? { ay: 'Toplam', asgari_tutar: toplam('asgari_tutar') }
@@ -100,7 +115,7 @@ export function cariDefteri(ctx, { cari, santiyeId }) {
         sil: salt ? null : async rid => { if (!confirm('Bu satır silinsin mi? Silinen satır "İşlem geçmişi"nden geri getirilebilir.')) return; await sil(ctx, TABLO[bolum], rid); ctx.ciz(); },
       })];
   }
-  return [salt ? ctx.uyari('k', salt) : null, ozetKutu, virmanNot, uyarilar, sekmeler, araclar,
+  return [salt ? ctx.uyari('k', salt) : null, ustKutu, ozetKutu, altKutu, virmanNot, uyarilar, sekmeler, araclar,
     el('div', { class: 'yazdirma-baslik' }, el('h2', {}, `${cari.ad} · ${ctx.santiyeAdi(santiyeId)} · ${bolum === 'gecmis' ? 'İşlem geçmişi' : D.BOLUMLER[bolum].ad}`), el('p', { class: 'soluk' }, `Hazırlanma tarihi ${tr(bugun)}`)),
     govde];
 }
@@ -121,7 +136,7 @@ const tarihSirasi = (ctx, kayit) => siraYaz(ctx, () => ctx.S.sil('ayarlar', kayi
 
 /* Tek hücre yazma: metni çöz → satırı hazırla → kaydet. Yeni satırda zorunlu alanlar dolana kadar taslakta bekler. */
 async function hucreYaz(ctx, bolum, d, baglam, rid, alan, metin) {
-  const sutun = D.BOLUMLER[bolum].sutunlar.find(s => s.ad === alan);
+  const sutun = D.bolumSutunlari(bolum, baglam.altlar).find(s => s.ad === alan);
   const anahtar = `${baglam.cariId}|${baglam.santiyeId}|${bolum}`;
   const eski = rid === YENI ? null : d[bolum].find(x => x.id === rid);
   const r = D.hucreCoz(rid === YENI ? { ...sutun, zorunlu: false } : sutun, metin, { varsayilanYil: yilOf(eski || ds.taslak[anahtar], ctx.bugun) });
@@ -148,7 +163,7 @@ async function yapistir(ctx, bolum, d, baglam, rid, alan, metin) {
   const coz = ham => {
     const v = {}, h = [];
     for (const [a, m] of Object.entries(ham)) {
-      const s = D.BOLUMLER[bolum].sutunlar.find(x => x.ad === a); if (!s) continue;
+      const s = D.bolumSutunlari(bolum, baglam.altlar).find(x => x.ad === a); if (!s) continue;
       const r = D.hucreCoz({ ...s, zorunlu: false }, m, { varsayilanYil: (String(ham.donem || ham.ay || ham.tarih || '').match(/20\d\d/) || [ctx.bugun.slice(0, 4)])[0] });
       if (r.hata) h.push(r.hata); else if (r.deger !== null) v[a] = r.deger;
     }
@@ -217,6 +232,7 @@ async function geriAl(ctx, g) {
 
 /* ---------- Excel'e indirme: Excel dosyasındaki düzen (Özet, Ödemeler, Yevmiye, Harcamalar, Asgari) ---------- */
 async function defterExcel(ctx, cari, santiyeId, d, oz) {
+  const altlar = D.altTaseronlar(ctx.veri.cariler, cari.id), altAd = h => (altlar.find(a => a.id === h.alt_cari_id)?.ad || ''), ek = altlar.length ? ['Alt taşeron'] : [], ekD = h => (altlar.length ? [altAd(h)] : []);
   if (!window.ExcelJS) throw new Error('Excel kütüphanesi yüklenemedi.');
   const wb = new window.ExcelJS.Workbook();
   const ust = { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E5F' } } };
@@ -241,14 +257,14 @@ async function defterExcel(ctx, cari, santiyeId, d, oz) {
     const r = ozet.addRow(a === undefined ? [] : [a, v]); if (/^(TOPLAM|KALAN)/.test(a || '')) r.font = { bold: true };
   }
   ozet.getColumn(1).width = 34; ozet.getColumn(2).width = 18; ozet.getColumn(2).numFmt = '#,##0.00';
-  sayfa('Ödemeler', ['Tarih', 'Ödeme yapan', 'Ödeme alan', 'Tutar', 'Ödeme şekli', 'Resmi / gayri', 'Açıklama'],
-    d.odeme.map(h => [tarih(h.tarih), h.odeyen || D.GERMBA, h.alan || '', Number(h.tutar), D.ODEME_TURLERI[h.odeme_turu] || '', D.FATURA_TURLERI[h.fatura_turu] || (String(h.kaynak || '').startsWith('bordro:') ? 'Asgari' : ''), h.aciklama || '']), [4]).getColumn(2).numFmt = 'dd.mm.yyyy';
-  sayfa('Yevmiye ve işler', ['Ay', 'Tür', 'İş / kalem', 'Miktar', 'Birim', 'Birim fiyat', 'Toplam alacak', 'Açıklama'],
-    d.is.map(h => [D.ayYazi(D.hucreDeger('is', h, 'donem')), D.hucreDeger('is', h, 'kategori'), h.kalem || '', h.miktar === null || h.miktar === undefined ? '' : Number(h.miktar), h.birim || '', h.birim_fiyat === null || h.birim_fiyat === undefined ? '' : Number(h.birim_fiyat), Number(h.tutar), h.aciklama || '']), [6, 7]);
+  sayfa('Ödemeler', ['Tarih', 'Ödeme yapan', 'Ödeme alan', 'Tutar', 'Ödeme şekli', 'Resmi / gayri', ...ek, 'Açıklama'],
+    d.odeme.map(h => [tarih(h.tarih), h.odeyen || D.GERMBA, h.alan || '', Number(h.tutar), D.ODEME_TURLERI[h.odeme_turu] || '', D.FATURA_TURLERI[h.fatura_turu] || (String(h.kaynak || '').startsWith('bordro:') ? 'Asgari' : ''), ...ekD(h), h.aciklama || '']), [4]).getColumn(2).numFmt = 'dd.mm.yyyy';
+  sayfa('Yevmiye ve işler', ['Ay', 'Tür', 'İş / kalem', 'Miktar', 'Birim', 'Birim fiyat', 'Toplam alacak', ...ek, 'Açıklama'],
+    d.is.map(h => [D.ayYazi(D.hucreDeger('is', h, 'donem')), D.hucreDeger('is', h, 'kategori'), h.kalem || '', h.miktar === null || h.miktar === undefined ? '' : Number(h.miktar), h.birim || '', h.birim_fiyat === null || h.birim_fiyat === undefined ? '' : Number(h.birim_fiyat), Number(h.tutar), ...ekD(h), h.aciklama || '']), [6, 7]);
   sayfa('Harcamalar', ['Tarih', 'Nereye / kime', 'Tutar', 'Ödeme şekli', 'Belge', 'Açıklama'],
     d.harcama.map(h => [tarih(h.tarih), h.alan || '', Number(h.tutar), D.ODEME_TURLERI[h.odeme_turu] || '', D.FATURA_TURLERI[h.fatura_turu] || '', h.aciklama || '']), [3]).getColumn(2).numFmt = 'dd.mm.yyyy';
-  sayfa('Asgari ücret', ['Ay', 'SGK\'lı kişi', 'Asgari tutar', 'SGK gün', 'Durum', 'Ödeme tarihi', 'Ödeme yapan', 'Açıklama'],
-    d.asgari.map(b => [D.ayYazi(b.ay), b.ad, Number(b.asgari_tutar), b.sgk_gun ?? '', D.BORDRO_DURUM[b.durum] || b.durum, tarih(b.odeme_tarihi), b.odeyen || '', b.aciklama || '']), [3]).getColumn(7).numFmt = 'dd.mm.yyyy';
+  sayfa('Asgari ücret', ['Ay', 'SGK\'lı kişi', 'Asgari tutar', 'SGK gün', 'Durum', 'Ödeme tarihi', 'Ödeme yapan', ...ek, 'Açıklama'],
+    d.asgari.map(b => [D.ayYazi(b.ay), b.ad, Number(b.asgari_tutar), b.sgk_gun ?? '', D.BORDRO_DURUM[b.durum] || b.durum, tarih(b.odeme_tarihi), b.odeyen || '', ...ekD(b), b.aciklama || '']), [3]).getColumn(7).numFmt = 'dd.mm.yyyy';
   const dosya = `${cari.ad} ${ctx.santiyeAdi(santiyeId)} cari ${ctx.bugun}.xlsx`.replace(/[\\/:*?"<>|]/g, '-');
   await indir(dosya, await wb.xlsx.writeBuffer(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
