@@ -19,7 +19,7 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 **Doğrulama:** `npm test` geçti. Tarayıcıda sahte model sunucusuyla izin yok, bağlanma, soru, cevap ve telefon genişliği denendi. Gerçek üç yerel model aynı araç yapısıyla ve uydurma rakamlarla ayrıca denendi; araç ve rakamlar doğruydu, biri bir soruda boş cevap verdi. Ollama'da siteye izin verildi (yabancı site reddediliyor); canlı sitede kullanıcı "Bağlı" yazısını gördü. Canlı kayıtlarla soru-cevap henüz doğrulanmadı.
 
-**Açık işler / sonraki adımlar:** Asistan fonksiyonu canlıya yüklenmedi (v14); OpenAI uyumlu servis ve 35-37. kurallar sabah raporunda yükleme sonrası çalışır. Telefondan yerel modele erişim yok.
+**Açık işler / sonraki adımlar:** Asistan fonksiyonu canlıya yüklendi (v15, depodakiyle aynı; girişsiz istek reddediliyor). İlk sabah raporu ve OpenAI uyumlu servis canlıda henüz denenmedi. Telefondan yerel modele erişim yok.
 
 ## 2026-12-25 · Hakediş uyarıları (denetim kuralları 35-37)
 **İstek:** "Uyarıları ekle."
@@ -30,7 +30,7 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 **Doğrulama:** `npm test` 277 test geçti; deneme modunda tarayıcıda görüldü.
 
-**Açık işler / sonraki adımlar:** **Asistan fonksiyonu canlıya henüz yüklenmedi** (canlıda v14): 35-37. kurallar sitede çalışır, asistanın denetiminde ve sabah raporunda çıkmaz. `supabase/functions/asistan/index.ts` olduğu gibi yüklenecek, Verify JWT kapalı. Ay kapanışı listesi bankayı saymıyor. Malzeme ve ceza kesintisi için alan yok.
+**Açık işler / sonraki adımlar:** Asistan fonksiyonu sonradan yüklendi (v15); 35-37. kurallar sabah raporuna da girer. Ay kapanışı listesi bankayı saymıyor. Malzeme ve ceza kesintisi için alan yok.
 
 ## 2026-12-25 · İki yeni beceri: ay kapanışı ve hakediş kontrolü
 **İstek:** "Becerileri yaz."
