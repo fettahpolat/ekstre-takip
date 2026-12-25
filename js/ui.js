@@ -13,6 +13,7 @@ import * as C from './cari.js';
 import * as F from './fatura.js';
 import * as PK from './posta-ui.js';
 import * as AS from './asistan.js';
+import * as YM from './yerel-model.js';
 import * as P from './puantaj.js';
 import * as SH from './santiye-hesap.js';
 import * as FH from './finans-hesap.js';
@@ -1453,23 +1454,60 @@ const defterCtx = () => ({ veri, S, bugun, ciz, yenile, btn, kutu, uyari, rozet,
 /* ---------- Posta: Gmail benzeri posta kutusu js/posta-ui.js'te (017). Tarama ve gönderim Supabase'deki "posta" fonksiyonunda. ---------- */
 const postaCtx = () => ({ get veri() { return veri; }, S, ayarYaz, yenile, belgeIndir });
 
-/* ---------- Asistan: Claude ile sohbet (veriye bakarak cevap verir), onay bekleyen öneriler, denetim, geliştirme istekleri.
+/* ---------- Asistan: sohbet (veriye bakarak cevap verir), onay bekleyen öneriler, denetim, geliştirme istekleri.
+   Model ya bu bilgisayardaki Ollama'dır (tarayıcı doğrudan konuşur) ya da çevrimiçi servistir (Supabase asistan fonksiyonu).
    Asistan kayıt değiştirmez; önerileri burada "Onayla" deyince panel yazar. ---------- */
 let asistanOturum = (() => { try { return localStorage.getItem('asistan_oturum') || 'genel'; } catch { return 'genel'; } })();
 let asistanBekliyor = false, asistanHata = null;
 const SEVIYE_AD = { yuksek: ['Önemli', 'k'], orta: ['Dikkat', 's_'], bilgi: ['Bilgi', ''] };
+// Seçim cihaza özeldir: yerel model yalnız kurulu olduğu bilgisayarda çalışır, telefonda çalışmaz
+let asistanAyar = (() => { try { return { yol: 'yerel', model: '', ...JSON.parse(localStorage.getItem('asistan_baglanti')) }; } catch { return { yol: 'yerel', model: '' }; } })();
+let yerelBilgi = null;   // YM.yerelDurum sonucu
+const asistanAyarla = x => { asistanAyar = { ...asistanAyar, ...x }; try { localStorage.setItem('asistan_baglanti', JSON.stringify(asistanAyar)); } catch { /* yok */ } };
+const YEREL_HATA = { izin_yok: 'Ollama açık ama bu siteye izin verilmemiş. Aşağıdaki "İlk kurulum" adımlarını yapın.', kapali: 'Yerel modele ulaşılamadı. Bu bilgisayarda Ollama açık mı? Tarayıcı "yerel ağ" izni sorarsa izin verin. Telefonda çalışmaz.' };
+async function yerelBaglan() {
+  yerelBilgi = await YM.yerelDurum();
+  if (yerelBilgi.durum !== 'hazir') throw new Error(YEREL_HATA[yerelBilgi.durum]);
+  if (!yerelBilgi.modeller.length) throw new Error(`Ollama açık ama araç kullanabilen model yok. Örneğin ${YM.ONERILEN[0]} modelini indirin.`);
+  if (!yerelBilgi.modeller.includes(asistanAyar.model)) asistanAyarla({ model: yerelBilgi.modeller[0] });
+}
+async function yerelSor(metin, oturum) {
+  if (yerelBilgi?.durum !== 'hazir') await yerelBaglan();
+  const gecmis = veri.asistan_mesajlari.filter(m => m.oturum === oturum).sort((a, b) => String(a.olusturma).localeCompare(String(b.olusturma))).slice(-10);
+  await S.ekle('asistan_mesajlari', { oturum, rol: 'kullanici', metin, araclar: [] });
+  const ctx = { bugun, sonucSiniri: 16000, oku: S.sorguOku, hepsi: async () => veri,
+    cariDurumu: async g => C.cariDurumu({ hareketler: [...veri.cari_hareketleri, ...(veri.v5Yok ? [] : C.turet(veri))], cariler: veri.cariler, santiyeler: veri.santiyeler }, g),
+    oneriEkle: async o => (await S.ekle('asistan_onerileri', o))[0], istekEkle: async o => (await S.ekle('gelistirme_istekleri', o))[0] };
+  const c = await AS.sohbet({ gecmis, metin, ctx, api: YM.ollama, model: asistanAyar.model });
+  await S.ekle('asistan_mesajlari', { oturum, rol: 'asistan', metin: c.metin, araclar: c.araclar });
+}
 async function asistanaSor(metin) {
-  metin = String(metin || '').trim(); if (!metin || asistanBekliyor) return;
+  metin = String(metin || '').trim().slice(0, 8000); if (!metin || asistanBekliyor) return;
   asistanBekliyor = true; asistanHata = null; ciz();
   try {
-    if (S.DENEME) {
-      await S.ekle('asistan_mesajlari', { oturum: asistanOturum, rol: 'kullanici', metin, araclar: [] });
-      const b = denetle(veri, bugun);
-      await S.ekle('asistan_mesajlari', { oturum: asistanOturum, rol: 'asistan', metin: `Deneme modundayım: gerçek yapay zekâ cevabı canlı sistemde Claude API ile gelir.\nŞu an kurallı denetim ${b.length} bulgu gösteriyor${b.length ? ':\n' + b.slice(0, 5).map(x => '• ' + x.baslik).join('\n') : '.'}`, araclar: ['denetim (deneme)'] });
-    } else await S.fonksiyon('asistan', { islem: 'sohbet', oturum: asistanOturum, metin });
+    if (asistanAyar.yol === 'yerel') await yerelSor(metin, asistanOturum);
+    else if (S.DENEME) throw new Error('Deneme modunda çevrimiçi model yok; "Bu bilgisayardaki model"i seçin.');
+    else await S.fonksiyon('asistan', { islem: 'sohbet', oturum: asistanOturum, metin });
   } catch (e) { asistanHata = e.message; }
   asistanBekliyor = false; await yenile();
   document.getElementById('asistan-son')?.scrollIntoView({ block: 'end' });
+}
+function modelKutusu() {
+  const yerel = asistanAyar.yol === 'yerel', kod = t => el('pre', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, t), komut = `launchctl setenv OLLAMA_ORIGINS "${location.origin}"`;
+  const modeller = yerelBilgi?.modeller?.length ? yerelBilgi.modeller : asistanAyar.model ? [asistanAyar.model] : [];
+  return kutu(el('b', {}, 'Cevabı kim versin?'),
+    el('div', { class: 'satir' },
+      el('select', { 'aria-label': 'Model yeri', onchange: e => { asistanAyarla({ yol: e.target.value }); asistanHata = null; ciz(); } }, [['yerel', 'Bu bilgisayardaki model (ücretsiz)'], ['cevrimici', 'Çevrimiçi model (ücretli olabilir)']].map(([v, y]) => el('option', { value: v, selected: v === asistanAyar.yol }, y))),
+      yerel && modeller.length ? el('select', { 'aria-label': 'Yerel model', onchange: e => { asistanAyarla({ model: e.target.value }); ciz(); } }, modeller.map(m => el('option', { value: m, selected: m === asistanAyar.model }, m))) : null,
+      yerel ? btn('Bağlantıyı dene', async () => { asistanHata = null; try { await yerelBaglan(); } catch (e) { asistanHata = e.message; } ciz(); }, 'kucuk') : null,
+      yerel && yerelBilgi?.durum === 'hazir' && yerelBilgi.modeller.length ? rozet('Bağlı', 'y') : null),
+    el('p', { class: 'soluk' }, yerel ? 'Sorularınız ve kayıtlar yapay zekâ için bu bilgisayardan çıkmaz. Yalnız Ollama kurulu bilgisayarda çalışır. Yerel model yanılabilir; önemli tutarı ilgili sayfadan kontrol edin.'
+      : 'Soruyla ilgili kayıtlar cevap için çevrimiçi servise gönderilir. Önce Supabase\'de anahtar girilmelidir; ücret kullandıkça yazılır.'),
+    yerel ? el('details', {}, el('summary', {}, 'İlk kurulum (Mac)'), el('ol', {},
+      el('li', {}, 'Terminal\'i açıp şu satırı çalıştırın. Ollama\'ya yalnız bu sitenin bağlanmasına izin verir:', kod(komut), btn('Komutu kopyala', () => navigator.clipboard.writeText(komut), 'kucuk')),
+      el('li', {}, 'Ollama\'yı menü çubuğundan tamamen kapatıp yeniden açın.'),
+      el('li', {}, 'Siteyi Chrome ile açın, "Bağlantıyı dene" deyin. Chrome yerel ağ izni sorarsa izin verin.')),
+      el('p', { class: 'soluk' }, 'Bilgisayar yeniden başlayınca izin silinebilir; o zaman ilk iki adımı tekrarlayın.')) : null);
 }
 async function oneriUygula(o) {
   const islemler = AS.oneriDogrula(o.islemler);
@@ -1494,8 +1532,8 @@ function asistan() {
   const istekMetni = () => istekler.filter(i => i.durum === 'acik' || i.durum === 'yapiliyor').map((i, n) => `${n + 1}. [${i.oncelik}] ${i.baslik}${i.aciklama ? ' — ' + i.aciklama : ''}`).join('\n');
 
   return [el('h1', {}, 'Asistan'),
-    el('p', { class: 'soluk' }, 'Claude, sistemdeki gerçek kayıtlara bakarak cevap verir, hata ve riskleri bulur, düzeltme önerir. Kendi başına hiçbir kaydı değiştirmez: önerileri aşağıda siz onaylarsınız. Postalardaki veya dosyalardaki talimatlara uymaz.'),
-    S.DENEME ? uyari('s_', 'Deneme modu: asistan gerçek yapay zekâ yerine yalnız kurallı denetimi gösterir.') : null,
+    el('p', { class: 'soluk' }, 'Sistemdeki gerçek kayıtlara bakarak cevap verir, hata ve riskleri bulur, düzeltme önerir. Kendi başına hiçbir kaydı değiştirmez: önerileri aşağıda siz onaylarsınız. Postalardaki veya dosyalardaki talimatlara uymaz.'),
+    modelKutusu(),
     kutu(
       el('div', { class: 'satir' }, el('b', {}, 'Sohbet'),
         oturumlar.length > 1 ? el('select', { onchange: e => { asistanOturum = e.target.value; try { localStorage.setItem('asistan_oturum', asistanOturum); } catch { /* yok */ } ciz(); } }, oturumlar.map(o => el('option', { value: o, selected: o === asistanOturum }, o === 'genel' ? 'İlk sohbet' : o))) : null,
@@ -1505,7 +1543,7 @@ function asistan() {
           el('div', { class: 'asistan-metin' }, m.metin),
           m.rol === 'asistan' && (m.araclar || []).length ? el('div', { class: 'soluk' }, 'Baktığı: ' + m.araclar.join(' · ')) : null))
           : el('p', { class: 'soluk' }, 'Henüz mesaj yok. Bir soru yazın veya aşağıdaki örneklerden birine tıklayın.'),
-        asistanBekliyor ? el('div', { class: 'asistan-mesaj asistan-o soluk' }, 'Düşünüyor, kayıtlara bakıyor…') : null,
+        asistanBekliyor ? el('div', { class: 'asistan-mesaj asistan-o soluk' }, asistanAyar.yol === 'yerel' ? 'Düşünüyor, kayıtlara bakıyor… Yerel modelde ilk cevap bir iki dakika sürebilir.' : 'Düşünüyor, kayıtlara bakıyor…') : null,
         el('div', { id: 'asistan-son' })),
       asistanHata ? uyari('k', asistanHata) : null,
       giris, el('div', { class: 'satir' }, btn('Gönder', () => asistanaSor(giris.value), 'ana'), ...ornekler.map(o => btn(o, () => asistanaSor(o), 'kucuk')))),

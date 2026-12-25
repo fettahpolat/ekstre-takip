@@ -2,6 +2,7 @@
 /* ===== Asistan fonksiyonu (Supabase Edge Function: asistan) =====
    Gizli anahtarlar (Supabase > Edge Functions > Secrets), değerleri Fettah girer:
    ANTHROPIC_API_KEY (Claude API anahtarı), isteğe bağlı ASISTAN_MODEL (varsayılan claude-sonnet-5-5), ASISTAN_GUNLUK_SINIR (varsayılan 150 soru),
+   Claude yerine OpenAI uyumlu başka servis: ASISTAN_API_ADRES (.../v1 gibi, https), ASISTAN_API_ANAHTAR, ASISTAN_MODEL (üçü birlikte).
    CRON_SECRET (bildirim ile aynı; her sabah denetim raporu), TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID. */
 const env = (a) => Deno.env.get(a) || '';
 const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default || env('SUPABASE_SERVICE_ROLE_KEY');
@@ -49,6 +50,16 @@ async function claude(istek) {
   return j;
 }
 
+// OpenAI uyumlu servis (ASISTAN_API_ADRES girilmişse)
+async function uyumluServis(istek) {
+  const adres = env('ASISTAN_API_ADRES').replace(/\/+$/, '');
+  if (!/^https:\/\//.test(adres)) throw new Error('ASISTAN_API_ADRES https:// ile başlamalı.');
+  const r = await fetch(adres + '/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${env('ASISTAN_API_ANAHTAR')}`, 'content-type': 'application/json' }, body: JSON.stringify(openaiIstek(istek)) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 401 ? 'Çevrimiçi servis anahtarı geçersiz (ASISTAN_API_ANAHTAR).' : r.status === 429 ? 'Çevrimiçi servisin kullanım sınırına ulaşıldı; biraz sonra tekrar deneyin.' : `Çevrimiçi servis: ${j?.error?.message || r.status}`);
+  return openaiCevap(j);
+}
+
 async function telegram(metin) {
   if (!env('TELEGRAM_BOT_TOKEN') || !env('TELEGRAM_CHAT_ID')) return false;
   for (let i = 0; i < metin.length; i += 3900) {
@@ -82,7 +93,8 @@ Deno.serve(async (istek) => {
       return cevap({ bulgular: b, telegram: gitti });
     }
     if (islem === 'sohbet') {
-      if (!env('ANTHROPIC_API_KEY')) return cevap({ hata: 'Claude API anahtarı girilmemiş: Supabase > Edge Functions > Secrets bölümüne ANTHROPIC_API_KEY ekleyin.' }, 400);
+      const uyumlu = !!env('ASISTAN_API_ADRES');
+      if (uyumlu ? !(env('ASISTAN_API_ANAHTAR') && env('ASISTAN_MODEL')) : !env('ANTHROPIC_API_KEY')) return cevap({ hata: uyumlu ? 'ASISTAN_API_ADRES ile birlikte ASISTAN_API_ANAHTAR ve ASISTAN_MODEL de girilmeli.' : 'Çevrimiçi model için anahtar girilmemiş. Asistan sayfasında "Bu bilgisayardaki model"i seçin veya Supabase > Edge Functions > Secrets bölümüne ANTHROPIC_API_KEY ekleyin.' }, 400);
       const metin = String(govde.metin || '').trim().slice(0, 8000), oturum = String(govde.oturum || 'genel').slice(0, 64);
       if (!metin) return cevap({ hata: 'Boş mesaj.' }, 400);
       // Günlük soru sınırı (beklenmedik harcamaya karşı)
@@ -93,7 +105,7 @@ Deno.serve(async (istek) => {
       al(await db.from('ayarlar').upsert({ user_id: sahip, anahtar: 'asistan_kullanim', deger: { gun: ctx.bugun, sayi: sayi + 1 } }, { onConflict: 'user_id,anahtar' }));
       const gecmis = (al(await db.from('asistan_mesajlari').select('rol,metin').eq('user_id', sahip).eq('oturum', oturum).order('olusturma', { ascending: false }).limit(20)) || []).reverse();
       al(await db.from('asistan_mesajlari').insert({ user_id: sahip, oturum, rol: 'kullanici', metin }));
-      const r = await sohbet({ gecmis, metin, ctx, api: claude, model: env('ASISTAN_MODEL') || 'claude-sonnet-5-5' });
+      const r = await sohbet({ gecmis, metin, ctx, api: uyumlu ? uyumluServis : claude, model: env('ASISTAN_MODEL') || 'claude-sonnet-5-5' });
       al(await db.from('asistan_mesajlari').insert({ user_id: sahip, oturum, rol: 'asistan', metin: r.metin, araclar: r.araclar }));
       return cevap(r);
     }

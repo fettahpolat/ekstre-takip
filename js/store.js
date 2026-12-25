@@ -1,6 +1,7 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { sadelestir } from './belge.js';
 import { KORUNAN, kapaliMi } from './ay-kapanis.js';
+import { bellekOku } from './yerel-model.js';
 // Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir; cari_hareketleri, ona kendiliğinden yazan tablolardan önce gelir. 023'teki yedek_geri_yukle ile aynı sıra (tests/yedek.test.mjs denetler).
 export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
 const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari']);
@@ -132,6 +133,14 @@ export async function tabloOku(tablo) {
   if (DENEME) return structuredClone(yerel()[tablo] || []);
   const out = [];
   for (let i = 0; ; i += 1000) { const p = hata(await sb.from(tablo).select('*').order('id').range(i, i + 999)); out.push(...p); if (p.length < 1000) return out; }
+}
+/* Yerel asistanın okuması; q js/asistan.js sorguDogrula çıktısıdır. Sahip denetimi veritabanındadır (RLS). */
+export async function sorguOku(q) {
+  if (DENEME) return bellekOku(yerel(), q);
+  let s = sb.from(q.tablo).select(q.alanlar.length ? q.alanlar.join(',') : '*');
+  for (const [a, op, d] of q.filtre) s = s[op](a, d);
+  if (q.sirala) s = s.order(q.sirala.replace(/^-/, ''), { ascending: !q.sirala.startsWith('-') });
+  return (hata(await s.limit(q.sinir)) || []).map(({ user_id, ...x }) => x);
 }
 export async function ekle(tablo, satirlar) {
   const dizi = [].concat(satirlar);

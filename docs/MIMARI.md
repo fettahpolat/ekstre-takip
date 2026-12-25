@@ -83,6 +83,13 @@ Yükleme, listeden toplu işleme ve bölme aynı yoldan geçer: `js/fatura.js` `
 - Bütçe, nakit ve icmal sonuçları saklanmaz; yalnız `ay_kapanislari.ozet` kapanış anının fotoğrafıdır ve sonradan değişen ayı bulmaya yarar.
 - `kapali_ay_koru` tetikleyicisi `cari_hareketleri` üzerindedir; hakediş, çek gibi kaynaklar cariye yazdığı için onlar da korunur. `on conflict` ile yazan kaynaklarda kararı güncelleme adımı verir. Deneme modundaki karşılığı `store.js` `kapaliAyKoru`.
 
+## Asistanın modeli: yerel veya çevrimiçi
+- Çekirdek (`js/asistan.js` `sohbet`) tek biçimle çalışır; model dışarıdan `api(istek)` olarak verilir. Kurallar, araçlar ve öneri denetimi iki yolda da aynıdır.
+- Yerel: tarayıcı → `js/yerel-model.js` → bu bilgisayardaki Ollama. Okuma `store.js` `sorguOku` ile, oturum sahibinin yetkisiyle. Sunucu, ev bilgisayarındaki modele ulaşamadığı için bağlantı tarayıcıdadır. Adres `index.html` güvenlik kuralında yalnız `127.0.0.1:11434` olarak açıktır.
+- Çevrimiçi: tarayıcı → Supabase `asistan` fonksiyonu → Claude veya OpenAI uyumlu servis (`openaiIstek`, `openaiCevap`). Anahtar yalnız sunucudadır.
+- Yerel yol çalışmazsa kendiliğinden çevrimiçine geçilmez; ücret ve veri aktarımı kullanıcının seçimidir.
+- Hesabı model yapmaz: `cari_durumu` aracı ve `tutar_toplami` alanı sonucu kuruşla hazır verir.
+
 ## Yeni modül eklerken kontrol listesi
 1. `supabase/migrations/` altında sıradaki numarayla geçiş; RLS `yalniz_sahip`; gerekiyorsa `gunluk` tetikleyicisini yeni tabloya da bağlayın (`016_cari_defter.sql` sonundaki döngü).
 2. Hesapları saf bir `js/*-hesap.js` (veya modül adı) dosyasına yazın; `tests/*.test.mjs` ekleyin (uydurma veri).
