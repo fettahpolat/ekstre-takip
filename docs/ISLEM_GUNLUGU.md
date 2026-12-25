@@ -6,6 +6,21 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-25 · İki yeni beceri: mevzuat güncelleme ve yayın kontrolü
+**İstek:** "İki beceriyi yaz."
+
+**Yapılanlar:**
+- **mevzuat-guncelleme:** yıla bağlı rakamların koddaki yeri, kaynak sırası, sağlama ve güncelleme adımları.
+- **yayin-kontrol:** hesap, ekran, veritabanı, kişisel veri ve yayın sırası listesi; önceki işlerde çıkan hatalardan derlendi.
+- **`tools/yayin-kontrol.mjs`:** eklenen satırlarda IBAN, TC kimlik, kart, telefon, vergi no ve anahtar arar; göç numarasını, günlük kaydını, `config.js`'i, üretilen fonksiyonları ve mevzuat yılını denetler. Bulduğu numarayı ekrana yazmaz.
+- Tarayıcının ilk taslağı yerel modele yazdırıldı; IBAN uzunluğu ve TC kimlik hesabı yanlış olduğu için yeniden yazıldı.
+
+**Dosyalar:** `.claude/skills/mevzuat-guncelleme/SKILL.md`, `.claude/skills/yayin-kontrol/SKILL.md`, `tools/yayin-kontrol.mjs`, `tests/yayin-kontrol.test.mjs`, `CLAUDE.md`.
+
+**Doğrulama:** `npm test` 275 test geçti; araç bu değişikliğin kendisinde ve bilerek bozulmuş bir kopyada denendi.
+
+**Açık işler / sonraki adımlar:** `MEVZUAT` tek yıllık; nakit sınırı değişirse önce yıla göre ayrılmalı. 2027 ceza tutarları ocakta araştırılacak.
+
 ## 2026-12-24 · Ücretli pazarlar kendiliğinden eklenir
 **İstek:** "30'a bölüyoruz", "Pazarı ödüyoruz".
 
