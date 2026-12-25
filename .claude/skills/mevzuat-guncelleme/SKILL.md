@@ -15,6 +15,7 @@ Yanlış rakam, eski rakamdan daha zararlıdır. Emin olunmayan rakam siteye yaz
 | Nakit sınırı, bildirim iş günü, nakit cezası | `js/resmi.js` `MEVZUAT` | Ceza her yıl; sınır arada bir |
 | Ücretin bankadan ödenmesi: işçi eşiği, ceza | `js/resmi.js` `MEVZUAT` | Ceza her yıl |
 | Yapım işi tevkifatı (pay, alt sınır), yapı denetim payı | `js/resmi.js` `MEVZUAT` | Tebliğle |
+| Tevkifat alt sınırı (fatura düzenleme sınırı, KDV dahil) | `js/resmi.js` `MEVZUAT.tevkifatAltSinir`, yıl anahtarlı | Her yıl, aralık sonunda tebliğle |
 | KDV oranları | `js/isletme-hesap.js` `KDV_ORANLARI` | Kararla, seyrek |
 | Beyanname son günleri | `js/kdv.js` | Seyrek; ay içi uzatma koda yazılmaz |
 | Yapılandırma ve tecil günleri | `js/finans-hesap.js` | Seyrek |

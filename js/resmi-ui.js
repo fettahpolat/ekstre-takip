@@ -26,6 +26,6 @@ export function sayfa(ctx) {
       tablo(['Tarih', 'Fatura', 'Firma', 'Tür', 'KDV', 'Beklenen tevkifat'], tev.map(x => [tr(x.fatura.tarih), x.fatura.fatura_no, x.fatura.karsi_unvan || '—', `${x.tur} ${x.pay}/10`, tl(x.fatura.kdv), tl(x.beklenen)]), { sayisal: [4, 5] })] : null,
     el('details', {}, el('summary', {}, 'Kullanılan kurallar'), tablo(['Kural', `${M.yil} değeri`], [
       ['Nakit ödeme ve tahsilat sınırı (aynı gün, aynı kişi)', `${tl(M.nakitSiniri)} TL`], ['Sınırı aşan nakdin cezası, iki tarafa ayrı ayrı', `Tutarın %${M.nakitCezaYuzde}'u, en az ${tl(M.nakitCezaAlt)} TL (birinci sınıf tüccar)`], ['Ödeyenin cezasız bildirim süresi', `${M.bildirimIsGunu} iş günü`],
-      ['Ücreti bankadan ödeme zorunluluğu', `${M.ucretIsciEsigi} işçi`], ['Yapım işinde KDV tevkifatı', `${M.yapimTevkifat.pay}/10; iş toplamı KDV dahil ${tl(M.yapimTevkifat.altSinir)} TL ve üstüyse`], ['Yapı denetimde KDV tevkifatı', `${M.yapiDenetimPay}/10`]]),
+      ['Ücreti bankadan ödeme zorunluluğu', `${M.ucretIsciEsigi} işçi`], ['Yapım işinde KDV tevkifatı', `${M.yapimTevkifat.pay}/10; iş toplamı KDV dahil ${tl(M.yapimTevkifat.altSinir)} TL ve üstüyse`], ['Yapı denetimde KDV tevkifatı', `${M.yapiDenetimPay}/10; firmanın o şantiyedeki toplamı KDV dahil ${tl(M.tevkifatAltSinir[M.yil])} TL'yi aşıyorsa`]]),
       soluk(`Son kontrol ${tr(M.kontrol)}. Bilgiler meslek sitelerinden derlendi; uygulamadan önce mali müşavirinize onaylatın.`))].flat().filter(Boolean);
 }

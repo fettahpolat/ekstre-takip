@@ -2,7 +2,8 @@
    (asistan fonksiyonuna kopyalanır, bu yüzden üst düzey adlar "rsm" ile başlar). Amaç eksik belgeyi tamamlatmaktır; resmi dosyaya hiçbir şey taşımaz.
    Kurallar her yıl değişir: yalnız MEVZUAT güncellenir. Kaynaklar: docs/SANTIYE_MUHASEBE_ARASTIRMASI.md */
 export const MEVZUAT = { yil: 2026, kontrol: '2026-12-24', nakitSiniri: 30000, bildirimIsGunu: 5, nakitCezaYuzde: 10, nakitCezaAlt: 35000, ucretIsciEsigi: 3, ucretCezasi: 2734,
-  yapimTevkifat: { pay: 4, altSinir: 5000000 }, yapiDenetimPay: 9 };
+  yapimTevkifat: { pay: 4, altSinir: 5000000 }, yapiDenetimPay: 9,
+  tevkifatAltSinir: { 2025: 9900, 2026: 12000 } };   // KDV dahil; fatura düzenleme sınırına bağlıdır, her yıl eklenir
 
 const rsmKurus = v => Math.round(Number(v || 0) * 100), rsmTl = k => k / 100;
 const rsmIsMi = h => h.tur === 'borc' || h.tur === 'pesin', rsmBordroMu = h => h.tur === 'odeme' && (String(h.kaynak || '').startsWith('bordro:') || h.kategori === 'Asgari ücret');
@@ -60,14 +61,23 @@ export function belgeFarki({ hareketler = [], faturalar = [], cariler = [] }, sa
   return { satirlar: satirlar.map(cevir), toplam: cevir(Object.fromEntries(['is', 'faturali', 'fis', 'bordro', 'eksik', 'gayriOdenen'].map(a => [a, top(a)]))) };
 }
 
+/* KDV dahil bedel o yılın sınırını aşmıyorsa tevkifat yoktur. Yıl tabloda yoksa bilinen son yıl (düşük sınır: fazladan sorar, susmaz). */
+export function tevkifatSiniri(tarih) {
+  const y = Number(String(tarih || '').slice(0, 4)), t = MEVZUAT.tevkifatAltSinir, yillar = Object.keys(t).map(Number).sort((a, b) => a - b);
+  return t[yillar.filter(x => x <= y).pop() ?? yillar[0]];
+}
+
 /* KDV'si olup tevkifatı 0 görünen, tevkifat gerektirebilecek gelen faturalar. Taşeronda sınır işin toplamına bakar, tek faturaya değil. Karar mali müşavirindir. */
 export function tevkifatKontrol(faturalar, cariler) {
   const cari = new Map(cariler.map(c => [c.id, c])), l = faturalar.filter(f => f.yon === 'gelen' && f.durum !== 'yok' && f.tevkifat != null && Number(f.kdv) > 0 && (!f.para_birimi || f.para_birimi === 'TRY'));
   const is = new Map(), anahtar = f => `${f.cari_id}|${f.santiye_id || ''}`;
   for (const f of l) if (cari.get(f.cari_id)?.tur === 'taseron') is.set(anahtar(f), (is.get(anahtar(f)) || 0) + rsmKurus(f.toplam));
+  // İş parçalara bölünerek sınırın altına inilemez: firmanın o şantiyedeki faturaları toplanır. Tutarı okunmamış fatura varsa toplam bilinmez, uyarı susmaz.
+  const firma = f => `${f.cari_id || f.karsi_unvan || f.id}|${f.santiye_id || ''}`, hepsi = new Map();
+  for (const f of faturalar) if (f.yon === 'gelen' && f.durum !== 'yok') hepsi.set(firma(f), (hepsi.get(firma(f)) || 0) + (f.toplam == null ? Infinity : rsmKurus(f.toplam)));
   return l.filter(f => !(Number(f.tevkifat) > 0)).map(f => {
     const denetim = /yap[ıi]\s*denet[ıi]m/.test(`${f.karsi_unvan || ''} ${cari.get(f.cari_id)?.gider_kalemi || ''}`.toLocaleLowerCase('tr')), buyuk = (is.get(anahtar(f)) || 0) >= rsmKurus(MEVZUAT.yapimTevkifat.altSinir);
-    const pay = denetim ? MEVZUAT.yapiDenetimPay : buyuk ? MEVZUAT.yapimTevkifat.pay : 0;
+    const pay = denetim ? (hepsi.get(firma(f)) > rsmKurus(tevkifatSiniri(f.tarih)) ? MEVZUAT.yapiDenetimPay : 0) : buyuk ? MEVZUAT.yapimTevkifat.pay : 0;
     return pay ? { fatura: f, tur: denetim ? 'Yapı denetim' : 'Yapım işi', pay, beklenen: rsmTl(Math.round(rsmKurus(f.kdv) * pay / 10)) } : null;
   }).filter(Boolean).sort((a, b) => String(b.fatura.tarih).localeCompare(String(a.fatura.tarih)));
 }
