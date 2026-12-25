@@ -146,6 +146,23 @@ export function sonKesim(kesimGunu, bugun) {
   return m === 1 ? ay(y - 1, 12) : ay(y, m - 1);
 }
 
+/* Hakedişte üç şüphe: sözleşme bedelini aşan toplam, iki kez yazılmış olabilecek metraj, aynı işte değişen birim fiyat. Tutarlar kuruştur.
+   Aşım yalnız süren sözleşmede ve carinin bütün bedelleri biliniyorsa bakılır; şantiyesi yazılmamış sözleşme carinin bütün şantiyelerini kapsar.
+   Götürü işte metraj hep 1 olduğu için tekrar ve fiyat karşılaştırılmaz. */
+export function hakedisSuphesi(hakedisler, sozlesmeler) {
+  const grupla = (l, anahtar) => { const m = new Map(); for (const x of l) { const a = JSON.stringify(anahtar(x)); if (!m.has(a)) m.set(a, []); m.get(a).push(x); } return [...m.values()]; };
+  const sirali = [...hakedisler].sort((a, b) => String(a.tarih).localeCompare(String(b.tarih))), olculen = sirali.filter(h => h.birim !== 'goturu');
+  const soz = sozlesmeler.filter(s => s.durum !== 'iptal' && s.cari_id), genel = new Set(soz.filter(s => !s.santiye_id).map(s => s.cari_id));
+  const yer = x => [x.cari_id, genel.has(x.cari_id) ? '' : x.santiye_id];
+  const asim = grupla(sirali, yer).map(l => {
+    const s = soz.filter(x => JSON.stringify(yer(x)) === JSON.stringify(yer(l[0]))), bedel = s.reduce((t, x) => t + kurus(x.bedel), 0);
+    return { kayitlar: l, bedel, yapilan: l.reduce((t, h) => t + Math.round(Number(h.metraj || 0) * kurus(h.birim_fiyat)), 0), gecerli: s.some(x => (x.durum || 'aktif') === 'aktif') && s.every(x => kurus(x.bedel) > 0) };
+  }).filter(x => x.gecerli && x.yapilan > x.bedel).map(({ gecerli, ...x }) => x);
+  const is = h => [h.santiye_id, h.cari_id, sade(h.kalem), h.birim];
+  return { asim, tekrar: grupla(olculen, h => [...is(h), sade(h.blok), Number(h.metraj)]).filter(l => l.length > 1),
+    fiyat: grupla(olculen, is).filter(l => new Set(l.map(h => kurus(h.birim_fiyat))).size > 1) };
+}
+
 export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   const b = [], ekle = (seviye, konu, baslik, ayrinti, sayfa) => b.push({ seviye, konu, baslik, ayrinti, sayfa });
   const bg = gun(bugun), hesapAdi = id => { const h = (v.hesaplar || []).find(x => x.id === id); return h ? `${h.banka} ${h.ad}${h.son4 ? ' •' + h.son4 : ''}` : 'Kart'; };
@@ -374,6 +391,17 @@ export function denetle(v, bugun = new Date().toISOString().slice(0, 10)) {
   // 34) SGK'sız görünen, bize bağlı aktif personel
   const sgksiz = (v.isciler || []).filter(i => i.aktif !== false && i.sgkli === false);
   if (sgksiz.length) ekle('bilgi', 'sgk', `${sgksiz.length} çalışan SGK'sız görünüyor`, 'Tespitte kişi başı ceza ve iş kazasında masraf riski var. İşe girişlerini mali müşavirle bildirin.', 'personel');
+
+  // 35-37) Hakediş: sözleşme bedeli aşılmış; aynı metraj iki kez, birim fiyat değişmiş (son kaydı 60 günden yeni olanlar)
+  const hs = hakedisSuphesi(v.hakedisler || [], v.sozlesmeler || []), yeniMi = l => bg - gun(l.at(-1).tarih) <= 60, isAdi = h => `${cariAd(h.cari_id)} ${h.kalem}${h.blok ? ' ' + h.blok : ''}`;
+  if (hs.asim.length) ekle('orta', 'hakedis', `${hs.asim.length} taşeronun hakedişi sözleşme bedelini aştı`,
+    hs.asim.slice(0, 5).map(x => `${cariAd(x.kayitlar[0].cari_id)}: sözleşme ${tl(x.bedel)}, hakediş ${tl(x.yapilan)}, fazlası ${tl(x.yapilan - x.bedel)}`).join(' | ') + '. Ek iş yapıldıysa ek sözleşme girin; yapılmadıysa ödemeden önce hakedişleri kontrol edin.', 'sozlesmeler');
+  const tekrarHk = hs.tekrar.filter(yeniMi);
+  if (tekrarHk.length) ekle('orta', 'hakedis', `${tekrarHk.length} hakediş iki kez yazılmış olabilir`,
+    tekrarHk.slice(0, 5).map(l => `${isAdi(l[0])}: ${Number(l[0].metraj).toLocaleString('tr-TR')} ${l[0].birim}, ${l.slice(-3).map(h => tarihYaz(h.tarih)).join(' ve ')}`).join(' | ') + '. İkisi ayrı yerse blok alanına katı da yazın (örneğin A 2. kat), uyarı kalkar.', 'taseron');
+  const fiyatHk = hs.fiyat.filter(yeniMi);
+  if (fiyatHk.length) ekle('bilgi', 'hakedis', `${fiyatHk.length} işte hakediş birim fiyatı değişmiş`,
+    fiyatHk.slice(0, 5).map(l => { const f = l.map(h => kurus(h.birim_fiyat)), son = f.at(-1), once = f.findLast(x => x !== son); return `${cariAd(l[0].cari_id)} ${l[0].kalem}: ${tl(once)} iken ${tl(son)}`; }).join(' | ') + '. Zam kararlaştırıldıysa sorun yok; değilse sözleşmedeki fiyata bakın.', 'taseron');
 
   // 27) Yedek: 30 günden uzun süredir (veya hiç) alınmamış. Ayarlar okunmadıysa susar.
   if (v.ayarlar && (v.cari_hareketleri?.length || v.belgeler?.length || v.faturalar?.length)) {

@@ -6,6 +6,17 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-25 · Hakediş uyarıları (denetim kuralları 35-37)
+**İstek:** "Uyarıları ekle."
+
+**Yapılanlar:** Günlük denetim üç durumu sorar: hakediş toplamı sözleşme bedelini aştı, aynı metraj iki kez yazılmış olabilir, birim fiyat değişmiş. Son ikisi yalnız son 60 günün kayıtlarına bakar. Bedeli eksik, bitmiş veya iptal sözleşmede aşım uyarısı verilmez. Yerel modelin taslağı kuruşu TL ile karşılaştırdığı ve Türkçe harfleri yanlış çevirdiği için yeniden yazıldı.
+
+**Dosyalar:** `js/denetim.js`, `tests/denetim.test.mjs`, `supabase/functions/asistan/index.ts` (üretildi), `docs/TASARIM.md`, `.claude/skills/hakedis-kontrol/SKILL.md`.
+
+**Doğrulama:** `npm test` 277 test geçti; deneme modunda tarayıcıda görüldü.
+
+**Açık işler / sonraki adımlar:** Ay kapanışı listesi bankayı saymıyor. Malzeme ve ceza kesintisi için alan yok.
+
 ## 2026-12-25 · İki yeni beceri: ay kapanışı ve hakediş kontrolü
 **İstek:** "Becerileri yaz."
 
