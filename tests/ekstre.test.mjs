@@ -96,3 +96,13 @@ test('ekstreOneri: kart yoksa ya da birden çoksa uyarır; elle seçim çalış�
   assert.equal(K.ekstreOneri(a, ctx({ hesapId: 'H3', hesaplar: [kart, { ...kart, id: 'H3' }] })).hesap.id, 'H3');
   o = K.ekstreOneri(a, ctx({ hesaplar: [], hesapId: 'yeni' })); assert.equal(o.hazir, true); assert.deepEqual(o.uyarilar, []);
 });
+
+test('ortak limit grubundaki kartta ekstre limiti grubun limitiyle karşılaştırılır', () => {
+  const a = K.ekstreAyikla(METIN);
+  const grupKart = { ...kart, grup_id: 'G', limit_tutari: null };
+  let o = K.ekstreOneri(a, ctx({ hesaplar: [grupKart], limit_gecmisi: [{ grup_id: 'G', baslangic: '2020-01-01', limit_tutari: a.limit }] }));
+  assert.equal(o.limitFarki, null);                                   // grup limiti ekstreyle aynı
+  o = K.ekstreOneri(a, ctx({ hesaplar: [grupKart], limit_gecmisi: [{ grup_id: 'G', baslangic: '2020-01-01', limit_tutari: 10000 }] }));
+  assert.deepEqual(o.limitFarki, { kayitli: 10000, ekstrede: a.limit, grup_id: 'G', tarih: a.kesim_tarihi });
+  assert.equal(K.ekstreOneri(a, ctx({ hesaplar: [grupKart] })).limitFarki, null);   // grup geçmişi verilmezse kartın boş limitiyle kıyaslanmaz
+});

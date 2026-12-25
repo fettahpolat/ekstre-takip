@@ -56,6 +56,7 @@ Tüm tablolar "Sıra Nu." ile başlar; tutar, tarih, açıklama hep vardır. Aç
 10. **Gelen fatura** (aylık sayfa): Banka gönderim biçimi, GİB fatura türü (e-fatura/e-arşiv), Hangi proje, Müşteri, Mal cinsi, Fatura tarihi, Fatura no, Ödenecek tutar, Ödenme durumu.
 11. **Aylık ödeme takip**: elektrik/su/internet/kira; proje ve abone bazında aylık son ödeme ve durum.
 12. **Kredi kartı ve ek hesap faizi**: Banka, kullanım tipi, neden kullanıldı (örn. "AKD demir için"), faiz tutarı, tarih, durum. Faiz, kartın kullanıldığı projeye gider yazılır.
+   - Sitede **ortak limit**: aynı bankanın kartları tek limiti paylaşıyorsa (örn. Yapı Kredi) Kartlar → Ortak limit grupları'nda banka için grup açılır ve tarihli limit satırı girilir. Kart eklenirken banka yazılınca grup kendiliğinden seçilir (bankada tek grup varsa); kartın kendi limiti boş bırakılır. Asgari önerisi ve kart listesindeki limit grubun kesim tarihindeki limitinden gelir. Önceden eklenmiş kartlar grup sayfasındaki "Gruba ekle" ile bağlanır. Ekstre PDF'indeki limit grubunkinden farklıysa gruba tarihli satır eklenmesi önerilir.
 13. **Masraf listesi** (10 günlük dönemler, 01-10 / 11-20 / 21-31): slip/fiş satırları KDV oranına göre (%1, %10, %20) matrah + KDV; akaryakıt ayrı sayfa. Muhasebeciye gönderilir.
 14. **Yapı denetim cari**: Ödeme yapan, Ödeme alan, Zemin iyileştirme mi, YİBF no, Tutar, Tarih, Fatura türü (resmi/gayri resmi), Ödeme türü; zemin iyileştirme firma başına ayrı sayfa.
 15. **Ortak/ortaklık hesabı**: ortak başına verilen avans ve ortak giderin payı.

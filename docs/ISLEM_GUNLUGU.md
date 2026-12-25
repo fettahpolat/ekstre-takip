@@ -6,6 +6,21 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-25 · Kredi kartı ortak limit düzeltmeleri
+**İstek:** Yapı Kredi kartları için ortak limit grubu açılmış, ama kart eklerken banka Yapı Kredi seçilince ortak limit gelmiyor; kredi kartı sorunlarının hepsine bakılsın.
+**Bulunan sorunlar ve yapılanlar:**
+- Kart formunda grup elle seçilmedikçe "Yok" kalıyordu. Artık banka yazılınca o bankanın ortak limit grubu kendiliğinden seçilir (bankada tek grup varsa). Grup seçiliyse kartın kendi limit alanı kapanır, grubun bugünkü limiti formda yazar. Başka bankanın grubu seçilirse kayıt engellenir; grupsuz kartta limit zorunlu.
+- Banka adları farklı yazımlarda eşleşmiyordu ("Yapı Kredi", "YAPI KREDİ", "Yapı ve Kredi Bankası A.Ş."). `E.bankaAnahtar` / `E.grupBul` (engine.js) eklendi.
+- Ekstre PDF'inden yeni kart oluşturulunca gruba bağlanmıyordu: artık bankanın grubuna bağlanır.
+- Kart listesindeki Limit sütunu gruplu kartta kartın boş limitini (0) gösteriyordu: artık grubun limiti ve "(ortak)" yazar.
+- `etkinLimit`: kesim tarihi grubun ilk limit satırından önceyse ve kartın kendi limiti boşsa limit 0 sayılıyordu (asgari %20 öneriliyordu). Artık grubun ilk limiti kullanılır.
+- Ekstre PDF'indeki limit, gruplu kartta hiç karşılaştırılmıyordu: artık grubun kesim tarihindeki limitiyle karşılaştırılır, farklıysa gruba o tarihli limit satırı eklemek önerilir.
+- Grup sayfası: bugünkü ortak limit yazılır; bankanın gruba bağlı olmayan kartları listelenir, "Gruba ekle" ile tek tıkla bağlanır (önceden eklenmiş Yapı Kredi kartları için).
+- Bu dal en güncel `main` ile birleştirildi (günlükteki çakışma iki taraf korunarak çözüldü).
+**Dosyalar:** `js/engine.js`, `js/ekstre.js`, `js/ui.js`, `tests/v2.test.mjs`, `tests/ekstre.test.mjs`, `.claude/skills/germba-muhasebe/SKILL.md`.
+**Doğrulama:** `npm test` 290/290. Deneme modunda (boş config kopyası) tarayıcıda: grup açma, limit satırı, yeni kartta grubun kendiliğinden seçilmesi, listede "250.000,00 (ortak)", eski kartın "Gruba ekle" ile bağlanması; sayfa hatası yok. Veritabanı değişikliği yok.
+**Açık işler:** Canlı sitede mevcut Yapı Kredi kartlarını grup sayfasındaki "Gruba ekle" ile bağlamak (kullanıcı). Yerel model (Ollama) bu işte kullanılamadı: bilgisayar bağlı değildi.
+
 ## 2026-12-22 · Yerel modellerle (Ollama) orkestratör çalışma düzeni
 **İstek:** Claude orkestratör gibi çalışsın, projeyi geliştirmek için işleri yerel modellere (kullanıcının bilgisayarındaki Ollama) versin.
 

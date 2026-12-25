@@ -347,8 +347,26 @@ export function aylikAyrim(islemler = []) {
 /* Ortak limit: grubun tarihli limit geçmişinden o tarihte geçerli olan */
 export function etkinLimit(hesap, gecmis = [], tarih) {
   if (!hesap.grup_id) return num(hesap.limit_tutari);
-  const g = gecmis.filter(x => x.grup_id === hesap.grup_id && x.baslangic <= tarih).sort((a, b) => b.baslangic.localeCompare(a.baslangic))[0];
-  return g ? num(g.limit_tutari) : num(hesap.limit_tutari);
+  const satir = gecmis.filter(x => x.grup_id === hesap.grup_id).sort((a, b) => a.baslangic.localeCompare(b.baslangic));
+  if (!satir.length) return num(hesap.limit_tutari);
+  // Tarihten önceki son satır. Grup geçmişi henüz başlamamışsa kartın kendi limiti; o da boşsa grubun bilinen ilk limiti (0 sayılmasın)
+  const g = satir.filter(x => x.baslangic <= tarih).at(-1);
+  if (g) return num(g.limit_tutari);
+  return num(hesap.limit_tutari) > 0 ? num(hesap.limit_tutari) : num(satir[0].limit_tutari);
+}
+
+/* Banka adını karşılaştırma için sadeleştirir: "Yapı Kredi", "YAPI KREDİ", "yapikredi" aynı */
+export function bankaAnahtar(ad = '') {
+  return String(ad).toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ç/g, 'c')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\bve\b/g, ' ').replace(/bankasi|bank|bbva|a\.?s\.?$/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+/* Kartın bankasına ait ortak limit grubu: tek grup varsa onun id'si, yoksa veya birden çoksa null */
+export function grupBul(banka, gruplar = []) {
+  const k = bankaAnahtar(banka);
+  if (!k) return null;
+  const l = gruplar.filter(g => bankaAnahtar(g.banka) === k);
+  return l.length === 1 ? l[0].id : null;
 }
 
 /* Para hareketi mükerrer şüphesi: [{sert, neden}] */
