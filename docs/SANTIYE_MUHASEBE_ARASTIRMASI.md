@@ -17,6 +17,20 @@
 | Asgari işçilik | Taşeronun işçisi eksik bildirilir | Ruhsat bazında hesap; eksik çıkarsa fark primi. Özel bina inşaatında uzlaşma yok ([11]) | SGK dosyası (`docs/SGK_ARASTIRMASI.md`) | Orta |
 | Daire satışı KDV'si | Hep aynı oran sanılır | Ruhsat 1 Nisan 2022 sonrasıysa net 150 m²'ye kadar %10, aşan bölüm %20; 6306 kapsamında 150 m²'ye kadar %1 ([12]) | Yok; oran otomatik uygulanmaz | Orta |
 
+## 2027 rakamları (25 Aralık 2026 kontrolü)
+| Rakam | 2026 | 2027 | Durum |
+|---|---|---|---|
+| Net asgari ücret | 28.075,50 | 36.521,10 | Sitede |
+| Yeniden değerleme oranı | %25,49 | %27,83 (599 sıra no.lu VUK tebliği) ([13]) | Bilgi |
+| Kart borcu dilimleri | 30.000 / 180.000 | 40.000 / 200.000; oranlar Aralık 2026 ile aynı ([14], [15]) | Sitede |
+| Nakit sınırı | 30.000 | Değişiklik bulunamadı | Aynı kaldı |
+| Nakit cezası alt sınırı | 35.000 | İlan edilmedi; %27,83 ile 44.740, yuvarlanmış tahmin 44.000 | **Bekliyor** |
+| Ücreti bankadan ödememe cezası | 2.734 | 3.494 veya 3.495; kaynaklar yuvarlamada ayrılıyor ([16], [17]) | **Bekliyor** |
+| Yapım işi tevkifatı | 4/10, 5 milyon | Değişiklik bulunamadı | Aynı kaldı |
+| Yapı denetim tevkifatı, KDV oranları, beyan günleri | | Ayrıca aranmadı | **Bakılacak** |
+
+Resmî metinler açılmadı, kaynaklar ikincildir. Bekleyen satırlar tamamlanınca `MEVZUAT.yil` artırılır.
+
 ## Gayri resmi kayıt ilkesi
 Site gerçeği eksiksiz tutar: gayri resmi ödeme cariden düşer, maliyete girer, ayrı işaretlenir. Resmi belgeye, beyana ve SGK dosyasına hiçbir yerden taşınmaz. "Resmi ve gerçek hesap" sayfası farkı gizlemek için değil, eksik faturayı, fişi ve bordroyu zamanında tamamlamak içindir. Naylon fatura, bölünmüş ödeme gibi yollar önerilmez.
 
@@ -32,3 +46,8 @@ Site gerçeği eksiksiz tutar: gayri resmi ödeme cariden düşer, maliyete gire
 [10]: https://www.muhasebenews.com/?p=171967
 [11]: https://www.ey.com/tr_tr/insights/tax/sgk-asgari-iscilik-uygulamasi-ve-sirketler-icin-riskler
 [12]: https://hukukcularevi.com/konut-teslimlerinde-kdv-orani-indirimli-oran-iadesi-net-alan-kdvk-28-29/
+[13]: https://www.aycabolak.av.tr/2026-yeniden-degerleme-orani-83-ile-2027-harc-ceza-ve-vergi-rehberi/
+[14]: https://www.cnnturk.com/ekonomi/kredi-karti-faizleri-degisti-2027de-yeni-oranlar-ve-eft-ucretleri-belli-oldu-3508795
+[15]: https://www.antalyahaber.net/kredi-karti-faiz-oranlari-1-ocak-2027de-degisiyor
+[16]: https://www.muhasebetr.com/yazarlarimiz/vedatilki/0263/
+[17]: https://www.pratikbordro.com/blog/idari-para-cezalari-2027-tahmini-is-kanunu-iskur

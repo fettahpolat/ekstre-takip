@@ -6,6 +6,17 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-25 · 2027 resmi rakamları
+**İstek:** "2027'yi araştır."
+
+**Yapılanlar:** 1 Ocak 2027 kart borcu dilimleri (40.000 / 200.000 TL) eklendi; Aralık ekstreleri eski dilimle hesaplanmaya devam eder. Nakit sınırı ve yapım tevkifatında değişiklik bulunamadı. Vergi cezası ilan edilmediği, ücret cezasında kaynaklar ayrıldığı için ikisi değiştirilmedi. Tablo ve kaynaklar `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md` içinde.
+
+**Dosyalar:** `js/engine.js`, `tests/engine.test.mjs`, `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`.
+
+**Doğrulama:** `npm test` 276 test geçti; `tools/yayin-kontrol.mjs` geçti.
+
+**Açık işler / sonraki adımlar:** Ocak başında ceza tutarları (VUK tebliği, Çalışma Bakanlığı tablosu), yapı denetim tevkifatı, KDV oranları ve beyan günleri kontrol edilip `MEVZUAT` güncellenecek.
+
 ## 2026-12-25 · İki yeni beceri: mevzuat güncelleme ve yayın kontrolü
 **İstek:** "İki beceriyi yaz."
 
