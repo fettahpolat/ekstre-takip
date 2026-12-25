@@ -90,3 +90,17 @@ export function turet({ islemler = [], ekstreler = [], hesaplar = [] }) {
   }
   return out;
 }
+
+/* Asistan için hazır bakiye: şantiye ve cari bazında iş/mal, ödenen, kalan. Ad süzgeçleri parça ile, Türkçe harf duyarsız. */
+export function cariDurumu({ hareketler = [], cariler = [], santiyeler = [] }, { santiye = '', cari = '' } = {}) {
+  const kucuk = s => String(s || '').toLocaleLowerCase('tr').trim(), cAd = new Map([...cariler.map(c => [c.id, c.ad]), [FAIZ_CARI, FAIZ_CARI_ADI]]), sAd = new Map(santiyeler.map(s => [s.id, s.ad]));
+  const m = new Map();
+  for (const h of hareketler) {
+    if (!h.cari_id || !kucuk(sAd.get(h.santiye_id)).includes(kucuk(santiye)) || !kucuk(cAd.get(h.cari_id)).includes(kucuk(cari))) continue;
+    const a = JSON.stringify([h.santiye_id || null, h.cari_id]); if (!m.has(a)) m.set(a, []); m.get(a).push(h);
+  }
+  const tek = l => { const t = toplam(l); return { is_mal: t.borc, odenen: t.odeme, kalan_borc: t.kalan }; };
+  const yaz = k => k.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL', arti = (l, y) => tl(l.reduce((t, x) => t + Math.max(0, y * kurus(x.kalan_borc)), 0));   // borcun yönünü model yorumlamasın
+  const satirlar = [...m.values()].map(l => ({ santiye: sAd.get(l[0].santiye_id) || 'şantiyesiz', cari: cAd.get(l[0].cari_id) || '?', ...tek(l) })).map(x => ({ ...x, durum: x.kalan_borc > 0 ? `Biz bu cariye ${yaz(x.kalan_borc)} borçluyuz` : x.kalan_borc < 0 ? `Bu cariye ${yaz(-x.kalan_borc)} fazla ödenmiş veya bize borçlu` : 'Hesap kapalı' })).sort((a, b) => b.kalan_borc - a.kalan_borc);
+  return { satirlar, toplam_borcumuz: arti(satirlar, 1), toplam_fazla_odenen: arti(satirlar, -1) };
+}

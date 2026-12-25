@@ -20,6 +20,8 @@ test('sorguDogrula: tablo, alan adı ve WhatsApp filtresi', () => {
   assert.throws(() => A.sorguDogrula({ tablo: 'islemler', filtre: [['tutar; drop', 'eq', 1]] }), /Geçersiz alan/);
   assert.throws(() => A.sorguDogrula({ tablo: 'sohbet_mesajlari' }), /filtresiz/);
   assert.deepEqual(A.sorguDogrula({ tablo: 'islemler', sirala: '-tarih', sinir: 999 }).sinir, 200);
+  assert.equal(A.sorguDogrula({ tablo: 'islemler', sirala: 'tarih DESC' }).sirala, '-tarih'); assert.equal(A.sorguDogrula({ tablo: 'islemler', sirala: 'tarih asc' }).sirala, 'tarih');
+  assert.throws(() => A.sorguDogrula({ tablo: 'islemler', sirala: 'tarih; drop' }), /Geçersiz alan/);
 });
 test('sohbet: araç çağrısı, öneri ve cevap', async () => {
   const cagrilar = [];
