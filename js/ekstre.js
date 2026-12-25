@@ -1,7 +1,7 @@
 /* Banka hesap özeti (ekstre) PDF'inden alan ayıklama ve öneri üretme. Saf fonksiyonlardır: DOM, ağ ve veritabanı kullanmaz.
    Yalnız Yapı Kredi örneğiyle doğrulandı; başka bankada bulamadığı alanı "eksik" diye işaretler, uydurmaz.
    Kişisel veri saklanmaz: ad, adres, müşteri numarası ve tam kart numarası sonuçta yoktur; yalnız kartın son 4 hanesi vardır. */
-import { trSayi, fromDay, toDay, yuvarla, num, uygulananOran, oranListesi, hareketOdemeleri } from './engine.js';
+import { trSayi, fromDay, toDay, yuvarla, num, uygulananOran, oranListesi, hareketOdemeleri, etkinLimit } from './engine.js';
 import { sadelestir as n } from './belge.js';
 
 const AY = { ocak: 1, subat: 2, mart: 3, nisan: 4, mayis: 5, haziran: 6, temmuz: 7, agustos: 8, eylul: 9, ekim: 10, kasim: 11, aralik: 12 };
@@ -174,7 +174,10 @@ export function ekstreOneri(a, ctx = {}) {
       iadeler.push({ tarih: s.islem_tarihi, alici: s.aciklama, tutar: -s.tutar, aciklama: 'İade / iptal', mukerrer: !!(hid && islemVar.some(x => x.tarih === s.islem_tarihi && yuvarla(num(x.tutar)) === -s.tutar && n(x.alici) === n(s.aciklama))) });
     }
   }
-  const limitFarki = hesap && a.limit && !hesap.grup_id && Math.abs(num(hesap.limit_tutari) - a.limit) > 0.004 ? { kayitli: num(hesap.limit_tutari), ekstrede: a.limit } : null;
+  // Ortak limit grubundaki kartta ekstredeki limit, grubun kesim tarihindeki limitiyle karşılaştırılır
+  const kayitliLimit = hesap?.grup_id ? etkinLimit(hesap, ctx.limit_gecmisi || [], a.kesim_tarihi || '9999-12-31') : num(hesap?.limit_tutari);
+  const limitFarki = hesap && a.limit && (!hesap.grup_id || ctx.limit_gecmisi) && Math.abs(kayitliLimit - a.limit) > 0.004
+    ? { kayitli: kayitliLimit, ekstrede: a.limit, ...(hesap.grup_id ? { grup_id: hesap.grup_id, tarih: a.kesim_tarihi } : {}) } : null;
   const hazir = (!!hesap || yeniKartSecildi) && a.tutuyor && !(a.eksik || []).length && !mevcutEkstre;
   return { hesap, yeniKartSecildi, adaylar, ekstre, mevcutEkstre, islemler, iadeler, odemeler, limitFarki, uyarilar, hazir,
     yeniKart: a.kart_son4 ? { banka: a.banka || 'Banka', son4: a.kart_son4, limit: a.limit ?? null, kesim_gunu: a.kesim_tarihi ? +a.kesim_tarihi.slice(8) : null,

@@ -235,10 +235,12 @@ function panel() {
 }
 
 /* ---------- Kartlar, hesaplar ve şablonlar ---------- */
+const grupAdi = id => { const g = (veri.limit_gruplari || []).find(x => x.id === id); return g ? `${g.banka} · ${g.ad}` : ''; };
+const limitYaz = h => h.grup_id ? `${tl(E.etkinLimit(h, veri.limit_gecmisi || [], bugun))} (ortak)` : tl(h.limit_tutari);
 function hesaplar() {
   const l = [...veri.hesaplar].sort((a, b) => hesapAdi(a).localeCompare(hesapAdi(b), 'tr'));
   return [el('h1', {}, 'Kartlar ve ek hesaplar'), el('div', { class: 'satir' }, btn('+ Yeni kart / ek hesap', () => git('hesapForm'), 'ana'), veri.v2Yok ? null : btn('Ortak limit grupları', () => git('limitler'))), el('p', {}),
-    tablo(['Banka', 'Ad', 'Tür', 'Kullanım', 'Limit', 'Kesim günü', 'Durum'], l.map(h => [h.banka, h.ad + (h.son4 ? ' •' + h.son4 : ''), h.tur === 'kart' ? 'Kredi kartı' : 'Ek hesap', h.segment === 'ticari' ? 'Ticari' : 'Bireysel', tl(h.limit_tutari), h.tur === 'kart' ? h.kesim_gunu : '—', h.aktif === false ? 'Pasif' : 'Aktif']),
+    tablo(['Banka', 'Ad', 'Tür', 'Kullanım', 'Limit', 'Kesim günü', 'Durum'], l.map(h => [h.banka, h.ad + (h.son4 ? ' •' + h.son4 : ''), h.tur === 'kart' ? 'Kredi kartı' : 'Ek hesap', h.segment === 'ticari' ? 'Ticari' : 'Bireysel', limitYaz(h), h.tur === 'kart' ? h.kesim_gunu : '—', h.aktif === false ? 'Pasif' : 'Aktif']),
       { sayisal: [4], tikla: j => git('hesap', l[j].id), bos: 'Henüz kayıt yok.' })];
 }
 
@@ -255,8 +257,8 @@ function hesapForm(id, kopya) {
     { ad: 'segment', etiket: 'Bireysel / ticari', tip: 'secim', secenek: [['bireysel', 'Bireysel'], ['ticari', 'Ticari']], deger: h.segment },
     { ad: 'ad', etiket: 'Kartın / hesabın adı', zorunlu: true, deger: kopya ? '' : h.ad },
     { ad: 'son4', etiket: 'Son 4 hane (tam numara yazmayın)', deger: kopya ? '' : h.son4 },
-    { ad: 'limit_tutari', etiket: 'Limit (₺)', tip: 'para', deger: h.limit_tutari },
-    ...(veri.v2Yok ? [] : [{ ad: 'grup_id', etiket: 'Ortak limit grubu (varsa; limit grubun tarihli limitinden alınır)', tip: 'secim', secenek: [['', 'Yok'], ...veri.limit_gruplari.map(g => [g.id, `${g.banka} · ${g.ad}`])], deger: h.grup_id }]),
+    ...(veri.v2Yok ? [] : [{ ad: 'grup_id', etiket: 'Ortak limit grubu (banka yazılınca kendiliğinden seçilir)', tip: 'secim', secenek: [['', 'Yok, kartın kendi limiti var'], ...veri.limit_gruplari.map(g => [g.id, `${g.banka} · ${g.ad}`])], deger: mevcut ? h.grup_id : E.grupBul(h.banka, veri.limit_gruplari) || '' }]),
+    { ad: 'limit_tutari', etiket: 'Kartın kendi limiti (₺; ortak limit grubundaysa boş bırakın)', tip: 'para', deger: h.limit_tutari },
     { ad: 'kesim_gunu', etiket: 'Hesap kesim günü (kart)', tip: 'sayi', deger: h.kesim_gunu },
     { ad: 'son_odeme_farki', etiket: 'Kesimden son ödemeye gün (kart)', tip: 'sayi', deger: h.son_odeme_farki },
     { ad: 'baslangic_donem', tip: 'ay', etiket: 'Takip başlangıcı (ay), geçmiş için geriye alın', zorunlu: true, deger: h.baslangic_donem },
@@ -284,14 +286,28 @@ function hesapForm(id, kopya) {
     ayarlar.ek_alanlar = (o.ek_alanlar || '').split(',').map(s => s.trim()).filter(Boolean);
     for (const k of anahtarlar) delete o[k];
     delete o.ek_alanlar;
-    const kayit = { ...o, ayarlar, son_odeme_farki: o.son_odeme_farki || 10, kesim_gunu: o.tur === 'kart' ? o.kesim_gunu : null };
+    if (o.tur === 'kart' && !o.grup_id && !(o.limit_tutari > 0)) throw new Error('Kartın limitini yazın veya ortak limit grubunu seçin.');
+    if (o.grup_id) { const g = veri.limit_gruplari.find(x => x.id === o.grup_id); if (g && E.bankaAnahtar(g.banka) !== E.bankaAnahtar(o.banka)) throw new Error(`Seçilen ortak limit grubu ${g.banka} bankasının; kartın bankası ${o.banka}.`); }
+    const kayit = { ...o, grup_id: o.grup_id || null, ayarlar, son_odeme_farki: o.son_odeme_farki || 10, kesim_gunu: o.tur === 'kart' ? o.kesim_gunu : null };
     if (id) { await S.guncelle('hesaplar', id, kayit); await yukle(); git('hesap', id); }
     else { const [y] = await S.ekle('hesaplar', kayit); await yukle(); git('hesap', y.id); }
   });
+  const grupBilgi = el('p', { class: 'soluk' });
+  const grupGoster = () => {
+    if (!f.gir.grup_id) return;
+    const g = f.gir.grup_id.value;
+    f.gir.limit_tutari.disabled = !!g;
+    grupBilgi.textContent = g ? `Bu kart "${grupAdi(g)}" grubunun limitini kullanır: bugün ${tl(E.etkinLimit({ grup_id: g }, veri.limit_gecmisi || [], bugun))}. Limit değişince grubun sayfasına tarihli satır ekleyin.` : '';
+  };
   f.gir.banka.addEventListener('input', () => {
     const t = Object.keys(BANKALAR).find(k => BANKALAR[k].includes(f.gir.banka.value));
     if (t) f.gir.banka_turu.value = t;
+    if (f.gir.grup_id && !f.gir.grup_id.value) { const g = E.grupBul(f.gir.banka.value, veri.limit_gruplari); if (g) f.gir.grup_id.value = g; }
+    grupGoster();
   });
+  f.gir.grup_id?.addEventListener('change', grupGoster);
+  f.gir.grup_id?.parentNode?.after(grupBilgi);
+  grupGoster();
   return [el('h1', {}, id ? 'Şablonu düzenle' : kopya ? 'Şablondan yeni kart' : 'Yeni kart / ek hesap'),
     uyari('s_', 'Bu form kartın şablonudur. Oranları ve kuralları bankanızın sözleşmesine ve ekstresine göre ayarlayın; dönemler bu şablondan otomatik oluşur.'), kutu(f)];
 }
@@ -820,7 +836,7 @@ function ekstreOnay() {
     uyari('', 'Yüklediğiniz PDF ekstre olarak tanındı. Aşağıdakiler kayıt önerisidir; işaretlediğiniz satırlar ve ekstre bilgileri onayınızla kaydedilir. Ekstredeki ad, adres ve tam kart numarası saklanmaz.'),
     ...liste.map(k => {
       const a = k.taslak.ekstre, sec = ekstreSecim[k.id] || (ekstreSecim[k.id] = { hesapId: '', guncelle: false });
-      const o = K.ekstreOneri(a, { hesapId: sec.hesapId || null, hesaplar: veri.hesaplar, ekstreler: veri.ekstreler, islemler: veri.islemler, odemeler: veri.odemeler, para_hareketleri: veri.para_hareketleri, oranlar: rapor.oranlar });
+      const o = K.ekstreOneri(a, { hesapId: sec.hesapId || null, hesaplar: veri.hesaplar, ekstreler: veri.ekstreler, islemler: veri.islemler, odemeler: veri.odemeler, para_hareketleri: veri.para_hareketleri, oranlar: rapor.oranlar, limit_gecmisi: veri.limit_gecmisi });
       if (!sec.hesapId && o.hesap) sec.hesapId = o.hesap.id;   // tek aday varsa kendiliğinden seçilir
       const kartSec = el('select', { onchange: e => { sec.hesapId = e.target.value; ciz(); } }, kartlar_().map(([v, t]) => el('option', { value: v, selected: v === (sec.hesapId || '') }, t)));
       const guncelle = o.mevcutEkstre ? el('input', { type: 'checkbox', checked: !!sec.guncelle, onchange: e => { sec.guncelle = e.target.checked; } }) : null;
@@ -845,7 +861,7 @@ function ekstreOnay() {
         if (sec.hesapId === 'yeni') {
           if (!o.yeniKart) throw new Error('Kartın son 4 hanesi okunamadı; kartı elle oluşturup seçin.');
           const y = o.yeniKart;
-          [hesap] = await S.ekle('hesaplar', { banka: y.banka, banka_turu: 'ozel', tur: 'kart', segment: 'bireysel', ad: 'Kredi kartı', son4: y.son4, limit_tutari: y.limit, kesim_gunu: y.kesim_gunu, son_odeme_farki: y.son_odeme_farki, baslangic_donem: a.donem, aktif: true, ayarlar: {} });
+          [hesap] = await S.ekle('hesaplar', { banka: y.banka, banka_turu: 'ozel', tur: 'kart', segment: 'bireysel', ad: 'Kredi kartı', son4: y.son4, limit_tutari: y.limit, grup_id: veri.v2Yok ? undefined : E.grupBul(y.banka, veri.limit_gruplari), kesim_gunu: y.kesim_gunu, son_odeme_farki: y.son_odeme_farki, baslangic_donem: a.donem, aktif: true, ayarlar: {} });
         }
         if (!hesap) throw new Error('Önce kartı seçin.');
         const hid = hesap.id, yaz = []; let yeniEkstreId = null;
@@ -865,7 +881,11 @@ function ekstreOnay() {
         const islemIds = islem.length ? (await S.ekle('islemler', islem)).map(x => x.id) : [];
         const od = satirOd.filter(c => c.sec.checked).map(c => ({ hesap_id: hid, tarih: c.x.tarih, tutar: c.x.tutar, kaynak: 'Ekstre', aciklama: c.x.aciklama }));
         const odemeIds = od.length ? (await S.ekle('odemeler', od)).map(x => x.id) : [];
-        if (limitKutu?.checked) await S.guncelle('hesaplar', hid, { limit_tutari: o.limitFarki.ekstrede });
+        if (limitKutu?.checked) {
+          const lf = o.limitFarki;
+          if (!lf.grup_id) await S.guncelle('hesaplar', hid, { limit_tutari: lf.ekstrede });
+          else if (lf.tarih && !(veri.limit_gecmisi || []).some(x => x.grup_id === lf.grup_id && x.baslangic === lf.tarih)) await S.ekle('limit_gecmisi', { grup_id: lf.grup_id, baslangic: lf.tarih, limit_tutari: lf.ekstrede });
+        }
         const b = veri.belgeler.find(x => x.id === k.belge_id);
         if (b) { const al = { belge_turu: 'ekstre', donem: e.donem, hesap_id: hid }; await S.guncelle('belgeler', b.id, al); Object.assign(b, al); }
         await S.guncelle('gelen_kutusu', k.id, { durum: 'islendi', taslak: { ekstre_kayit: { donem: e.donem, ekstre: yeniEkstreId, islemler: islemIds, odemeler: odemeIds } }, neden: `Ekstre kaydedildi (${e.donem})` });
@@ -884,7 +904,8 @@ function ekstreOnay() {
         tablo(['Alan', 'Değer'], ozetSatir.map(([x, y]) => [x, y])),
         el('label', {}, 'Kart: ', kartSec),
         o.mevcutEkstre ? uyari('s_', `Bu kart için ${a.donem} ekstresi zaten kayıtlı. `, el('label', {}, guncelle, ' Mevcut ekstreyi bu bilgilerle güncelle')) : null,
-        o.limitFarki ? uyari('s_', `Kart limiti farklı: kayıtlı ${para2(o.limitFarki.kayitli)}, ekstrede ${para2(o.limitFarki.ekstrede)} TL. `, el('label', {}, limitKutu, ' Limiti güncelle')) : null,
+        o.limitFarki ? uyari('s_', o.limitFarki.grup_id ? `Ortak limit farklı: grupta ${para2(o.limitFarki.kayitli)}, ekstrede ${para2(o.limitFarki.ekstrede)} TL. ` : `Kart limiti farklı: kayıtlı ${para2(o.limitFarki.kayitli)}, ekstrede ${para2(o.limitFarki.ekstrede)} TL. `,
+          el('label', {}, limitKutu, o.limitFarki.grup_id ? ` Grubun limitine ${tr(o.limitFarki.tarih)} tarihli satır ekle` : ' Limiti güncelle')) : null,
         ...o.uyarilar.map(u => uyari('s_', u)),
         (a.eksik || []).length ? uyari('s_', 'Okunamayan alanlar: ' + a.eksik.join(', ') + '. Bu ekstreyi dönem sayfasından elle girmeniz gerekebilir.') : null,
         tum.length ? tablo(['Tür', 'Tarih', 'Açıklama', 'Tutar', 'Kaydet', santiyeVar ? 'Sahip / şantiye ve cari' : 'Sahip', 'Not'], tum.map(([t, d, ac, tu, c, sa, n]) => [t, trTarih(d), ac, para2(tu), c, sa || '', el('span', { class: 'soluk' }, n)])) : null,
@@ -1144,7 +1165,13 @@ function limitler() {
     ...veri.limit_gruplari.map(g => {
       const gecmis = veri.limit_gecmisi.filter(x => x.grup_id === g.id).sort((a, b) => b.baslangic.localeCompare(a.baslangic));
       const uyeler = veri.hesaplar.filter(h => h.grup_id === g.id);
-      return el('div', {}, el('h2', {}, `${g.banka} · ${g.ad}`), el('p', {}, 'Kartlar: ', uyeler.map(hesapAdi).join(', ') || 'henüz kart atanmadı'),
+      const disarda = veri.hesaplar.filter(h => h.tur === 'kart' && !h.grup_id && E.bankaAnahtar(h.banka) === E.bankaAnahtar(g.banka));
+      const ekle = async l => { for (const h of l) await S.guncelle('hesaplar', h.id, { grup_id: g.id }); await yenile(); };
+      return el('div', {}, el('h2', {}, `${g.banka} · ${g.ad}`),
+        el('p', {}, 'Bugünkü ortak limit: ', el('b', {}, gecmis.length ? tl(E.etkinLimit({ grup_id: g.id }, gecmis, bugun)) : 'limit satırı yok, aşağıdan ekleyin')),
+        el('p', {}, 'Kartlar: ', uyeler.map(hesapAdi).join(', ') || 'henüz kart atanmadı'),
+        disarda.length ? uyari('s_', el('span', {}, `Bu bankanın gruba bağlı olmayan ${disarda.length} kartı var: ${disarda.map(hesapAdi).join(', ')}. `,
+          btn(disarda.length > 1 ? 'Hepsini gruba ekle' : 'Gruba ekle', () => calistir(() => ekle(disarda)), 'kucuk'))) : null,
         tablo(['Geçerli olduğu tarih', 'Limit', ''], gecmis.map(x => [tr(x.baslangic), tl(x.limit_tutari), silBtn('limit_gecmisi', x.id)]), { sayisal: [1], bos: 'Limit satırı yok.' }),
         kutu(form([{ ad: 'baslangic', etiket: 'Geçerli olduğu tarih', tip: 'tarih', zorunlu: true, deger: bugun }, { ad: 'limit_tutari', etiket: 'Limit (₺)', tip: 'para', zorunlu: true }], 'Limit satırı ekle', async o => {
           if (!(o.limit_tutari > 0)) throw new Error('Limit sıfırdan büyük olmalı.');

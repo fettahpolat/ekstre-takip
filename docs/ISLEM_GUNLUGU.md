@@ -6,6 +6,48 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-25 · Kredi kartı ortak limit düzeltmeleri
+**İstek:** Bir banka için ortak limit grubu açılmış, ama o bankanın kartı eklenirken ortak limit gelmiyor; kredi kartı sorunlarının hepsine bakılsın.
+**Bulunan sorunlar ve yapılanlar:**
+- Kart formunda grup elle seçilmedikçe "Yok" kalıyordu. Artık banka yazılınca o bankanın ortak limit grubu kendiliğinden seçilir (bankada tek grup varsa). Grup seçiliyse kartın kendi limit alanı kapanır, grubun bugünkü limiti formda yazar. Başka bankanın grubu seçilirse kayıt engellenir; grupsuz kartta limit zorunlu.
+- Banka adları farklı yazımlarda eşleşmiyordu ("Yapı Kredi", "YAPI KREDİ", "Yapı ve Kredi Bankası A.Ş."). `E.bankaAnahtar` / `E.grupBul` (engine.js) eklendi.
+- Ekstre PDF'inden yeni kart oluşturulunca gruba bağlanmıyordu: artık bankanın grubuna bağlanır.
+- Kart listesindeki Limit sütunu gruplu kartta kartın boş limitini (0) gösteriyordu: artık grubun limiti ve "(ortak)" yazar.
+- `etkinLimit`: kesim tarihi grubun ilk limit satırından önceyse ve kartın kendi limiti boşsa limit 0 sayılıyordu (asgari %20 öneriliyordu). Artık grubun ilk limiti kullanılır.
+- Ekstre PDF'indeki limit, gruplu kartta hiç karşılaştırılmıyordu: artık grubun kesim tarihindeki limitiyle karşılaştırılır, farklıysa gruba o tarihli limit satırı eklemek önerilir.
+- Grup sayfası: bugünkü ortak limit yazılır; bankanın gruba bağlı olmayan kartları listelenir, "Gruba ekle" ile tek tıkla bağlanır (grup açılmadan önce eklenmiş kartlar için).
+- Bu dal en güncel `main` ile birleştirildi (günlükteki çakışma iki taraf korunarak çözüldü). Dalın eski asistan CORS değişikliği geri alındı: `main`'deki asistan canlıda yüklü ve çalışıyor, bu PR asistanı yeniden yükletmesin.
+**Dosyalar:** `js/engine.js`, `js/ekstre.js`, `js/ui.js`, `tests/v2.test.mjs`, `tests/ekstre.test.mjs`, `.claude/skills/germba-muhasebe/SKILL.md`.
+**Doğrulama:** `npm test` 290/290. Deneme modunda (boş config kopyası) tarayıcıda: grup açma, limit satırı, yeni kartta grubun kendiliğinden seçilmesi, listede "250.000,00 (ortak)", eski kartın "Gruba ekle" ile bağlanması; sayfa hatası yok. Veritabanı değişikliği yok.
+**Açık işler:** Canlı sitede grup açılmadan önce eklenmiş kartları grup sayfasındaki "Gruba ekle" ile bağlamak (kullanıcı). Yerel model (Ollama) bu işte kullanılamadı: bilgisayar bağlı değildi.
+
+## 2026-12-22 · Yerel modellerle (Ollama) orkestratör çalışma düzeni
+**İstek:** Claude orkestratör gibi çalışsın, projeyi geliştirmek için işleri yerel modellere (kullanıcının bilgisayarındaki Ollama) versin.
+
+**Yapılanlar:** `tools/yerel-model.mjs`: görev dosyası ve ilgili dosyalarla Ollama'nın `/api/chat` ucuna istek atar, proje kurallarını sistem metni olarak verir, cevabı dosyaya yazar; `--liste` ile modelleri gösterir, Ollama kapalıysa sade hata verir. `CLAUDE.md`'ye çalışma kuralı eklendi.
+
+**Doğrulama:** Sahte Ollama sunucusuyla `--liste` ve görev çalıştırma denendi; Ollama yokken hata iletisi kontrol edildi. Gerçek modelle denenmedi (bulut oturumunda kullanıcının bilgisayarı bağlı değil).
+
+**Önceki işin durumu:** Posta fonksiyonu v10 doğru kodla yüklendi; tarayıcı istekleri 200, zamanlayıcı taraması çalışıyor (gönderilmiş klasöründen 124 posta alındı).
+
+**İlk gerçek deneme (bilgisayar bağlandı):** Kurulu modeller `llama3` (8B) ve `qwen3.5:4b`, ekran kartı GTX 1080 Ti (11 GB). Görev: `adresGecerli` ve `boyutYaz` için test yazmak.
+- qwen3.5:4b (28 sn): fonksiyon adını yanlış yazdı (`adresGerci`), import hatalı, parantez hataları, `trim()` davranışını yanlış anladı. Hatalar geri bildirimle verildi; ikinci turda "düzelttim" dedi ama düzeltmedi.
+- llama3 8B (35 sn): adı ve parantezin bir kısmını düzeltti, import hâlâ hatalı; `boyutYaz(500)` için yanlış beklenti ekledi.
+- Son hali Claude düzeltti: `tests/posta-yardimci.test.mjs` (2 test). `npm test` 198 geçti.
+- Sonuç: bu küçük modeller ancak taslak yazabiliyor; her çıktı Claude denetiminden ve testten geçmeli. Kod için daha uygun bir model (ör. 11 GB karta sığan qwen2.5-coder:14b) önerildi; indirme kullanıcının onayına bağlı.
+
+**Açık işler:** Asistan fonksiyonu hâlâ eski sürüm (v9); CORS düzeltmesi için güncellenmeli.
+
+## 2026-12-19 · Posta ve asistan: "fonksiyon bulunamadı" hatası (CORS)
+**İstek:** Posta fonksiyonu güncellendikten sonra "İçerik getirilemedi: posta fonksiyonu Supabase'de bulunamadı veya kurulmamış" hatası.
+
+**Teşhis:** Fonksiyon kurulu (posta v8). Supabase kayıtlarında tarayıcıdan yalnız ön kontrol (OPTIONS, 204) istekleri var, ardından gelmesi gereken POST hiç yok (asistanda da aynı). Yani tarayıcı CORS cevabını kabul etmeyip isteği göndermiyor; `S.fonksiyon` bu "Failed to send" hatasını "bulunamadı" diye gösteriyor. `https://fettahpolat.github.io` kaynağıyla yapılan deneme (curl ve aynı adresi taklit eden Playwright) doğru cevap aldı; demek ki kullanıcının tarayıcısı farklı bir kaynak (adres) veya farklı başlık gönderiyor.
+
+**Yapılanlar:** `tools/posta-govde.ts`, `tools/asistan-govde.ts`: CORS istek yapan kaynağı yansıtır, istenen başlıkları kabul eder, ön kontrol 10 dakika önbelleğe alınır. Yetki değişmedi: istek yine sistem sahibinin oturum anahtarı (JWT) veya zamanlayıcı gizlisi olmadan çalışmaz. `node tools/posta-uret.mjs`, `node tools/asistan-uret.mjs` ile fonksiyonlar yeniden üretildi.
+
+**Doğrulama:** `npm test` 196 geçti; `kutu-fntest.mjs` HEPSİ GEÇTİ.
+
+**Açık işler:** `posta` ve `asistan` fonksiyonları Supabase panelinden yeni `index.ts` ile Deploy edilmeli. Zamanlayıcının 10:00'daki posta çağrıları 503 dönmüş; deploy sonrası tarama kayıtları izlenmeli.
 ## 2026-12-25 · KDV tevkifatı alt sınırı ve KDV 2 günü
 **İstek:** İki noktayı düzelt (12.000 TL tevkifat alt sınırı, KDV 2 günü).
 

@@ -88,6 +88,20 @@ test('ortak limit: tarihli geçmiş ve asgari önerisi', () => {
   assert.equal(E.etkinLimit({ limit_tutari: 40000 }, g, '2026-11-01'), 40000);  // grupsuz kart
   assert.equal(E.asgariOneri(h, 10000, '2026-11-01', 150000), 4000);           // 100.000 üstü: %40 (mevcut kural)
   assert.equal(E.asgariOneri(h, 10000, '2026-11-01'), 2000);                   // limit verilmezse kartın kendi limiti
+  assert.equal(E.etkinLimit({ grup_id: 'G', limit_tutari: null }, g, '2025-12-31'), 90000);   // kartın kendi limiti boş: grubun ilk limiti
+  assert.equal(E.etkinLimit({ grup_id: 'Y', limit_tutari: 0 }, g, '2026-11-01'), 0);          // grubun limit satırı yok
+});
+
+test('ortak limit grubu bankadan bulunur', () => {
+  assert.equal(E.bankaAnahtar('Yapı Kredi'), E.bankaAnahtar('YAPI KREDİ'));
+  assert.equal(E.bankaAnahtar('Yapı ve Kredi Bankası A.Ş.'), E.bankaAnahtar('yapikredi'));
+  assert.equal(E.bankaAnahtar('Garanti BBVA'), E.bankaAnahtar('Garanti'));
+  assert.notEqual(E.bankaAnahtar('VakıfBank'), E.bankaAnahtar('Vakıf Katılım'));
+  const gr = [{ id: 'YK', banka: 'Yapı Kredi', ad: 'Ortak' }, { id: 'GA1', banka: 'Garanti BBVA', ad: 'A' }, { id: 'GA2', banka: 'Garanti', ad: 'B' }];
+  assert.equal(E.grupBul('YAPI KREDİ', gr), 'YK');
+  assert.equal(E.grupBul('Garanti BBVA', gr), null);   // aynı bankada iki grup: kullanıcı seçer
+  assert.equal(E.grupBul('Akbank', gr), null);
+  assert.equal(E.grupBul('', gr), null);
 });
 
 test('tutar ve tarih ipuçları: yalnız para birimi işaretliyse tutardır', () => {
