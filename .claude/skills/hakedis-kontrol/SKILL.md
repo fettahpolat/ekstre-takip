@@ -31,8 +31,8 @@ Teminat borçtan silinmez, iş teslim edilince ödenir. Sonuç eksi çıkarsa ta
 8. **Fatura:** Hakedişi caride yazılı işin faturası ikinci kez borç yazılmaz. Faturalar > Ayrıntı'da caride yazılı iş seçilir, yalnız fark yazılır.
 9. **Tevkifat ve nakit:** Uyarı varsa ödemeden önce mali müşavire sorulur. Güncel sınırlar `js/resmi.js` `MEVZUAT` içindedir.
 
-## Sitenin kendiliğinden bakmadıkları
-Sözleşme bedelinin aşılması, aynı metrajın iki kez girilmesi ve birim fiyatın değişmesi için uyarı yoktur. Yalnız okuyan sorgu:
+## Kendiliğinden gelen uyarılar
+Günlük denetim (`js/denetim.js` `hakedisSuphesi`) sözleşme bedelinin aşılmasını, son 60 günde aynı metrajın iki kez girilmesini ve birim fiyatın değişmesini bildirir. Bütün geçmişe bakmak için yalnız okuyan sorgu:
 ```sql
 select 'sözleşme aşıldı' as sorun, s.santiye_id, s.cari_id, null as kalem, s.bedel as beklenen, h.yapilan as bulunan
 from (select user_id, santiye_id, cari_id, sum(bedel) as bedel from sozlesmeler where durum <> 'iptal' and bedel > 0 group by 1, 2, 3) s
@@ -45,7 +45,7 @@ union all
 select 'birim fiyat değişmiş', santiye_id, cari_id, min(kalem), min(birim_fiyat), max(birim_fiyat) from hakedisler
 group by user_id, santiye_id, cari_id, lower(trim(kalem)), birim having count(distinct birim_fiyat) > 1;
 ```
-Çıkan satır hata demek değildir: iki katın metrajı gerçekten aynı olabilir, fiyat zamla değişmiş olabilir. Kullanıcıya sorulur. Bedeli yazılmamış sözleşme ve sözleşmesi hiç girilmemiş taşeron bu sorguda çıkmaz; ayrıca söylenir.
+Çıkan satır hata demek değildir: iki katın metrajı gerçekten aynı olabilir, fiyat zamla değişmiş olabilir. Kullanıcıya sorulur. Aynı metraj ayrı katlardaysa blok alanına kat da yazılır, uyarı kalkar. Bedeli yazılmamış sözleşme ve sözleşmesi hiç girilmemiş taşeron bu sorguda çıkmaz; ayrıca söylenir.
 
 ## Malzeme ve ceza kesintisi
 Sitede kesinti için ayrı alan yoktur. "Satış" türüyle yazılmaz (şantiyenin geliri şişer). Kesinti varsa tutarı ve nedeni kullanıcıya ayrıca bildirilir, nasıl işleneceği sorulur.
