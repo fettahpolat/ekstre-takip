@@ -27,7 +27,9 @@
 | Nakit cezası alt sınırı | 35.000 | İlan edilmedi; %27,83 ile 44.740, yuvarlanmış tahmin 44.000 | **Bekliyor** |
 | Ücreti bankadan ödememe cezası | 2.734 | 3.494 veya 3.495; kaynaklar yuvarlamada ayrılıyor ([16], [17]) | **Bekliyor** |
 | Yapım işi tevkifatı | 4/10, 5 milyon | Değişiklik bulunamadı | Aynı kaldı |
-| Yapı denetim tevkifatı, KDV oranları, beyan günleri | | Ayrıca aranmadı | **Bakılacak** |
+| Tevkifat alt sınırı (KDV dahil) | 12.000 (2025: 9.900) | İlan edilmedi; tahmin 15.000 dolayı | 2026 sitede ([18], [19]); 2027 **bekliyor** |
+| KDV 2 son günü | Ayın 25'i | Değişiklik bulunamadı | GİB tablosuyla doğrulandı, 164 no.lu VUK sirküleri ([20]) |
+| Yapı denetim tevkifatı payı, KDV oranları | | Ayrıca aranmadı | **Bakılacak** |
 
 Resmî metinler açılmadı, kaynaklar ikincildir. Bekleyen satırlar tamamlanınca `MEVZUAT.yil` artırılır.
 
@@ -51,3 +53,6 @@ Site gerçeği eksiksiz tutar: gayri resmi ödeme cariden düşer, maliyete gire
 [15]: https://www.antalyahaber.net/kredi-karti-faiz-oranlari-1-ocak-2027de-degisiyor
 [16]: https://www.muhasebetr.com/yazarlarimiz/vedatilki/0263/
 [17]: https://www.pratikbordro.com/blog/idari-para-cezalari-2027-tahmini-is-kanunu-iskur
+[18]: https://vergimerkezi.com.tr/kdv-tevkifat-oranlari-tablosu
+[19]: https://www.ey.com/tr_tr/insights/tax/kismi-kdv-tevkifati-hizmetler
+[20]: https://cdn.gib.gov.tr/api/gibportal-file/file/getFileResources?objectKey=arsiv%2Fyardim-kaynaklar%2Fyararli-bilgiler%2FBeyannameVermeveOdemeSureleri.pdf

@@ -6,6 +6,20 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-25 · KDV tevkifatı alt sınırı ve KDV 2 günü
+**İstek:** İki noktayı düzelt (12.000 TL tevkifat alt sınırı, KDV 2 günü).
+
+**Yapılanlar:**
+- Yapı denetim faturasında, firmanın o şantiyedeki KDV dahil toplamı yılın sınırını (2025: 9.900, 2026: 12.000) aşmıyorsa tevkifat uyarısı verilmez. Bölünmüş faturalar toplanır; tutarı okunmamış fatura varsa uyarı susmaz. Yapım işi kuralı (5 milyon) aynı.
+- KDV 2 günü değişmedi: GİB'in tablosu da ayın 25'ini gösteriyor.
+- Taslağı yerel model yazdı; toplamı yıllara böldüğü ve boş tutarı sıfır saydığı için düzeltildi.
+
+**Dosyalar:** `js/resmi.js`, `js/resmi-ui.js`, `tests/resmi.test.mjs`, `supabase/functions/asistan/index.ts` (üretildi), `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`, `.claude/skills/mevzuat-guncelleme/SKILL.md`.
+
+**Doğrulama:** `npm test` geçti. Alt sınır iki meslek kaynağından doğrulandı; tebliğ metni (mevzuat.gov.tr) açılamadı. Kaynaklar yapı denetimi adıyla anmıyor, genel kural uygulandı.
+
+**Açık işler / sonraki adımlar:** Asistan fonksiyonunun yeni hali üretildi ama **canlıya yüklenmedi** (canlıda v15): sabah raporu yapı denetim faturasında eski kuralı kullanır, şu an böyle fatura yok. 2027 rakamlarıyla birlikte yüklenecek, Verify JWT kapalı. 2027 sınırı ilan edilince eklenecek; o zamana kadar 2026 sınırı kullanılır. Mali müşavire sorulacak: yapı denetimde taksitli faturalar tek iş mi sayılır?
+
 ## 2026-12-25 · Asistan: yerel model ve çevrimiçi model
 **İstek:** Ücretli API yerine yerel modellerle çalışsın; altyapı hem yerel hem çevrimiçi yapıları desteklesin.
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rsmIsGunuEkle, nakitAsimlari, eldenUcret, belgeFarki, tevkifatKontrol, belgesizIs, isKarsiligi, ciftBorcSuphesi } from '../js/resmi.js';
+import { rsmIsGunuEkle, nakitAsimlari, eldenUcret, belgeFarki, tevkifatKontrol, tevkifatSiniri, belgesizIs, isKarsiligi, ciftBorcSuphesi } from '../js/resmi.js';
 import { cariyeYaz } from '../js/fatura-islem.js';
 import { maliyetKdv } from '../js/butce.js';
 import { denetle } from '../js/denetim.js';
@@ -37,6 +37,16 @@ test('tevkifat: yapı denetim 9/10; taşeronda iş toplamı 5 milyona varınca 4
   const l = tevkifatKontrol([fat({ tevkifat: 0, toplam: 3000000 }), fat({ id: 'f2', tevkifat: 0, toplam: 2000000 }), fat({ id: 'f3', cari_id: 'x', tevkifat: 0, karsi_unvan: 'ÖRNEK YAPI DENETİM LTD' }), fat({ id: 'f4', cari_id: 'x', tevkifat: 0 })], cariler);
   assert.deepEqual(l.map(x => [x.fatura.id, x.pay]).sort(), [['f1', 4], ['f2', 4], ['f3', 9]]);
   assert.equal(tevkifatKontrol([fat({ tevkifat: 0, toplam: 4999999 })], cariler).length, 0);
+});
+test('tevkifat alt sınırı: yapı denetimde toplam sınırı aşmıyorsa uyarı yok; bölmek ve okunmamış tutar susturmaz', () => {
+  const yd = (toplam, ek = {}) => fat({ cari_id: null, karsi_unvan: 'ÖRNEK YAPI DENETİM LTD', tevkifat: 0, toplam, ...ek }), say = (...l) => tevkifatKontrol(l, cariler).length;
+  assert.deepEqual([say(yd(9000)), say(yd(12000)), say(yd(12000.01))], [0, 0, 1]);
+  assert.equal(say(yd(7500), yd(7500, { id: 'f2' })), 2);                                  // bölünmüş iş
+  assert.equal(say(yd(7500, { tarih: '2025-12-30' }), yd(7500, { id: 'f2', tarih: '2026-01-05' })), 2);   // yıl değişse de aynı iş
+  assert.equal(say(yd(7500), yd(7500, { id: 'f2', santiye_id: 's2' })), 0);
+  assert.equal(say(yd(7500), yd(7500, { id: 'f2', karsi_unvan: 'BAŞKA YAPI DENETİM AŞ' })), 0);
+  assert.deepEqual([say(yd(null)), say(yd(7500), yd(null, { id: 'f2', tevkifat: null, kdv: null }))], [1, 1]);
+  assert.deepEqual(['2024-05-01', '2025-05-01', '2026-05-01', '2027-05-01'].map(tevkifatSiniri), [9900, 9900, 12000, 12000]);
 });
 
 function ortam() {
