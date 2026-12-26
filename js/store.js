@@ -85,6 +85,8 @@ export async function hepsiniOku() {
   if (!v.v8Yok) { const r = await sb.from('faturalar').select('is_karsiligi').limit(1); if (r.error) v.v26Yok = true; }
   // 027 yapılmadıysa personelin SGK durumu ve aylık ücreti saklanamaz
   if (!v.v9Yok) { const r = await sb.from('isciler').select('sgkli').limit(1); if (r.error) v.v27Yok = true; }
+  // 028 yapılmadıysa alt taşeron (cariler.ust_cari_id, satırlarda alt_cari_id) yoktur; defter sütunu ve cari alanı gizlenir
+  if (!v.v11Yok) { const r = await sb.from('cariler').select('ust_cari_id').limit(1); if (r.error) v.v28Yok = true; }
   // 017 yapılmadıysa postalarda etiket, taslak, planlı gönderim sütunları yoktur; posta kutusu bu klasörleri gizler
   if (!v.v6Yok) { const r = await sb.from('postalar').select('etiketler').limit(1); if (r.error) v.v17Yok = true; }
   return v;
@@ -191,6 +193,7 @@ export async function sil(tablo, id) {
     if (tablo === 'isciler' && (v.puantaj || []).some(x => x.isci_id === id)) throw new Error('Bu işçinin puantajı var; silmek yerine pasif yapın.');
     if (tablo === 'santiyeler') for (const i of v.isciler || []) if (i.santiye_id === id) i.santiye_id = null;
     if (tablo === 'cariler') for (const y of v.yemek_kayitlari || []) if (y.cari_id === id) y.cari_id = null;
+    if (tablo === 'cariler') for (const t of ['cari_hareketleri', 'hakedisler', 'bordro', 'cariler']) for (const r of v[t] || []) { if (r.alt_cari_id === id) r.alt_cari_id = null; if (r.ust_cari_id === id) r.ust_cari_id = null; }   // 028: on delete set null
     if (tablo === 'cari_hareketleri') for (const f of v.faturalar || []) if (v.cari_hareketleri.some(h => h.id === id && h.fatura_id === f.id) && !v.cari_hareketleri.some(h => h.id !== id && h.fatura_id === f.id)) f.durum = 'dosya';
     if (tablo === 'para_hareketleri') for (const g of v.gelen_kutusu) if (g.hareket_id === id) g.hareket_id = null;
     v[tablo] = v[tablo].filter(x => x.id !== id);

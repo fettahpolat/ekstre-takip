@@ -104,6 +104,7 @@ Personel ve taşeron hesabı (027), sitedeki kayıt mantığı:
 - **Doğrudan bağlı personel** (`cariler.tur=personel`, kendi carisi): aylık ücret ÷ 30 veya 26 = günlük; gün × günlük = hakediş; bordrodaki asgari ve avanslar düşülür, kalan görünür.
 - Aylık ücret 30'a bölünür, pazarlar ücretlidir (kullanıcının kararı, 2026-12-24); hesap `js/puantaj.js` `personelPuantaj`.
 - **Taşeron ekibi** (`isciler.cari_id` = taşeronun carisi): götürü işte ekibin puantajı borç yazılmaz, adına ödenen asgari taşeronun hakedişinden düşer.
+- **Alt taşeron** (028, `cariler.ust_cari_id`): ödemesi, ekibinin asgarisi, yemeği ve metrajı ana taşeronun carisine yazılır, `alt_cari_id` kimin için olduğunu söyler. Kendi carisine satır yazılmaz, yoksa iki kez sayılır.
 - Kayıtta SGK durumu eksik veya "yok" olan kişi denetimde uyarı verir; amaç bildirimi tamamlatmaktır.
 
 Yeni modül eklerken:

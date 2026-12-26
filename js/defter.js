@@ -129,6 +129,31 @@ export const BOLUMLER = {
 };
 export const BOLUM_SIRA = ['odeme', 'is', 'harcama', 'asgari'];
 
+/* ---------- Alt taşeron (028) ----------
+   Ana taşeronun altında çalışan taşeronun ödemesi, ekibinin asgarisi ve metrajı ana taşeronun defterine yazılır;
+   satırdaki alt_cari_id işin veya ödemenin kimin için olduğunu söyler (boş = ana taşeronun kendisi).
+   Harcamalar sekmesinde sütun yoktur: kişinin bizim yerimize yaptığı harcama kişinin kendisine aittir. */
+export const altTaseronlar = (cariler = [], cariId) => cariler.filter(c => cariId && c.ust_cari_id === cariId).sort((a, b) => String(a.ad).localeCompare(String(b.ad), 'tr'));
+export function bolumSutunlari(bolum, altlar = []) {
+  const l = BOLUMLER[bolum].sutunlar;
+  if (!altlar.length || bolum === 'harcama') return l;
+  const alt = S('alt_cari_id', 'Alt taşeron', 'secim', { secenek: Object.fromEntries(altlar.map(a => [a.id, a.ad])), bosYazi: 'Kendisi' });
+  const i = l.findIndex(x => x.ad === 'aciklama');
+  return [...l.slice(0, i), alt, ...l.slice(i)];
+}
+
+/* Defterin kimin için olduğuna göre dağılımı: [{ id (null = kendisi), ad, alacak, odenen, kalan, asgariBekleyen, adet }]. Toplamı ozet() ile aynıdır. */
+export function altOzet(d, altlar = [], kendisiAd = 'Kendisi') {
+  const ad = new Map(altlar.map(a => [a.id, a.ad])), m = new Map();
+  const al = id => { const k = ad.has(id) ? id : null; if (!m.has(k)) m.set(k, { id: k, ad: k ? ad.get(k) : kendisiAd, alacak: 0, odenen: 0, asgariBekleyen: 0, adet: 0 }); return m.get(k); };
+  for (const h of [...d.is, ...d.harcama]) { const v = al(h.alt_cari_id); v.alacak += kurus(h.tutar); v.adet++; }
+  for (const h of d.odeme) { const v = al(h.alt_cari_id); v.odenen += kurus(h.tutar) * (ARTIRAN.has(h.tur) ? 0 : 1); v.adet++; }
+  for (const b of d.asgari) if (b.durum !== 'odendi') { const v = al(b.alt_cari_id); v.asgariBekleyen += kurus(b.asgari_tutar); v.adet++; }
+  al(null);
+  return [...m.values()].sort((a, b) => (a.id === null ? -1 : b.id === null ? 1 : a.ad.localeCompare(b.ad, 'tr')))
+    .map(v => ({ ...v, alacak: tl(v.alacak), odenen: tl(v.odenen), kalan: tl(v.alacak - v.odenen), asgariBekleyen: tl(v.asgariBekleyen) }));
+}
+
 /* Bir cari hareketi defterin hangi bölümünde görünür */
 export function bolumu(h) {
   if (h.tur === 'borc' && h.kategori === 'Harcama') return 'harcama';
@@ -213,8 +238,9 @@ export function hucreCoz(sutun, metin, { varsayilanYil } = {}) {
       return { deger: a };
     }
     case 'secim': {
+      if (sutun.bosYazi && asciiye(metin) === asciiye(sutun.bosYazi)) return { deger: null };
       const k = secimCoz(sutun.ad, metin, sutun.secenek);
-      if (!k) return { hata: `${sutun.etiket}: "${metin}" seçeneklerden biri değil (${Object.values(sutun.secenek).join(', ')}).` };
+      if (!k) return { hata: `${sutun.etiket}: "${metin}" seçeneklerden biri değil (${[...(sutun.bosYazi ? [sutun.bosYazi] : []), ...Object.values(sutun.secenek)].join(', ')}).` };
       return { deger: k };
     }
     default: return { deger: String(metin).trim().slice(0, sutun.ad === 'aciklama' ? 500 : 120) };
@@ -228,7 +254,7 @@ export function kayitHazirla(bolum, eski, degisen, { santiyeId, cariId, cariAd, 
   const v = { ...(eski || {}), ...degisen };
   const k = {};
   if (bolum === 'asgari') {
-    Object.assign(k, pick(v, ['ay', 'ad', 'asgari_tutar', 'sgk_gun', 'durum', 'odeme_tarihi', 'odeyen', 'aciklama']));
+    Object.assign(k, pick(v, ['ay', 'ad', 'asgari_tutar', 'sgk_gun', 'durum', 'odeme_tarihi', 'odeyen', 'aciklama', 'alt_cari_id']));
     k.durum ||= 'bekliyor'; k.odeyen ||= GERMBA;
     if (k.sgk_gun != null) k.sgk_gun = Math.max(0, Math.min(31, Math.round(Number(k.sgk_gun))));
     if (k.durum === 'odendi' && !k.odeme_tarihi) k.odeme_tarihi = bugun;
@@ -239,7 +265,7 @@ export function kayitHazirla(bolum, eski, degisen, { santiyeId, cariId, cariAd, 
     return { kayit: yeni ? k : farkli(eski, k), eksik };
   }
   if (bolum === 'is') {
-    Object.assign(k, pick(v, ['donem', 'kategori', 'kalem', 'miktar', 'birim', 'birim_fiyat', 'tutar', 'tarih', 'aciklama']));
+    Object.assign(k, pick(v, ['donem', 'kategori', 'kalem', 'miktar', 'birim', 'birim_fiyat', 'tutar', 'tarih', 'aciklama', 'alt_cari_id']));
     if (!k.donem && k.tarih) k.donem = String(k.tarih).slice(0, 7);
     k.kategori = IS_TURLERI[k.kategori] ? k.kategori : 'Yevmiye';
     if (!k.birim) k.birim = VARSAYILAN_BIRIM[k.kategori];
@@ -253,7 +279,7 @@ export function kayitHazirla(bolum, eski, degisen, { santiyeId, cariId, cariAd, 
     return { kayit: yeni ? k : farkli(eski, k), eksik };
   }
   // ödeme ve harcama
-  Object.assign(k, pick(v, ['tarih', 'odeyen', 'alan', 'tutar', 'odeme_turu', 'fatura_turu', 'aciklama']));
+  Object.assign(k, pick(v, ['tarih', 'odeyen', 'alan', 'tutar', 'odeme_turu', 'fatura_turu', 'aciklama', ...(bolum === 'odeme' ? ['alt_cari_id'] : [])]));
   if (bolum === 'harcama') { k.kategori = 'Harcama'; if (yeni && !k.odeyen) k.odeyen = cariAd || GERMBA; if (yeni && !k.fatura_turu) k.fatura_turu = 'slip'; }
   else k.odeyen = String(k.odeyen || '').trim() || GERMBA;
   if (k.odeyen) k.odeyen = String(k.odeyen).slice(0, 60);

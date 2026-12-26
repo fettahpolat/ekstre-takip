@@ -68,7 +68,7 @@ Her silme `islem_gunlugu`'na düşer. `js/silinenler.js` (saf) listeyi, `js/sili
 
 `js/resmi.js` (saf, içe aktarma yapmaz; asistan fonksiyonuna kopyalanır): nakit sınırı, elden ücret, belge farkı, tevkifat ve çift borç denetimi. Yıllık sınır ve cezalar yalnız `MEVZUAT` nesnesindedir; kaynakları `docs/SANTIYE_MUHASEBE_ARASTIRMASI.md`. `cariyeYaz`, taşeronun yazılı işi varken karar verilmemiş faturayı reddeder; karar Faturalar > Ayrıntı'da verilir.
 
-`js/personel.js` (saf): personelin ay sonu hesabı, SGK günü önerisi, bordro hazırlama. `isciler.cari_id` cari türüne göre okunur: `personel` ise kişi bize bağlıdır, `taseron` ise o taşeronun ekibidir. `cariler.calisma` boşsa taşeron götürü sayılır. Arayüz `js/personel-ui.js`.
+`js/personel.js` (saf): personelin ay sonu hesabı, SGK günü önerisi, bordro hazırlama. `isciler.cari_id` cari türüne göre okunur: `personel` ise kişi bize bağlıdır, `taseron` ise o taşeronun ekibidir. `cariler.calisma` boşsa taşeron götürü sayılır. `cariler.ust_cari_id` doluysa cari alt taşerondur; satırları ana taşeronun carisinde, `alt_cari_id` ile durur (028). Arayüz `js/personel-ui.js`.
 
 `js/irsaliye.js` (saf, içe aktarma yapmaz; asistan fonksiyonuna kopyalanır): `irsaliyeEsle`, `miktarFarki`. `cariyeYaz` faturayı yazmadan önce aynı numaralı tesellümleri bağlar; bağlanan tesellümün borcunu veritabanı kaldırır.
 

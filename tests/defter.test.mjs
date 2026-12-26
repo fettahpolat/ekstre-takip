@@ -235,3 +235,39 @@ test('elle sıralama: anahtar, sıra uygulama ve satır taşıma', () => {
   assert.equal(D.siraTasi(['a', 'b', 'c'], 'x', 'b', false), null);
   assert.equal(D.siraTasi(['a', 'b', 'c'], 'a', 'x', false), null);
 });
+
+test('alt taşeron (028): sütun, kayıt ve dağılım', () => {
+  const cariler = [{ id: 'T', ad: 'Ana taşeron' }, { id: 'A', ad: 'Alt usta', ust_cari_id: 'T' }, { id: 'B', ad: 'Başka', ust_cari_id: 'X' }];
+  const altlar = D.altTaseronlar(cariler, 'T');
+  assert.deepEqual(altlar.map(a => a.id), ['A']);
+  assert.equal(D.bolumSutunlari('odeme', []).some(s => s.ad === 'alt_cari_id'), false);           // alt taşeronu yoksa sütun yok
+  assert.equal(D.bolumSutunlari('harcama', altlar).some(s => s.ad === 'alt_cari_id'), false);     // harcama kişinin kendisine ait
+  const sut = D.bolumSutunlari('odeme', altlar).find(s => s.ad === 'alt_cari_id');
+  assert.deepEqual(D.hucreCoz(sut, 'alt usta'), { deger: 'A' });
+  assert.deepEqual(D.hucreCoz(sut, 'Kendisi'), { deger: null });
+  assert.deepEqual(D.hucreCoz(sut, ''), { deger: null });
+  assert.match(D.hucreCoz(sut, 'Bilinmeyen').hata, /Kendisi, Alt usta/);
+  const b = { santiyeId: 'S', cariId: 'T', cariAd: 'Ana taşeron', bugun: '2026-12-25' };
+  assert.equal(D.kayitHazirla('odeme', {}, { tarih: '2026-03-13', tutar: 20000, alt_cari_id: 'A' }, b).kayit.alt_cari_id, 'A');
+  assert.equal(D.kayitHazirla('asgari', {}, { ay: '2026-05', ad: 'Ekip işçisi', asgari_tutar: 28075.5, alt_cari_id: 'A' }, b).kayit.alt_cari_id, 'A');
+  assert.equal('alt_cari_id' in D.kayitHazirla('harcama', {}, { tarih: '2026-03-13', tutar: 5, alt_cari_id: 'A' }, b).kayit, false);
+
+  // Elle bulunan örnek (uydurma): ana taşeron 100.000 iş, 60.000 ödeme; alt taşeron 300.000 iş, 50.000 ödeme + 20.000,50 asgari, 5.000,25 ödenmeyen asgari
+  const hareketler = [
+    { id: 1, cari_id: 'T', santiye_id: 'S', tur: 'borc', tarih: '2026-12-02', tutar: 100000, kategori: 'Hakediş', kaynak: 'hakedis:1' },
+    { id: 2, cari_id: 'T', santiye_id: 'S', tur: 'borc', tarih: '2026-12-02', tutar: 300000, kategori: 'Hakediş', kaynak: 'hakedis:2', alt_cari_id: 'A' },
+    { id: 3, cari_id: 'T', santiye_id: 'S', tur: 'odeme', tarih: '2026-03-13', tutar: 60000, fatura_turu: 'gayri_resmi' },
+    { id: 4, cari_id: 'T', santiye_id: 'S', tur: 'odeme', tarih: '2026-03-13', tutar: 50000, fatura_turu: 'gayri_resmi', alt_cari_id: 'A' },
+    { id: 5, cari_id: 'T', santiye_id: 'S', tur: 'odeme', tarih: '2026-03-03', tutar: 20000.5, kaynak: 'bordro:9', alt_cari_id: 'A' },
+  ];
+  const bordro = [{ id: 9, cari_id: 'T', santiye_id: 'S', ay: '2025-12', ad: 'Alt usta', asgari_tutar: 20000.5, durum: 'odendi', alt_cari_id: 'A' },
+    { id: 10, cari_id: 'T', santiye_id: 'S', ay: '2026-01', ad: 'Ekip işçisi', asgari_tutar: 5000.25, durum: 'bekliyor', alt_cari_id: 'A' }];
+  const d = D.defter({ hareketler, bordro }, { cariId: 'T', santiyeId: 'S' });
+  const l = D.altOzet(d, altlar, 'Ana taşeron');
+  assert.deepEqual(l.map(x => [x.ad, x.alacak, x.odenen, x.kalan, x.asgariBekleyen]), [
+    ['Ana taşeron', 100000, 60000, 40000, 0],
+    ['Alt usta', 300000, 70000.5, 229999.5, 5000.25]]);
+  const oz = D.ozet(d);
+  assert.equal(oz.kalan, l.reduce((t, x) => Math.round(t * 100 + x.kalan * 100) / 100, 0));   // dağılımın toplamı defterin kalanıdır
+  assert.equal(D.altOzet(D.defter({ hareketler: [], bordro: [] }, { cariId: 'T', santiyeId: 'S' }), altlar).length, 1);   // yalnız kendisi
+});

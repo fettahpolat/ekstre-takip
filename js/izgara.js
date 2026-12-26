@@ -73,7 +73,7 @@ export function izgara(o) {
     const kutu = el('input', { type: 'text', class: 'izgara-kutu', value: ilkMetin ?? ilk, list: liste, inputMode: s.tip === 'para' || s.tip === 'sayi' ? 'decimal' : undefined,
       placeholder: s.tip === 'tarih' ? 'gg.aa.yyyy' : s.tip === 'ay' ? 'Ağustos 2026' : '', 'aria-label': s.etiket });
     duzen = { td, kutu, rid, alan, ilk, bitti: false };
-    td.replaceChildren(kutu, liste ? el('datalist', { id: liste }, Object.values(s.secenek).map(v => el('option', { value: v }))) : null);
+    td.replaceChildren(kutu, liste ? el('datalist', { id: liste }, [...(s.bosYazi ? [s.bosYazi] : []), ...Object.values(s.secenek)].map(v => el('option', { value: v }))) : null);
     td.classList.add('duzende');
     kutu.addEventListener('keydown', e => {
       if (e.key === 'Enter') { e.preventDefault(); bitir(true, e.shiftKey ? -1 : 1, 0); }

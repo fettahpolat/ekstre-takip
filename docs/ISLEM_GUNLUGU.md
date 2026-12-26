@@ -6,6 +6,17 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-26 · Alt taşeron (028)
+**İstek:** Götürü çalışan taşeronun altında kendi ekibi olan ikinci bir taşeron var; site buna göre geliştirilsin.
+**Yapılanlar:**
+- `cariler.ust_cari_id` (kimin alt taşeronu) ve `cari_hareketleri` / `hakedisler` / `bordro.alt_cari_id` (satır kimin için). Satır her zaman ana taşeronun carisindedir; aynı tutar iki cariye yazılmaz. Tek kat: alt taşeronun alt taşeronu olmaz (tetikleyici denetler).
+- Hakediş ve asgari tetikleyicileri alt taşeronu cariye taşır.
+- Cari defterinde "Alt taşeron" sütunu ve "Alt taşeron dağılımı" tablosu; Excel çıktısında sütun. Alt taşeronun sayfasında ana taşeronun defterine geçiş.
+- Cari bilgilerinde "Kimin alt taşeronu" alanı; cari sayfasındaki hakediş ve asgari formunda "Kimin için". Alt taşeron adına formdan girilen ödeme, hakediş ve asgari ana taşeronun carisine yönlenir.
+**Dosyalar:** `supabase/migrations/028_alt_taseron.sql`, `js/defter.js`, `js/defter-ui.js`, `js/izgara.js`, `js/store.js`, `js/ui.js`, `tests/defter.test.mjs`, `tests/rls_028_test.sql`.
+**Doğrulama:** `npm test` 291/291; `rls_028_test.sql` yerel PostgreSQL'de geçti; deneme modunda alt taşeron bağlama, sütuna yazma ve 390 px genişlik denendi. 028 canlı veritabanına uygulandı.
+**Açık işler:** Arayüz yayınlanmadı (dal `main` ile birleşince canlıya geçer). Asistanın tablo tarifine yeni alanlar eklenmedi. Yerel model kullanılamadı: bilgisayar bağlı değildi.
+
 ## 2026-12-25 · Kredi kartı ortak limit düzeltmeleri
 **İstek:** Bir banka için ortak limit grubu açılmış, ama o bankanın kartı eklenirken ortak limit gelmiyor; kredi kartı sorunlarının hepsine bakılsın.
 **Bulunan sorunlar ve yapılanlar:**
