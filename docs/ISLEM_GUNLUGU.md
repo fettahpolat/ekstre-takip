@@ -6,6 +6,15 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-28 · Yeni ad ve adres: muhasebe-otomasyonu, muhasebe.fettahpolat.dev
+**İstek:** Proje GitHub'da ve Supabase'de "muhasebe otomasyonu" adını alsın; site alt alan adından açılsın.
+**Yapılanlar:** `CNAME` eklendi (GitHub Pages özel alan adı). `asistan` fonksiyonu yeni adrese de izin verir, eski adresler durur. `posta` her adresi yansıttığı için değişmedi. Belgeler güncellendi. Tarayıcıdaki deneme kaydının adları (`ekstre-takip-deneme`, `ekstre-takip-dosyalar`) ve Supabase bağlantısı bilerek aynı kaldı.
+**Geçiş sırası:** Supabase Auth yönlendirme listesi ve `asistan` izni → Cloudflare DNS `CNAME muhasebe → fettahpolat.github.io` (gri bulut) → bu değişikliğin birleştirilmesi → adres ve HTTPS'in görülmesi → GitHub deposunun adı `muhasebe-otomasyonu` → portfolyo bağlantıları. Depo adı adresten önce değişirse eski site adresi açılmaz.
+**Geri dönüş:** `CNAME` silinir, depo adı geri alınır, DNS kaydı kaldırılır.
+**Dosyalar:** `CNAME`, `tools/asistan-govde.ts`, `supabase/functions/asistan/index.ts`, `CLAUDE.md`, `KURULUM.md`.
+**Doğrulama:** `npm test` ve `node tools/yayin-kontrol.mjs`. Yeni adres canlıda henüz denenmedi.
+**Açık işler:** Yukarıdaki geçiş adımları. Asistanın yerel model ayarı tarayıcıda adrese bağlıdır, yeni adreste bir kez yeniden girilir; Mac'te `OLLAMA_ORIGINS` yeni adresle yeniden ayarlanır.
+
 ## 2026-12-28 · Toplu kart ve ek hesap durum tablosu ve PDF/Excel aktarımı
 **İstek:** Bankalara göre gruplanmış toplu hesap kesimi ve kalan tablosunu (ortak limit, kalan limit, ayrı ek hesap satırı, ödenmeyen/toplam asgari, açıklama, vizyon, güncelleme tarihi) siteye ekran olarak eklemek ve PDF / Excel'den tek onayla içeri aktarabilmek; varsayılan kullanım türü bireysel.
 **Yapılanlar:**
