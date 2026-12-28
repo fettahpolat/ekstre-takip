@@ -20,6 +20,7 @@ Yanlış rakam, eski rakamdan daha zararlıdır. Emin olunmayan rakam siteye yaz
 | Beyanname son günleri | `js/kdv.js` | Seyrek; ay içi uzatma koda yazılmaz |
 | Yapılandırma ve tecil günleri | `js/finans-hesap.js` | Seyrek |
 | Kart ve ek hesap faizi, borç dilimleri | `js/engine.js` `VARSAYILAN_ORANLAR` | TCMB duyurusuyla, yıl içinde de |
+| Kart asgari ödeme oranı (limit kademesi) | `js/engine.js` `ASGARI_KADEMELERI`, tarih anahtarlı | BDDK kararıyla, yıl içinde de; bankanın geçiş günü ekstreden doğrulanır |
 | Faizde KKDF ve BSMV | `js/engine.js` | Kararla, seyrek |
 | SGK birim maliyeti, işçilik oranı | Kodda yok; kullanıcı SGK dosyasına elle girer | Her yıl |
 
