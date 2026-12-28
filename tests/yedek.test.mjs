@@ -1,11 +1,11 @@
-// Yedekten geri yükleme (023): sitedeki tablo listesi ile veritabanı fonksiyonunun listesi aynı sırada olmalı, bağlı tablo bağlandığından sonra gelmeli
+// Yedekten geri yükleme (023, 029): sitedeki tablo listesi ile veritabanı fonksiyonunun listesi aynı sırada olmalı, bağlı tablo bağlandığından sonra gelmeli
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const tirnakli = s => [...s.matchAll(/'(\w+)'/g)].map(m => m[1]);
 const site = tirnakli(readFileSync('js/store.js', 'utf8').match(/export const TABLOLAR = \[(.*?)\];/s)[1]);
-const sql = readFileSync('supabase/migrations/023_yedek.sql', 'utf8');
+const sql = readFileSync('supabase/migrations/029_sirket.sql', 'utf8');
 const sunucu = tirnakli(sql.match(/tablolar constant text\[\] := array\[(.*?)\];/s)[1]);
 
 test('Yedek: sitedeki ve veritabanındaki tablo listesi aynı', () => {

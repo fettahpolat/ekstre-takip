@@ -91,7 +91,7 @@ export function vergiPlani({ tur, ilkAy, adet, tutar, gunNo }) {
 export const vergiToplam = v => tl(kurus(v.ana_tutar) + kurus(v.gecikme) + kurus(v.komisyon));
 
 /* Vergi / SGK özeti: { bekleyen, gecmis: [...], yaklasan: [...], odenenBuYil, aylik: [{ ay, tutar, odenen }] } */
-export function vergiOzet(liste, { bugun, santiyeId = '', gunSiniri = 7 } = {}) {
+export function vergiOzet(liste, { bugun, yil = bugun.slice(0, 4), santiyeId = '', gunSiniri = 7 } = {}) {
   const l = liste.filter(v => !santiyeId || !v.santiye_id || v.santiye_id === santiyeId);   // genel (şirket) ödemeleri her şantiyede görünür
   const bek = l.filter(v => !v.odendi);
   const m = new Map();
@@ -100,7 +100,7 @@ export function vergiOzet(liste, { bugun, santiyeId = '', gunSiniri = 7 } = {}) 
     bekleyen: tl(bek.reduce((t, v) => t + kurus(vergiToplam(v)), 0)),
     gecmis: bek.filter(v => kalanGun(v.vade, bugun) < 0).sort((a, b) => a.vade.localeCompare(b.vade)),
     yaklasan: bek.filter(v => { const k = kalanGun(v.vade, bugun); return k >= 0 && k <= gunSiniri; }).sort((a, b) => a.vade.localeCompare(b.vade)),
-    odenenBuYil: tl(l.filter(v => v.odendi && String(v.odeme_tarihi).slice(0, 4) === bugun.slice(0, 4)).reduce((t, v) => t + kurus(vergiToplam(v)), 0)),
+    odenenBuYil: tl(l.filter(v => v.odendi && String(v.odeme_tarihi).slice(0, 4) === String(yil)).reduce((t, v) => t + kurus(vergiToplam(v)), 0)),
     aylik: [...m.values()].sort((a, b) => a.ay.localeCompare(b.ay)).map(x => ({ ay: x.ay, tutar: tl(x.tutar), odenen: tl(x.odenen) })),
   };
 }

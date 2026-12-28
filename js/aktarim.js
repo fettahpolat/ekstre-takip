@@ -15,7 +15,7 @@ export async function belgeKaydet(c, d, { belge_turu = 'dekont', tarih, donem = 
   const ozet = await B.ozet(d.buffer);
   const var_ = c.veri.belgeler.find(b => b.ozet === ozet);
   if (var_) return { belge: var_, yeni: false };
-  const yol = B.arsivYolu(await c.S.kullaniciKimligi(), tarih || c.bugun, ozet, d.ad);
+  const yol = B.arsivYolu(await c.S.dosyaKoku(), tarih || c.bugun, ozet, d.ad);
   await c.S.dosyaYaz(yol, new Blob([d.buffer], { type: tur }));
   try {
     const [belge] = await c.S.ekle('belgeler', { yol, ad: d.ad, tur, boyut: d.buffer.byteLength, ozet, belge_turu, donem, hesap_id });

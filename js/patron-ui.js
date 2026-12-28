@@ -55,7 +55,7 @@ export function odemeListesi(ctx) {
   const listeler = veri.ayarlar.find(a => a.anahtar === 'odeme_listeleri')?.deger || [];   // en yeni başta
   const { borc, borcToplam } = borcYaslari(h, veri.cariler, bugun);
   const kaydet = async l => { await ctx.ayarYaz('odeme_listeleri', l.sort((a, b) => b.tarih.localeCompare(a.tarih)).slice(0, 52)); await ctx.yenile(); };
-  const baslik = (alt) => [el('h1', { class: 'yazdirma-yok' }, 'Ödeme listesi'), el('div', { class: 'rapor-baslik' }, el('div', {}, el('b', {}, 'Germba İnşaat'), el('div', {}, 'Ödeme listesi')), el('div', { class: 'soluk' }, alt))];
+  const baslik = (alt) => [el('h1', { class: 'yazdirma-yok' }, 'Ödeme listesi'), el('div', { class: 'rapor-baslik' }, el('div', {}, el('b', {}, ctx.sirketAdi), el('div', {}, 'Ödeme listesi')), el('div', { class: 'soluk' }, alt))];
 
   if (taslak) {
     const t = taslak, toplamYazi = el('b'), girdiler = new Map();
@@ -98,15 +98,15 @@ export function odemeListesi(ctx) {
 
 /* ---------- Aylık patron raporu ---------- */
 export function patronRapor(ctx) {
-  const { veri, bugun, btn, tablo } = ctx, [yy, mm] = bugun.split('-').map(Number), aylar = [];
+  const { veri, bugun, btn, tablo } = ctx, [yy, mm] = ctx.donemGunu.split('-').map(Number), aylar = [];
   for (let i = 0, a = yy, b = mm; i < 24; i++) { aylar.push(`${a}-${String(b).padStart(2, '0')}`); if (--b === 0) { b = 12; a--; } }
-  const ay = secilenAy || (Number(bugun.slice(8)) <= 10 ? aylar[1] : aylar[0]), o = aylikOzet({ hareketler: ctx.hareketler(), cariler: veri.cariler, santiyeler: veri.santiyeler, vergi: veri.vergi_odemeleri || [] }, ay);
+  const ay = secilenAy || (ctx.donemGunu === bugun && Number(bugun.slice(8)) <= 10 ? aylar[1] : aylar[0]), o = aylikOzet({ hareketler: ctx.hareketler(), cariler: veri.cariler, santiyeler: veri.santiyeler, vergi: veri.vergi_odemeleri || [] }, ay);
   const y = borcYaslari(ctx.hareketler(), veri.cariler, bugun), son = addDays(bugun, 30), n = ctx.nakitKalemleri().filter(x => x.tarih <= son), cikis = n.filter(x => x.yon === 'cikis'), enCok = o.kalemler[0]?.tutar || 0;
   const dev = Number(veri.ayarlar.find(a => a.anahtar === 'kdv_devreden')?.deger?.[ay.slice(0, 4)] || 0), k = veri.v20Yok || veri.v8Yok ? null : kdvYili(veri.faturalar, { yil: ay.slice(0, 4), devreden: dev, fisAy: a => ayFisleri(veri.cari_hareketleri, a) })[Number(ay.slice(5)) - 1];
   const hareketli = o.santiyeler.filter(s => s.maliyet || s.odenen || s.satis || s.tahsilat);
   return [el('h1', { class: 'yazdirma-yok' }, 'Aylık patron raporu'), soluk('Ayın bütün şantiyelerdeki özeti, tek sayfa. Yazdırınca ya da PDF kaydedince yalnız rapor çıkar. Gayri resmi kayıtları da içerir; şirket içi içindir, resmi dosyaya konmaz.'),
     el('div', { class: 'satir filtre yazdirma-yok', style: 'margin-bottom:12px' }, el('select', { 'aria-label': 'Ay', onchange: ev => { secilenAy = ev.target.value; ctx.ciz(); } }, aylar.map(a => el('option', { value: a, selected: a === ay }, ctx.ayYazi(a)))), btn('Yazdır / PDF olarak kaydet', () => window.print(), 'ana')),
-    el('div', { class: 'rapor-baslik' }, el('div', {}, el('b', {}, 'Germba İnşaat'), el('div', {}, `${ctx.ayYazi(ay)} özeti`)), el('div', { class: 'soluk' }, `Hazırlanma ${tr(bugun)}`)),
+    el('div', { class: 'rapor-baslik' }, el('div', {}, el('b', {}, ctx.sirketAdi), el('div', {}, `${ctx.ayYazi(ay)} özeti`)), el('div', { class: 'soluk' }, `Hazırlanma ${tr(bugun)}`)),
     el('div', { class: 'izgara rapor-izgara' }, olcu(ctx, 'Ayın maliyeti', o.toplam.maliyet, 'Yapılan iş ve alınan mal'), olcu(ctx, 'Ayda ödenen', o.toplam.odenen), olcu(ctx, 'Ayda satış', o.toplam.satis), olcu(ctx, 'Ayda tahsilat', o.toplam.tahsilat)),
     el('h2', {}, 'Şantiyelere göre'),
     tablo(['Şantiye', 'Maliyet', 'Ödenen', 'Satış', 'Tahsilat', 'Bugüne kadar maliyet', 'Bugünkü sonuç'], hareketli.map(s => { const d = butce(ctx, s.id); return [el('b', {}, s.ad), tl(s.maliyet), tl(s.odenen), tl(s.satis), tl(s.tahsilat), tl(d.giderToplam.gerceklesen), tl(d.sonuc.bugune)]; }), { sayisal: [1, 2, 3, 4, 5, 6], bos: 'Bu ayda kayıt yok.' }),

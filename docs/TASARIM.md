@@ -40,6 +40,9 @@ Amaç: bir inşaatın parasını, ilk bütçeden daire satışına kadar tek yer
 - **Belgesi eksik iş** = yapılan iş − faturalı − fişli − bordrolu. Bordro, faturasız işten fazla sayılmaz.
 - **Borç yaşı:** ödeme en eski borçtan düşülür. Aynı carinin şantiyeleri birlikte netleşir; şantiye içinde yalnız oradaki hesap sayılır.
 - **Malzeme fiyatı** = satır tutarı / miktar (KDV hariç, iskonto düşülmüş).
+- **Şirket:** her şirketin defteri ayrıdır (029); hiçbir toplam iki şirketi birleştirmez. Resmi oranlar ve tatil günleri ortaktır.
+- **Dönem:** kaydın yılı, işin ait olduğu aydır (`donem`), yoksa tarihidir. Örnek: 2025'ten 30.000 TL borç kaldıysa 2026 defterinin ilk satırı "2025 yılından devir 30.000 TL" olur; kalan borç bütün kayıtların kalanına eşittir. Eski yıla kayıt girilince devir kendiliğinden düzelir.
+- **Dönemden etkilenmeyenler:** panel, kart hesabı, nakit akışı, borç yaşı, açık çek ve vergi toplamları, bütçe ve kâr/zarar, sözleşme, daire, ortaklık. İnşaat birkaç yıl sürer; bunlar işin başından beri hesaplanır.
 - **Mutabakat** gerçek hesaptır, gayri resmi ödeme de düşülür; resmi dosyaya konmaz.
 
 ## Bilerek yapılmayanlar

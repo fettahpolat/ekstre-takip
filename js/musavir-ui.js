@@ -66,7 +66,7 @@ export function firmalar(ctx) {
 export function kdv(ctx) {
   const e = engel(ctx, 'KDV hazırlığı'); if (e) return e;
   const { veri, bugun, btn, tablo, uyari, form, kutu } = ctx;
-  const [y, m] = bugun.split('-').map(Number), gecen = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  const [y, m] = ctx.donemGunu.split('-').map(Number), gecen = ctx.donemGunu !== bugun ? ctx.donemGunu.slice(0, 7) : m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
   const ay = mu.kdvAy || gecen, yil = ay.slice(0, 4), aylar = [];
   for (let i = 0, a = y, b = m; i < 24; i++) { aylar.push(`${a}-${String(b).padStart(2, '0')}`); if (--b === 0) { b = 12; a--; } }
   const kayit = veri.ayarlar.find(a => a.anahtar === 'kdv_devreden')?.deger || {}, fisAy = a => ayFisleri(veri.cari_hareketleri, a);

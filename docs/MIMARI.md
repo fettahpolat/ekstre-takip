@@ -51,7 +51,12 @@ Kullanıcı hücreye yazar ─► izgara.js (klavye, yapıştırma, odak)
 ## Fatura ve mali müşavir ekranları (020)
 `js/musavir-ui.js` ekranları çizer; hesaplar saf dosyalarda: `js/firma.js` (faturaları firmaya göre toplama, genel arama), `js/kdv.js` (aylık ve yıllık KDV, yasal günler), `js/malzeme.js` (fatura satırlarından fiyat). `faturalar.satirlar` ve `kdv_dagilim` jsonb'dir, XML'den dolar, elle yazılmaz. Firmanın gider kalemi cari hareketine kopyalanmaz (ortak gidere karışmasın diye); bütçe onu cariden okur.
 
-## Yedek (023)
+## Şirket ve dönem (029)
+- **Şirket:** `store.js` `sirketSec` ile seçilir; `suz` / `damgala` okuma ve eklemeye `sirket_id` koyar. Ortak tablolar `js/sirket.js` `ORTAK_TABLO`'dadır. Ayar anahtarı varsayılan olmayan şirkette `anahtar@<şirket>` diye saklanır; `ayarlariSuz` yalın adıyla verir. Yeni tabloya `sirket_id` ve `sirket_doldur` tetikleyicisi eklenir (029'daki döngüye bakın), tekillik kuralına `sirket_id` konur.
+- **Dönem:** `js/donem.js` saf hesaptır. `ui.js` `sayfaIcerigi` dönemli sayfayı çizerken `veri`'yi `donemGorunumu` ile değiştirir, çizim bitince tam veriye (`tam`) döner; düğme ve formlar tam veriyle çalışır. Çizim sırasında `veri`'yi saklayıp sonra yazan kod yazılmaz; bağlamda `get veri()` kullanılır.
+- Yeni sayfanın dönemle ilişkisi `js/donem.js`'te bir satırla belirtilir (`DEVIRLI`, `YILLIK`, `SUREKLI`). Formdaki varsayılan tarih `gun()`, modüllerde `ctx.donemGunu`'dur; "ödendi" gibi o an yapılan iş `bugun` kullanır.
+
+## Yedek (023, 029)
 Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkıştırmasız). Geri yükleme canlıda `yedek_geri_yukle(jsonb)` ile tek işlemdir. Yeni tablo eklerken adı hem `js/store.js` `TABLOLAR` hem yeni göçte bu fonksiyonun listesine aynı sırayla girer; `cari_hareketleri` ona yazan tablolardan önce, `ay_kapanislari` en sonda kalır (`tests/yedek.test.mjs`).
 
 ## Ödeme listesi
