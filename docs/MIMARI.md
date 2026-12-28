@@ -59,6 +59,8 @@ Kullanıcı hücreye yazar ─► izgara.js (klavye, yapıştırma, odak)
 ## Yedek (023, 029)
 Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkıştırmasız). Geri yükleme canlıda `yedek_geri_yukle(jsonb)` ile tek işlemdir. Yeni tablo eklerken adı hem `js/store.js` `TABLOLAR` hem yeni göçte bu fonksiyonun listesine aynı sırayla girer; `cari_hareketleri` ona yazan tablolardan önce, `ay_kapanislari` en sonda kalır (`tests/yedek.test.mjs`).
 
+**Google Drive eşitlemesi (030):** sitedeki kayıt asıldır, Drive tek yönlü kopyadır. `js/drive-yedek.js` kullanıcının kendi Google hesabında çalışan Apps Script'i üretir; betik saatte bir `supabase/functions/yedek`'ten okur. Google anahtarı Supabase'de tutulmaz; `ayarlar.drive_yedek` yalnız betik anahtarının SHA-256 özetini taşır. `yedek_izleri` değişen tablo yoksa indirmeyi atlatır. Fonksiyondaki `TABLOLAR`, `js/store.js` ile aynı olmalıdır (`tests/drive-yedek.test.mjs`); yeni tablo eklenince fonksiyon yeniden yüklenir. Betik değişirse kullanıcı kodu yeniden yapıştırmalıdır.
+
 ## Ödeme listesi
 `js/odeme-listesi.js` (saf): `dagit`, `listeDurumu`. Listeler `ayarlar` içinde `odeme_listeleri` (en yeni başta, 52 liste). Ödeme kaydı üretmez; ödenen, cari hareketlerinden okunur.
 

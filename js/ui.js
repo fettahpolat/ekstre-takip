@@ -39,6 +39,9 @@ import { SEKME_ANAHTARLARI, sekmeGrubu } from './santiye-isler.js';
 import * as EU from './ekstre-ui.js';
 import { taksitTutari, taksitYaz } from './ekstre-uret.js';
 import * as KD from './kart-durum-ui.js';
+import * as DY from './drive-yedek.js';
+import { SUPABASE_URL } from './config.js';
+import { ozet as metinOzeti } from './belge.js';
 import { donemGorunumu, donemGunu, kayitYili, sayfaTuru, yilSecenekleri } from './donem.js';
 import { durumListesiMi, kartDurumTablosu, durumNakitKalemleri } from './kart-durum.js';
 
@@ -618,9 +621,32 @@ function yedekBolumu() {
   })().finally(() => { e.target.value = ''; }); } });
   dugmeler.push(tamYedek, yalnizKayit, yukleGir);
   return [el('h2', {}, 'Yedek'), kutu(
-    el('p', {}, son ? `Son yedek: ${tr(son.tarih)} (${son.tam ? 'kayıtlar ve dosyalar' : 'yalnız kayıtlar'}).` : 'Henüz yedek alınmadı.', ' Ayda en az bir kez tam yedek alıp bilgisayarınız dışında bir yerde de (harici disk gibi) saklayın.'),
+    el('p', {}, son ? `Son yedek: ${tr(son.tarih)} (${son.yer === 'drive' ? 'Google Drive\'a' : son.tam ? 'kayıtlar ve dosyalar' : 'yalnız kayıtlar'}).` : 'Henüz yedek alınmadı.', ' Ayda en az bir kez tam yedek alıp bilgisayarınız dışında bir yerde de (harici disk gibi) saklayın.'),
     el('p', { class: 'soluk' }, 'Tam yedekte bütün kayıtlar ve arşivdeki dosyalar (dekont, ekstre, fatura) tek ZIP içindedir. WhatsApp sohbet geçmişi yedeğe girmez. Dosya şirketin bütün hesabını içerir, kimseyle paylaşmayın.'),
     el('div', { class: 'satir' }, tamYedek, yalnizKayit), el('label', {}, 'Yedekten geri yükle (.zip veya .json)', yukleGir), durum)];
+}
+
+/* Google Drive eşitlemesi: kod burada hazırlanır, kullanıcı kendi Google hesabında bir kez çalıştırır (KURULUM.md) */
+function driveBolumu() {
+  const bul = a => veri.ayarlar.find(x => x.anahtar === a)?.deger, ayar = bul('drive_yedek'), d = DY.driveDurumu(ayar, bul('drive_yedek_durum'), bugun), yer = el('div');
+  const hazirla = () => calistir(async () => {
+    if (ayar?.ozet && !confirm('Yeni kod eskisini geçersiz kılar; Google\'daki betiğe yeni kodu yapıştırana kadar Drive\'a bilgi gitmez. Devam?')) return;
+    const anahtar = DY.anahtarUret(), kod = DY.driveKodu({ adres: `${SUPABASE_URL}/functions/v1/yedek`, anahtar });
+    await ayarYaz('drive_yedek', { ozet: await metinOzeti(anahtar), kuruldu: bugun }); veri = await S.hepsiniOku();
+    const alan = el('textarea', { rows: 8, readonly: true, 'aria-label': 'Google betiği' }); alan.value = kod;
+    const kopya = btn('Kodu kopyala', () => calistir(async () => { try { await navigator.clipboard.writeText(kod); kopya.textContent = 'Kopyalandı'; } catch { alan.select(); alert('Kod seçildi; Ctrl+C (Mac\'te Cmd+C) ile kopyalayın.'); } }), 'ana');
+    yer.replaceChildren(el('ol', {},
+      el('li', {}, kopya, ' Kod bir daha gösterilmez; kaybolursa yenisi hazırlanır.'),
+      el('li', {}, el('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'Google Apps Script\'i açın'), ' (Drive\'ı kullanacağınız Google hesabıyla).'),
+      el('li', {}, 'Oradaki yazıyı silip kodu yapıştırın ve kaydedin.'),
+      el('li', {}, 'Üstteki listeden "kur"u seçip Çalıştır\'a basın. Google izin ister: kendi betiğiniz olduğu için "Doğrulanmadı" uyarısında Gelişmiş > devam et deyin.'),
+      el('li', {}, 'Bitince bu sayfayı yenileyin; burada son yedeğin tarihi görünür.')), alan);
+  });
+  const kapat = () => calistir(async () => { if (!confirm('Drive\'a yeni bilgi gitmez; Drive\'daki dosyalar durur. Kapatılsın mı?')) return; await ayarYaz('drive_yedek', { ozet: null }); await yenile(); });
+  return [el('h2', {}, 'Google Drive eşitlemesi'), kutu(
+    ['gecikti', 'eksik'].includes(d.tur) ? uyari('s_', d.yazi) : el('p', {}, d.yazi),
+    el('p', { class: 'soluk' }, 'Saatte bir, sitedeki bütün kayıtlar ve dosyalar kendi Drive\'ınızdaki "Muhasebe Yedek" klasörüne gider. Sitede eklenen ve değişen Drive\'da da güncellenir; sitede silinen dosya Drive\'da "Silinenler" klasörüne taşınır. Drive\'da yaptığınız değişiklik siteye gelmez. Klasörü kimseyle paylaşmayın.'),
+    S.DENEME ? el('p', { class: 'soluk' }, 'Deneme modunda kurulamaz.') : el('div', { class: 'satir' }, btn(ayar?.ozet ? 'Kodu yenile' : 'Kurulum kodunu hazırla', hazirla, ayar?.ozet ? '' : 'ana'), ayar?.ozet ? btn('Kapat', kapat) : null), yer)];
 }
 
 function sirketBolumu() {
@@ -656,6 +682,7 @@ function ayarlar() {
       })))),
     ...sirketBolumu(),
     ...yedekBolumu(),
+    ...driveBolumu(),
     el('h2', {}, 'Ek tatil günleri'), kutu(form([{ ad: 't', etiket: 'Tarihler (GG.AA.YYYY, virgülle). Hafta sonu ve 2024–2027 resmî/dini tatiller tanımlı.', deger: veri.tatiller.map(tr).join(', ') }], 'Kaydet', async o => {
       await ayarYaz('tatiller', (o.t || '').split(',').map(x => x.trim()).filter(Boolean).map(X.tarihOku)); await yenile();
     })),

@@ -6,6 +6,18 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-28 · Google Drive eşitlemesi (030)
+**İstek:** Siteye eklenen her şey ve yedekler Google Drive'da da olsun; ekleme, değişiklik ve silme oraya yansısın. Google E-Tablo'lu bir sistem de olabilir, hangisi iyiyse o yapılsın.
+**Karar:** Asıl kayıt sitede kalır (kuruş hesabı, tekillik, kapanmış ay koruması, silinenleri geri alma orada). Drive tek yönlü kopyadır; E-Tablo okunur görünüm verir. E-Tablo asıl kayıt yapılmaz, iki yönlü eşitleme yapılmaz.
+**Yapılanlar:**
+- **Betik (`js/drive-yedek.js`):** kullanıcının Google hesabında saatte bir çalışır. "Muhasebe Yedek" klasörüne günlük kayıt dosyası, arşiv dosyaları ve okunur E-Tablo yazar. Sitede silinen dosya "Silinenler"e taşınır; dosyaların yarısından çoğu birden kaybolmuş görünürse hiçbir şey taşınmaz.
+- **`yedek` fonksiyonu:** kayıtları yalnız okur; tek yazdığı son yedeğin tarihidir. 256 bit anahtar ister, sitede yalnız özeti durur.
+- **Veritabanı (030):** `yedek_izleri`, değişiklik yoksa hiçbir şey indirilmemesini sağlar (ücretsiz veri kotası için). Yalnız sunucu çağırabilir.
+- **Ekran:** Ayarlar > Google Drive eşitlemesi: kurulum kodu, son eşitleme, yenileme ve kapatma.
+**Dosyalar:** `js/drive-yedek.js`, `js/ui.js`, `js/sirket.js`, `supabase/functions/yedek/index.ts`, `supabase/migrations/030_drive_yedek.sql`, `tests/drive-yedek.test.mjs`, `tests/rls_030_test.sql`, `KURULUM.md`, `docs/MIMARI.md`.
+**Doğrulama:** `npm test` 328/328 (betik ve fonksiyon sahte Google ve sahte veritabanıyla uçtan uca); `rls_030_test.sql` yerel PostgreSQL 16'da geçti; Ayarlar ekranı 390 px'te denendi. Gerçek Google hesabında henüz çalıştırılmadı.
+**Açık işler:** 030 ve `yedek` canlıya yüklenmeli, site yayınlanmalı; sonra kullanıcı betiği bir kez kurmalı ve ilk çalışmanın sonucu denetlenmeli.
+
 ## 2026-12-28 · Banka düzeninde kart ekstresi ve dönem zinciri
 **İstek:** Bir Yapı Kredi kartının altı aylık ekstresi dönemlerine yerleşsin, dönemler birbirine bağlansın; kart ve dönem seçilince site bankanınki gibi ekstre üretsin; limit, asgari oran ve faiz gözden geçirilsin.
 **Yapılanlar:**

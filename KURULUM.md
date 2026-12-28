@@ -104,7 +104,7 @@ Gönderim saati 09:00'dur. Hatırlatmaya güvenip ödemeyi kaçırmamak için te
 - GitHub, Supabase ve e-posta hesaplarınızda **iki adımlı doğrulamayı** açın.
 - Sekme kapanınca veya 30 dakika işlem yapılmayınca yeniden şifre istenir.
 - Tam kart numarası, CVV, IBAN, TC kimlik numarası ya da banka şifresi **girmeyin**; açıklama alanlarına da yazmayın.
-- Ayda bir **Yedek indir** yapın.
+- **Google Drive eşitlemesini** kurun (aşağıda, 030) veya ayda bir **Tam yedek indir** yapın.
 
 ## Güncelleme
 Yeni sürümde GitHub'daki dosyaları değiştirirken kendi `js/config.js` dosyanızı koruyun.
@@ -191,6 +191,19 @@ Panelde **Faturalar** sayfası. EDM'den gelen her fatura postası kendiliğinden
 Panelde **Puantaj ve yemek** sayfası. İşçileri bir kez eklersiniz (ad, kategori, günlük ücret, mesai saat ücreti). Her gün şantiyeyi ve tarihi seçip çalışanları işaretlersiniz; saat boş kalırsa giriş-çıkıştan hesaplanır. Ay sonunda çizelge, toplam yevmiye ve tutar kendiliğinden çıkar, yazdırılabilir. Yemek sayısı şantiye, gün ve öğün başına girilir; aylık toplam ve tutar hesaplanır, puantajdaki işçi sayısıyla karşılaştırılır.
 1. Supabase > **SQL Editor**: `supabase/migrations/009_puantaj_yemek.sql` (008'den sonra). Yalnız yeni tablo ekler.
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (sabah denetimine yemek hatırlatması eklendi). Güncellenmezse hatırlatma yalnız panelde görünür.
+
+### Google Drive eşitlemesi (030)
+Sitedeki bütün kayıtlar ve dosyalar saatte bir kendi Google Drive'ınıza gider. Asıl kayıt sitededir; Drive'da yapılan değişiklik siteye gelmez.
+1. Supabase > **SQL Editor**: `supabase/migrations/030_drive_yedek.sql` (029'dan sonra). Veriye dokunmaz.
+2. Supabase > **Edge Functions**: `yedek` adıyla `supabase/functions/yedek/index.ts`. "Verify JWT" kapalı olmalı; fonksiyon kendi anahtarını denetler.
+3. Sitede **Ayarlar > Google Drive eşitlemesi > Kurulum kodunu hazırla**. Ekrandaki adımlarla kodu script.google.com'da yeni projeye yapıştırıp `kur` işlevini bir kez çalıştırın.
+
+Drive'da "Muhasebe Yedek" klasörü açılır:
+- **Muhasebe kayıtları** (Google E-Tablo): her tablo ayrı sayfa, yalnız okumak için. Elle değiştirilen sayfa, o tablo sitede değişince yeniden yazılır.
+- **Dosyalar** / yıl / ay: dekont, ekstre ve faturalar. Sitede silinen dosya **Silinenler** klasörüne taşınır.
+- **Kayıtlar**: günlük `kayitlar-TARİH.json`. Sitede "Yedekten geri yükle" ile kullanılır. Son 30 gün ve her ayın ilk yedeği kalır.
+
+Kod, bütün kayıtları okuyabilen bir anahtar taşır: betiği ve klasörü kimseyle paylaşmayın. Şüphelenirseniz **Kodu yenile** veya **Kapat** deyin; eski kod o anda geçersiz olur.
 
 ### Şirket ve dönem seçimi (029)
 1. Ayarlar > "Tam yedek indir".

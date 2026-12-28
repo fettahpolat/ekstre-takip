@@ -1,7 +1,7 @@
 /* Şirketler (029): saf yardımcılar. Her şirketin defteri ayrıdır; burada olmayan tablolar sirket_id taşır. */
 export const ORTAK_TABLO = new Set(['sirketler', 'oranlar', 'ayarlar', 'gelistirme_istekleri']);
 /* Bütün şirketlerde aynı olan ayarlar; öbürleri varsayılan olmayan şirkette "anahtar@şirket" diye saklanır (sunucu işleri yalın anahtarı okur) */
-const ORTAK_AYAR = new Set(['tatiller', 'net_asgari', 'bildirim', 'son_yedek', 'asistan_kullanim', 'kurulum_gizli']);
+const ORTAK_AYAR = new Set(['tatiller', 'net_asgari', 'bildirim', 'son_yedek', 'drive_yedek', 'drive_yedek_durum', 'asistan_kullanim', 'kurulum_gizli']);
 const EK = /@([0-9a-f]{8}-[0-9a-f-]{27})$/;
 
 /* ek: varsayılan şirkette '' , öbürlerinde şirketin kimliği */

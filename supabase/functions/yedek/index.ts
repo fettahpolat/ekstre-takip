@@ -1,0 +1,55 @@
+// @ts-nocheck
+// Supabase Edge Function adı: yedek ("Verify JWT" kapalı; kendi anahtarını denetler)
+// Kullanıcının Google hesabındaki betik (js/drive-yedek.js) çağırır. Kayıtları ve arşivi yalnız okur; tek yazdığı, son yedeğin tarihidir.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const env = (a) => Deno.env.get(a) || '';
+const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default || env('SUPABASE_SERVICE_ROLE_KEY');
+const SAYFA = 1000;
+// js/store.js TABLOLAR ile aynı (tests/drive-yedek.test.mjs denetler): "Yedekten geri yükle" bu tabloları bekler
+const TABLOLAR = ['sirketler', 'limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
+const EK = ['sohbet_mesajlari', 'islem_gunlugu'];   // geri yüklenmez, yalnız saklanır
+
+const ozet = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, '0')).join('');
+const cevap = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const sayi = (x) => (Number.isSafeInteger(x) && x >= 0 ? x : 0);
+
+Deno.serve(async (istek) => {
+  try {
+    const anahtar = istek.headers.get('x-yedek-anahtar') || '';
+    if (istek.method !== 'POST' || !/^[0-9a-f]{64}$/.test(anahtar)) return cevap({ hata: 'yetkisiz' }, 401);
+    const db = createClient(env('SUPABASE_URL'), gizliAnahtar());
+    const al = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
+    const sahip = al(await db.from('sahip').select('user_id').single()).user_id;
+    const kayitli = al(await db.from('ayarlar').select('deger').eq('user_id', sahip).eq('anahtar', 'drive_yedek').limit(1))[0]?.deger?.ozet;
+    if (!kayitli || (await ozet(anahtar)) !== kayitli) return cevap({ hata: 'yetkisiz' }, 401);
+
+    const g = await istek.json().catch(() => ({}));
+    if (g.islem === 'plan') {
+      const izler = al(await db.rpc('yedek_izleri', { sahip_id: sahip, tablolar: [...TABLOLAR, ...EK] }));
+      return cevap({ tablolar: TABLOLAR.filter((t) => izler[t]), ek: EK.filter((t) => izler[t]), izler });
+    }
+    if (g.islem === 'tablo') {
+      if (!TABLOLAR.includes(g.ad) && !EK.includes(g.ad)) return cevap({ hata: 'bilinmeyen tablo' }, 400);
+      let q = db.from(g.ad).select('*').eq('user_id', sahip);
+      if (g.sonra !== null && g.sonra !== undefined) q = q.gt('id', g.sonra);
+      const satirlar = al(await q.order('id').limit(SAYFA));
+      return cevap({ satirlar, devam: satirlar.length < SAYFA ? null : satirlar.at(-1).id });
+    }
+    if (g.islem === 'baglanti') {
+      const yollar = Array.isArray(g.yollar) ? g.yollar : [];
+      if (!yollar.length || yollar.length > 50 || yollar.some((y) => typeof y !== 'string' || !y.startsWith(sahip + '/') || y.includes('..'))) return cevap({ hata: 'geçersiz yol' }, 400);
+      const l = al(await db.storage.from('belgeler').createSignedUrls(yollar, 600));
+      return cevap({ adresler: Object.fromEntries(l.filter((x) => x.signedUrl && !x.error).map((x) => [x.path, x.signedUrl])) });
+    }
+    if (g.islem === 'bitti') {
+      const tarih = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
+      const durum = { tarih, kayit: sayi(g.kayit), dosya: sayi(g.dosya), toplam: sayi(g.toplam), eksik: sayi(g.eksik), kalan: sayi(g.kalan) };
+      const satir = [{ user_id: sahip, anahtar: 'drive_yedek_durum', deger: durum }];
+      if (!durum.eksik && !durum.kalan) satir.push({ user_id: sahip, anahtar: 'son_yedek', deger: { tarih, tam: true, yer: 'drive' } });
+      al(await db.from('ayarlar').upsert(satir, { onConflict: 'user_id,anahtar' }));
+      return cevap({ tamam: true });
+    }
+    return cevap({ hata: 'bilinmeyen işlem' }, 400);
+  } catch (e) { console.error(e.message); return cevap({ hata: 'sunucu hatası' }, 500); }
+});
