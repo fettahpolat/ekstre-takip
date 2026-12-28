@@ -21,7 +21,8 @@ test('hiç ödenmezse asgariye son ödemeden itibaren gecikme faizi', () => {
   const r = calis([]);
   assert.equal(r.durum, 'odenmedi');
   // 16000*3.25%*30/30 + 4000*3.25%*10/30 + 4000*3.55%*20/30
-  assert.equal(r.faiz, E.yuvarla(520 + 4000 * .0325 * 10 / 30 + 4000 * .0355 * 20 / 30));
+  // banka gibi üç parça ayrı yuvarlanır: 216,67 (20.000, 10 gün) + 346,67 (16.000, 20 gün) + 94,67 (gecikme)
+  assert.equal(r.faiz, 658.01);
 });
 test('banka asgariye kesim-son ödeme arası akdi uygulamıyorsa', () => {
   const r = calis([], kart({ ayarlar: { asgariye_akdi: false } }));
@@ -47,7 +48,7 @@ test('bugün dahil işleyen faiz', () => {
 test('ay içinde oran değişince gün gün bölünür (1 Aralık)', () => {
   const e = { ...ekstre, donem: '2026-11', kesim_tarihi: '2026-11-15', son_odeme_tarihi: '2026-11-25' };
   const r = E.kartFaizi({ hesap: kart(), ekstre: e, sonrakiKesim: '2026-12-15', odemeler: [{ tarih: '2026-11-25', tutar: 4000 }], oranlar: O, bugun: '2026-12-31' });
-  assert.equal(r.faiz, E.yuvarla(16000 * .0325 * 16 / 30 + 16000 * .0308 * 14 / 30));
+  assert.equal(r.faiz, 506.4);   // 1 Aralık günü yeni oranla: 15 gün %3,25 + 15 gün %3,08
 });
 test('dilim dönem borcuna göre; ticari kart en üst dilim', () => {
   assert.equal(E.uygulananOran(kart(), O, '2026-06-01', 'alisveris', 29999).akdi, 3.25);
@@ -67,6 +68,24 @@ test('oran tablosundan eski tarih uyarı verir', () => {
 });
 test('ticari vergi: KKDF 0, BSMV 5', () => {
   assert.deepEqual(E.vergiEkle(kart({ segment: 'ticari' }), 1000), { faiz: 1000, kkdf: 0, bsmv: 50, toplam: 1050 });
+});
+test('asgari kademeleri: karar günü kesilen ekstrede eski oran; asgari, ödenmemiş faiz ve ücretten az olamaz', () => {
+  assert.equal(E.asgariOrani('2026-10-01', 80000), 40); assert.equal(E.asgariOrani('2026-11-01', 80000), 20);
+  assert.equal(E.asgariOrani('2026-12-01', 150000), 30); assert.equal(E.asgariOrani('2026-12-01', 200000), 30); assert.equal(E.asgariOrani('2026-12-01', 200001), 40);
+  assert.equal(E.asgariOneri(kart(), 1000, '2026-12-05', 80000, 450), 450); assert.equal(E.asgariOneri(kart(), 300, '2026-12-05', 80000, 450), 300);
+  assert.equal(E.asgariOneri(kart(), -50, '2026-12-05'), 0);
+});
+test('geç ödenen asgari: içindeki eski faiz ve ücrete gecikme işlemez, iade bakiyeyi kendi gününden düşürür', () => {
+  const e = { ...ekstre, donem_borcu: 20000, asgari_tutar: 4000, faizsiz_tutar: 1000 };
+  const r = E.kartFaizi({ hesap: kart(), ekstre: e, sonrakiKesim: '2026-10-05', odemeler: [{ tarih: '2026-09-17', tutar: 4000 }], iadeler: [{ tarih: '2026-09-25', tutar: -1000 }], oranlar: O, bugun: '2026-11-30' });
+  // 19.000 × 10 gün = 205,83; (16.000 × 10 + 15.000 × 10) gün = 335,83; gecikme 3.000 × 2 gün = 7,10
+  assert.equal(r.faiz, 548.76); assert.equal(r.gecikmeFaizi, 9.24); assert.equal(r.toplamOdenen, 4000);
+});
+test('kesim: cumartesi kuralı ve bankanın yazdığı sonraki tarihler', () => {
+  const k = kart({ kesim_gunu: 1, ayarlar: { kesim_cumartesi: true } });
+  assert.equal(E.sablonDonemi(k, '2026-08').kesim_tarihi, '2026-08-02'); assert.equal(E.sablonDonemi(k, '2026-11').kesim_tarihi, '2026-11-01');   // cumartesi / pazar
+  const d = E.donemBilgisi(kart(), '2026-10', [{ ...ekstre, ek: { banka: { sonraki_kesim: '2026-10-06', sonraki_son_odeme: '2026-10-19' } } }]);
+  assert.equal(d.kesim_tarihi, '2026-10-06'); assert.equal(d.son_odeme_tarihi, '2026-10-19'); assert.equal(d.girildi, false);
 });
 test('asgari önerisi eşik tarihi', () => {
   assert.equal(E.asgariOneri(kart(), 10000, '2026-09-05'), 4000);

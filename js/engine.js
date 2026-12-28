@@ -36,14 +36,18 @@ export function sablonDonemi(hesap, ym, tatil = []) {
   const s = hesap.ayarlar || {};
   let kesim = ayGunu(ym, num(hesap.kesim_gunu) || 1);
   if (s.kesim_kaydir) kesim = sonrakiIsGunu(kesim, tatil);
+  else if (s.kesim_cumartesi && new Date(toDay(kesim) * GUN).getUTCDay() === 6) kesim = addDays(kesim, 1);   // Yapı Kredi: cumartesi kesilmez, pazar kesilir
   let son = addDays(kesim, num(hesap.son_odeme_farki) || 10);
   if (s.son_odeme_kaydir !== false) son = sonrakiIsGunu(son, tatil);
   return { donem: ym, kesim_tarihi: kesim, son_odeme_tarihi: son };
 }
-// Girilmiş ekstre varsa onun tarihleri şablonun önüne geçer
+// Girilmiş ekstre varsa onun tarihleri şablonun önüne geçer; yoksa önceki ekstrede bankanın yazdığı "bir sonraki ay" tarihleri, o da yoksa şablon
 export function donemBilgisi(hesap, ym, ekstreler, tatil) {
   const e = ekstreler.find(x => x.hesap_id === hesap.id && x.donem === ym);
-  return e ? { ...e, girildi: true } : { ...sablonDonemi(hesap, ym, tatil), hesap_id: hesap.id, girildi: false };
+  if (e) return { ...e, girildi: true };
+  const sablon = sablonDonemi(hesap, ym, tatil), once = ekstreler.find(x => x.hesap_id === hesap.id && x.donem === ayEkle(ym, -1))?.ek?.banka;
+  if (once?.sonraki_kesim?.startsWith(ym)) { sablon.kesim_tarihi = once.sonraki_kesim; if (once.sonraki_son_odeme > once.sonraki_kesim) sablon.son_odeme_tarihi = once.sonraki_son_odeme; }
+  return { ...sablon, hesap_id: hesap.id, girildi: false };
 }
 
 /* ---------- Oranlar (aylık %, vergiler hariç) ----------
@@ -98,15 +102,27 @@ export function vergiEkle(hesap, faizHam) {
   return { faiz, kkdf, bsmv, toplam: yuvarla(faiz + kkdf + bsmv) };
 }
 
-/* Asgari tutar ÖNERİSİ. Ekstredeki tutar her zaman esastır. */
-export function asgariOneri(hesap, borc, kesim, limit = hesap.limit_tutari) {
-  const esik = kesim >= '2026-10-01' ? 100000 : 50000;
-  return yuvarla(num(borc) * (num(limit) > esik ? 0.40 : 0.20));
+/* Asgari ödeme oranı (BDDK): limit kademeleri. Karar günü kesilen ekstrede eski oran sürer (1 Ekim 2026 kesimli gerçek ekstrede görüldü),
+   bu yüzden başlangıç karardan sonraki gündür. [üst sınır (dahil), oran] */
+export const ASGARI_KADEMELERI = [
+  { baslangic: '0000-01-01', kademe: [[50000, 20], [Infinity, 40]] },
+  { baslangic: '2026-10-02', kademe: [[100000, 20], [Infinity, 40]] },                  // 11581 sayılı karar, 1 Ekim 2026
+  { baslangic: '2026-11-20', kademe: [[100000, 20], [200000, 30], [Infinity, 40]] },    // 11605 sayılı karar, 19 Kasım 2026
+];
+export function asgariOrani(kesim, limit) {
+  return ASGARI_KADEMELERI.filter(x => x.baslangic <= kesim).at(-1).kademe.find(([ust]) => num(limit) <= ust)[1];
+}
+/* Asgari tutar ÖNERİSİ. Ekstredeki tutar her zaman esastır. faizUcret: borçtaki ödenmemiş faiz, vergi ve ücret; asgari bundan az olamaz. */
+export function asgariOneri(hesap, borc, kesim, limit = hesap.limit_tutari, faizUcret = 0) {
+  const b = Math.max(0, num(borc));
+  return Math.min(b, Math.max(yuvarla(b * asgariOrani(kesim, limit) / 100), num(faizUcret)));
 }
 
 /* ---------- Kredi kartı: bir ekstreden sonraki döneme işleyen faiz ----------
-   odemeler: yalnızca bu döneme ait (kesim < tarih <= sonraki kesim) */
-export function kartFaizi({ hesap, ekstre, sonrakiKesim, odemeler, oranlar, bugun }) {
+   odemeler: yalnızca bu döneme ait (kesim < tarih <= sonraki kesim). iadeler: aynı dönemde karta dönen tutarlar; ödeme sayılmaz ama bakiyeyi düşürür.
+   Yuvarlama gerçek Yapı Kredi ekstreleriyle doğrulandı: kesim–son ödeme ve son ödeme–sonraki kesim ayrı ayrı kuruşa yuvarlanır,
+   dönem faizi ile gecikme faizinin vergisi ayrı hesaplanır. */
+export function kartFaizi({ hesap, ekstre, sonrakiKesim, odemeler, iadeler = [], oranlar, bugun }) {
   const s = hesap.ayarlar || {};
   const kesim = ekstre.kesim_tarihi, sonOdeme = ekstre.son_odeme_tarihi;
   const borc = Math.max(0, num(ekstre.donem_borcu));
@@ -118,7 +134,8 @@ export function kartFaizi({ hesap, ekstre, sonrakiKesim, odemeler, oranlar, bugu
   const faizsiz = num(ekstre.faizsiz_tutar);
   const faizeEsas = Math.max(0, yuvarla(borc - Math.max(faizsiz, zamaninda)));
   const faizsizKalan = Math.max(0, faizsiz - zamaninda);
-  const odenmeyenAsgari = Math.min(faizeEsas, Math.max(0, yuvarla(asgari - zamaninda)));
+  // Gecikme faizi asgarinin yalnız faize esas kısmına işler (içindeki eski faiz, vergi ve ücret hariç)
+  const odenmeyenAsgari = Math.min(faizeEsas, Math.max(0, yuvarla(asgari - Math.max(faizsiz, zamaninda))));
   const asgariAcik = Math.max(0, yuvarla(asgari - zamaninda));
   const nakitKalan = Math.min(num(ekstre.nakit_tutar), faizeEsas);
   const ozel = { akdi: ekstre.ek?.akdi, gecikme: ekstre.ek?.gecikme };
@@ -130,14 +147,17 @@ export function kartFaizi({ hesap, ekstre, sonrakiKesim, odemeler, oranlar, bugu
   else if (asgariAcik === 0) durum = 'asgari';
   else durum = zamaninda > 0 ? 'eksik' : 'odenmedi';
 
-  const parcalar = new Map(); let ham = 0, hamBugune = 0, oranYok = false;
+  const parcalar = new Map(); let oranYok = false;
+  const ham = { once: 0, sonra: 0, gecikme: 0 }, hamBugune = { once: 0, sonra: 0, gecikme: 0 };
   function isle(gun, tutar, tip, tur) {
     if (tutar <= 0.004) return;
-    const r = uygulananOran(hesap, oranlar, gun, tur, borc, tur === 'nakit' ? {} : ozel);
+    const r = uygulananOran(hesap, oranlar, addDays(gun, 1), tur, borc,   // faiz kesimi izleyen günden sayılır; oran değişince yeni oran kendi gününde başlar
+      tur === 'nakit' ? {} : ozel);
     const oran = tip === 'gecikme' ? r.gecikme : r.akdi;
     if (oran === null) { oranYok = true; return; }
     const f = tutar * oran / 100 / 30;
-    ham += f; if (gun <= bugun) hamBugune += f;
+    const dilim = tip === 'gecikme' ? 'gecikme' : gun < sonOdeme ? 'once' : 'sonra';
+    ham[dilim] += f; if (gun <= bugun) hamBugune[dilim] += f;
     const k = `${tip}|${tur}|${yuvarla(tutar)}|${oran}`;
     const p = parcalar.get(k) || { tip, tur, tutar: yuvarla(tutar), oran, ilk: gun, son: gun, gun: 0, faiz: 0 };
     p.son = gun; p.gun++; p.faiz += f; parcalar.set(k, p);
@@ -150,7 +170,8 @@ export function kartFaizi({ hesap, ekstre, sonrakiKesim, odemeler, oranlar, bugu
       gec = Math.max(0, gec - faizsizKalan);
       const a = Math.max(0, odenmeyenAsgari - gec);
       gec = Math.max(0, gec - odenmeyenAsgari);
-      const d = Math.max(0, faizeEsas - odenmeyenAsgari - gec);
+      const iade = iadeler.filter(o => o.tarih <= g).reduce((t, o) => t + Math.abs(num(o.tutar)), 0);
+      const d = Math.max(0, faizeEsas - odenmeyenAsgari - gec - iade);
       const nakitD = Math.min(nakitKalan, d), nakitA = Math.min(nakitKalan - nakitD, a);
       isle(g, d - nakitD, 'akdi', 'alisveris');
       isle(g, nakitD, 'akdi', 'nakit');
@@ -162,9 +183,13 @@ export function kartFaizi({ hesap, ekstre, sonrakiKesim, odemeler, oranlar, bugu
       }
     }
   }
-  const sonuc = vergiEkle(hesap, ham);
+  const topla = h => {
+    const donem = vergiEkle(hesap, yuvarla(h.once) + yuvarla(h.sonra)), gecikme = vergiEkle(hesap, h.gecikme);
+    return { ...Object.fromEntries(['faiz', 'kkdf', 'bsmv', 'toplam'].map(k => [k, yuvarla(donem[k] + gecikme[k])])), donemFaizi: donem.toplam, gecikmeFaizi: gecikme.toplam };
+  };
+  const sonuc = topla(ham);
   return { durum, borc, asgari, zamaninda, toplamOdenen, kalan, odenmeyenAsgari: asgariAcik, sonrakiKesim,
-    ...sonuc, bugune: vergiEkle(hesap, hamBugune), oranYok,
+    ...sonuc, bugune: topla(hamBugune), oranYok,
     parcalar: [...parcalar.values()].map(p => ({ ...p, faiz: yuvarla(p.faiz) })) };
 }
 
@@ -174,6 +199,7 @@ export function donemOdemeleri(odemeler, hesapId, kesim, sonrakiKesim) {
 export function ekstreHesabi(veri, hesap, ekstre, oranlar, bugun) {
   const sonraki = donemBilgisi(hesap, ayEkle(ekstre.donem, 1), veri.ekstreler, veri.tatiller).kesim_tarihi;
   return kartFaizi({ hesap, ekstre, sonrakiKesim: sonraki, oranlar, bugun,
+    iadeler: (veri.islemler || []).filter(x => x.hesap_id === hesap.id && num(x.tutar) < 0 && x.tarih > ekstre.kesim_tarihi && x.tarih <= sonraki),
     odemeler: donemOdemeleri(odemeKaynagi(veri), hesap.id, ekstre.kesim_tarihi, sonraki) });
 }
 

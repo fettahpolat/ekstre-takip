@@ -6,6 +6,20 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-28 · Banka düzeninde kart ekstresi ve dönem zinciri
+**İstek:** Bir Yapı Kredi kartının altı aylık ekstresi dönemlerine yerleşsin, dönemler birbirine bağlansın; kart ve dönem seçilince site bankanınki gibi ekstre üretsin; limit, asgari oran ve faiz gözden geçirilsin.
+**Yapılanlar:**
+- **Ekstre üretimi (`js/ekstre-uret.js`, `js/ekstre-ui.js`):** "Kart ekstreleri" sayfası. Kayıtlı dönemde bankanın rakamları, kayıtsız dönemde hesaplanan ekstre; önceki/sonraki dönem geçişi, yazdırma, bankayla alan alan karşılaştırma. Banka logosu ve sicil bilgisi yoktur, altında "banka belgesi değildir" yazar.
+- **Zincir:** dönem borcu = önceki borç + harcama + taksit + faiz + ücret − iade − ödeme. Yüklenen ekstrenin önceki borcu, önceki dönemin borcuyla uyuşmazsa uyarı çıkar.
+- **Ekstre okuma (`js/ekstre.js`):** ekstrenin özet alanları ve satırları `ekstreler.ek.banka` içinde saklanır; ad, adres, müşteri ve kart numarası saklanmaz.
+- **Hesap kuralları (`js/engine.js`), gerçek ekstrelerle kuruşu kuruşuna doğrulandı:** kesim→son ödeme ve son ödeme→sonraki kesim faizi ayrı yuvarlanır; yeni oran kendi gününde başlar; KKDF ve BSMV dönem ve gecikme faizi için ayrı hesaplanır; gecikme faizi ödenmeyen asgarinin yalnız faiz işleyen kısmına uygulanır; iade tarihinden itibaren bakiyeyi düşürür; cumartesiye gelen kesim pazara kayar (kart ayarı); nakit limiti limitin dörtte biridir. İki eski testin beklenen değeri bu yüzden değişti.
+- **Asgari oran:** `ASGARI_KADEMELERI` tarihe ve limite göredir (BDDK 11581 ve 11605).
+- **Kart ayarı:** cumartesi kesimi, yıllık ücret ve ayı. Harcama formunda taksit sayısı. İade satırları aktarımda seçili gelir.
+**Dosyalar:** `js/ekstre-uret.js`, `js/ekstre-ui.js`, `js/ekstre.js`, `js/engine.js`, `js/ui.js`, `css/style.css`, `supabase/functions/bildirim/index.ts`, `tests/ekstre-uret.test.mjs`, `tests/engine.test.mjs`, `README.md`, beceriler (`germba-muhasebe`, `mevzuat-guncelleme`).
+**Doğrulama:** `npm test` 320/320. Deneme modunda altı gerçek PDF sitenin ekranından yüklendi; ilk dönem başlangıçtır, sonraki beş dönemin hesabı bankayla kuruşu kuruşuna aynı. Yazdırma tek sayfa, 390 px'te taşma yok, JS hatası yok.
+**Canlı (2026-12-28):** kullanıcının isteğiyle altı dönem, ödemeler ve harcamalar yazıldı; hiçbir kayıt silinmedi, var olan satırlar ikinci kez yazılmadı. Kartın son ödeme kaydırma, ödeme günü faizi, cumartesi kesimi ve yıllık ücret ayarı ekstreye göre düzeltildi. Geri okunan kayıtlarla zincir yeniden hesaplandı, tutuyor. Veritabanı göçü yok.
+**Açık işler:** dal `main` ile birleşince sayfa canlıda görünür; sonra `bildirim` fonksiyonu yüklenir. BDDK 11605'in yürürlük günü (kodda 2026-11-20) resmî metinden doğrulanmadı; limiti 100.000 TL üstü kartların ilk ekstresiyle karşılaştırılmalı. Harcamaların bir kısmında Germba/kişisel seçimi yapılmadı. Yıllık ücret bankanın tarifesindeki üst sınırdır. Yeni kazanılacak puan hesaplanmaz. Ekstre okuma ve hesap yalnız Yapı Kredi ile doğrulandı.
+
 ## 2026-12-28 · Girişte şirket ve dönem seçimi (029)
 **İstek:** Siteye girince önce şirket ve dönem seçilsin, site öyle açılsın. Kararlar: şirketlerin defterleri tamamen ayrı, dönem takvim yılı, eski yılların kalanı "devir" olarak gelsin.
 **Yapılanlar:**

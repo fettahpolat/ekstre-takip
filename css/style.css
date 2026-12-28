@@ -370,3 +370,14 @@ td .onay-secim{min-width:170px}td .onay-uyari{white-space:normal;min-width:150px
 
 .donem-sec{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--soluk)}.donem-sec span{flex:1;min-width:0;overflow-wrap:anywhere}
 .donem-bandi{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;font-size:14px;color:var(--soluk)}
+/* Kart ekstresi (js/ekstre-ui.js): ekranda ve kâğıtta beyaz */
+.ekstre-kagit{background:#fff;color:#16222b;border:1px solid var(--cizgi);border-radius:6px;padding:26px 28px;max-width:900px;margin:14px 0;font-size:13px}
+.ekstre-kagit h3{font-size:13px;margin:18px 0 6px;color:#12407a;border-bottom:2px solid #12407a;padding-bottom:3px}
+.ekstre-kagit table{font-size:12.5px}.ekstre-kagit th,.ekstre-kagit td{padding:4px 6px;border-bottom:1px solid #e3e8ec;color:inherit;white-space:normal}
+.ekstre-kagit th{color:#12407a;font-weight:600}.ekstre-kagit td.s,.ekstre-kagit th.s{white-space:nowrap}
+.ekstre-bas{display:flex;justify-content:space-between;gap:12px}.ekstre-bas b{font-size:17px;color:#12407a}.ekstre-tur{text-align:right}
+.ekstre-kagit .ekstre-bilgi{max-width:560px}.ekstre-bilgi td{border:0!important;padding:2px 6px!important}.ekstre-bilgi td+td{font-variant-numeric:tabular-nums}.ekstre-bilgi .kalin td{font-weight:700}
+.ekstre-oran{margin-top:14px}.ekstre-islem{margin-top:16px}.ekstre-islem tr.taksitli td{border-bottom:0;padding-bottom:0}.ekstre-islem tr.taksit td{padding-top:0;color:#55656f;font-size:11.5px}
+.ekstre-islem tfoot td{border-top:2px solid #12407a}.ekstre-kaydir{overflow-x:auto}.ekstre-not{font-size:11px;color:#55656f;margin:16px 0 0}
+@media (max-width:600px){.ekstre-kagit{padding:14px 10px}.ekstre-kagit table{font-size:11.5px}}
+@media print{.ekstre-kagit{border:0;padding:0;margin:0;max-width:none}.ekstre-kagit table{font-size:11px}.ekstre-kagit th,.ekstre-kagit td{padding:2px 5px}.ekstre-kagit h3{margin:10px 0 4px}.ekstre-kaydir{overflow:visible}.ekstre-kagit tr{break-inside:avoid}}

@@ -1,7 +1,7 @@
 /* Banka hesap özeti (ekstre) PDF'inden alan ayıklama ve öneri üretme. Saf fonksiyonlardır: DOM, ağ ve veritabanı kullanmaz.
    Yalnız Yapı Kredi örneğiyle doğrulandı; başka bankada bulamadığı alanı "eksik" diye işaretler, uydurmaz.
    Kişisel veri saklanmaz: ad, adres, müşteri numarası ve tam kart numarası sonuçta yoktur; yalnız kartın son 4 hanesi vardır. */
-import { trSayi, fromDay, toDay, yuvarla, num, uygulananOran, oranListesi, hareketOdemeleri, etkinLimit } from './engine.js';
+import { trSayi, fromDay, toDay, yuvarla, num, uygulananOran, oranListesi, hareketOdemeleri, etkinLimit, ayEkle } from './engine.js';
 import { sadelestir as n } from './belge.js';
 
 const AY = { ocak: 1, subat: 2, mart: 3, nisan: 4, mayis: 5, haziran: 6, temmuz: 7, agustos: 8, eylul: 9, ekim: 10, kasim: 11, aralik: 12 };
@@ -62,6 +62,9 @@ export function ekstreAyikla(metin = '') {
   const borc = para(/^(?:toplam )?donem borcu\s*:?\s*([+-]?[\d.,]+)/);
   const asgariM = bul(/^(?:odenmesi gereken )?asgari (?:odeme )?tutar(?:\/oran)?[^:]*:\s*([\d.,]+)(?:\s*tl)?(?:\s*\/\s*%?\s*(\d+))?/);
   const onceki = para(/^onceki donem hesap ozeti borcu\s*:?\s*([+-]?[\d.,]+)/);
+  const harcamalar = para(/^donem ici harcamalar\s*:?\s*([+-]?[\d.,]+)/), kalanTaksit = para(/^kalan toplam taksit tutari\s*:?\s*([\d.,]+)/);
+  const puanM = bul(/^worldpuan\s+([\d.]+)\s+([\d.]+)\s+(-?[\d.]+)\s+([\d.]+)\s+([\d.,]+)/);   // devreden, kazanılan, kullanılan, kalan, TL karşılığı
+  const tam = s => Number(String(s).replace(/\./g, ''));
   const limit = para(/^kart limiti\s*:?\s*([\d.,]+)/), musteriLimiti = para(/^musteri limiti\s*:?\s*([\d.,]+)/), nakitLimiti = para(/^nakit cekim limiti\s*:?\s*([\d.,]+)/);
   const kartM = bul(/kart numarasi\s*:?\s*\d{4}\s?[\d*]{2,4}\s?[\d*]{2,4}\s?[\d*]{0,4}\s?(\d{4})\b/) || bul(/kart numarasi\s*:?[\d* -]*?(\d{4})\s*$/);
   const oran = re => { const m = bul(re); return m ? [...m[0].matchAll(/%\s*(\d+,\d+)/g)].map(x => trSayi(x[1])) : []; };
@@ -87,7 +90,8 @@ export function ekstreAyikla(metin = '') {
       const tutarMetni = pm[1], tutarSayi = paraOku(tutarMetni);
       const aciklama = kalan.slice(0, pm.index).trim();
       const alacak = /^[+-]/.test(tutarMetni);
-      satir.push({ islem_tarihi: tarihOku(m[1]), aciklama, tutar: Math.abs(tutarSayi), alacak, tur: sinifla(aciklama, alacak), taksit: null });
+      const son = kalan.slice(pm.index + pm[0].length), kt = /(\d[\d.]*,\d{2})\s*\/\s*(\d+)/.exec(son), pu = /(?:^|\s)(-?\d[\d.]*)\s*$/.exec(kt ? son.slice(kt.index + kt[0].length) : son);
+      satir.push({ islem_tarihi: tarihOku(m[1]), aciklama, tutar: Math.abs(tutarSayi), alacak, tur: sinifla(aciklama, alacak), taksit: null, kalan: kt ? { tutar: paraOku(kt[1]), adet: +kt[2] } : null, puan: pu ? tam(pu[1]) : null });
       continue;
     }
     if ((m = /(\d[\d.]*,\d{2})\s*tl\S{0,6}\s+islemin\s+(\d+)\s*\/\s*(\d+)\s*taksidi/.exec(nh)) && satir.length) {
@@ -118,11 +122,21 @@ export function ekstreAyikla(metin = '') {
   return {
     banka, kart_son4: kartM?.[1] || null, donem: kesim ? kesim.slice(0, 7) : null, kesim_tarihi: kesim, son_odeme_tarihi: sonOdeme,
     sonraki_kesim: sonrakiKesim, sonraki_son_odeme: sonrakiSon, donem_borcu: borc, asgari_tutar: asgariM ? paraOku(asgariM[1]) : null, asgari_oran: asgariM?.[2] ? +asgariM[2] : null,
-    onceki_borc: oncekiBorc, limit, musteri_limiti: musteriLimiti, nakit_limiti: nakitLimiti,
+    onceki_borc: oncekiBorc, harcamalar, odemeler: baslikOdeme === null ? null : Math.abs(baslikOdeme), kalan_taksit: kalanTaksit,
+    puan: puanM ? { devreden: tam(puanM[1]), kazanilan: tam(puanM[2]), kullanilan: tam(puanM[3]), kalan: tam(puanM[4]), tl: paraOku(puanM[5]) } : null,
+    limit, musteri_limiti: musteriLimiti, nakit_limiti: nakitLimiti,
     oranlar: { akdi: akdi[0] ?? null, nakit_akdi: akdi[2] ?? null, gecikme: gecikme[0] ?? null, nakit_gecikme: gecikme[2] ?? null },
     satirlar: satir, ozet, tutuyor, uyarilar, eksik,
   };
 }
+
+/* Bankanın bastığı özet: ekstrenin aynısı yeniden çizilsin ve dönemler birbirine bağlansın diye ekstreler.ek.banka içinde saklanır.
+   Ad, adres, müşteri numarası ve tam kart numarası içermez. */
+export const bankaOzeti = a => ({
+  onceki_borc: a.onceki_borc ?? null, harcamalar: a.harcamalar ?? null, odemeler: a.odemeler ?? null, kalan_taksit: a.kalan_taksit ?? null, asgari_oran: a.asgari_oran ?? null,
+  limit: a.limit ?? null, musteri_limiti: a.musteri_limiti ?? null, nakit_limiti: a.nakit_limiti ?? null, oranlar: a.oranlar || null, puan: a.puan || null,
+  sonraki_kesim: a.sonraki_kesim || null, sonraki_son_odeme: a.sonraki_son_odeme || null, satirlar: a.satirlar || [],
+});
 
 /* Ayıklanan ekstreden, o anki verilere göre kayıt önerisi. Her ekran çiziminde yeniden hesaplanır (mükerrer durumu güncel kalsın diye).
    ctx: { hesaplar, ekstreler, islemler, odemeler, para_hareketleri, oranlar } */
@@ -150,8 +164,11 @@ export function ekstreOneri(a, ctx = {}) {
   const ekstre = {
     donem: a.donem, kesim_tarihi: a.kesim_tarihi, son_odeme_tarihi: a.son_odeme_tarihi, donem_borcu: a.donem_borcu, asgari_tutar: a.asgari_tutar ?? null,
     nakit_tutar: yuvarla(oz.nakit || 0), faizsiz_tutar: yuvarla(topla('faiz', 'kkdf', 'bsmv', 'ucret')),
-    gercek_faiz: oz.faiz ? oz.faiz : null, gercek_kkdf: oz.kkdf ? oz.kkdf : null, gercek_bsmv: oz.bsmv ? oz.bsmv : null, gercek_ucret: oz.ucret ? oz.ucret : null, ek,
+    gercek_faiz: oz.faiz ? oz.faiz : null, gercek_kkdf: oz.kkdf ? oz.kkdf : null, gercek_bsmv: oz.bsmv ? oz.bsmv : null, gercek_ucret: oz.ucret ? oz.ucret : null, ek: { ...ek, banka: bankaOzeti(a) },
   };
+  const onceki = hid && a.donem ? (ctx.ekstreler || []).find(e => e.hesap_id === hid && e.donem === ayEkle(a.donem, -1)) : null;
+  if (onceki && a.onceki_borc != null && Math.abs(num(onceki.donem_borcu) - a.onceki_borc) > 0.004)
+    uyarilar.push(`Bu ekstredeki önceki dönem borcu (${a.onceki_borc.toFixed(2)}) kayıtlı ${onceki.donem} ekstresinin borcuyla (${num(onceki.donem_borcu).toFixed(2)}) aynı değil. İki dönemden biri yanlış girilmiş olabilir.`);
 
   // Geçmiş: aynı satıcı için daha önce Germba / kişisel diye ayırdığınız seçim öneri olarak gelir
   const gecmis = new Map();
