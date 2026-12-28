@@ -626,21 +626,30 @@ function cors(istek) {
 }
 const bugunTR = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
 
-function baglam(db, sahip) {
+// Şirketler (029): her şirketin defteri ayrıdır; bu tablolar ortaktır. Tablo yoksa (029 çalıştırılmadıysa) süzgeç uygulanmaz.
+const ORTAK_TABLO = ['oranlar', 'gelistirme_istekleri', 'ayarlar'];
+async function sirketler(db, sahip) {
+  const r = await db.from('sirketler').select('id,ad,varsayilan').eq('user_id', sahip).order('varsayilan', { ascending: false }).order('ad');
+  return r.error || !r.data.length ? [null] : r.data;
+}
+
+function baglam(db, sahip, sirket) {
+  const suz = (q, tablo) => (sirket && !ORTAK_TABLO.includes(tablo) ? q.eq('sirket_id', sirket.id) : q);
+  const damga = sirket ? { sirket_id: sirket.id } : {};
   const oku = async (q) => {
-    let s = db.from(q.tablo).select(q.alanlar.length ? q.alanlar.join(',') : '*').eq('user_id', sahip);
+    let s = suz(db.from(q.tablo).select(q.alanlar.length ? q.alanlar.join(',') : '*').eq('user_id', sahip), q.tablo);
     for (const [a, op, d] of q.filtre) s = op === 'is' ? s.is(a, d) : s[op](a, d);
     if (q.sirala) s = s.order(q.sirala.replace(/^-/, ''), { ascending: !q.sirala.startsWith('-') });
     const r = al(await s.limit(q.sinir)) || [];
-    return r.map(({ user_id, ...x }) => x);
+    return r.map(({ user_id, sirket_id, ...x }) => x);
   };
   return {
-    bugun: bugunTR(), oku,
+    bugun: bugunTR(), oku, damga,
     hepsi: async () => Object.fromEntries(await Promise.all(DENETIM_TABLOLARI.map(async t => {
       const out = [];   // sunucu bir istekte en çok 1000 satır verir; sayfa sayfa okunur
-      for (let i = 0; i < 50000; i += 1000) { const r = await db.from(t).select('*').eq('user_id', sahip).order('id').range(i, i + 999); if (r.error) return [t, []]; out.push(...r.data); if (r.data.length < 1000) break; }
+      for (let i = 0; i < 50000; i += 1000) { const r = await suz(db.from(t).select('*').eq('user_id', sahip), t).order('id').range(i, i + 999); if (r.error) return [t, []]; out.push(...r.data); if (r.data.length < 1000) break; }
       return [t, out]; }))),
-    oneriEkle: async (o) => al(await db.from('asistan_onerileri').insert({ ...o, user_id: sahip }).select('id').single()),
+    oneriEkle: async (o) => al(await db.from('asistan_onerileri').insert({ ...o, ...damga, user_id: sahip }).select('id').single()),
     istekEkle: async (o) => al(await db.from('gelistirme_istekleri').insert({ ...o, user_id: sahip }).select('id').single()),
   };
 }
@@ -693,12 +702,21 @@ Deno.serve(async (istek) => {
       const u = jeton ? (await db.auth.getUser(jeton)).data?.user : null;
       if (!u || u.id !== sahip) return cevap({ hata: 'yetkisiz' }, 401);
     }
-    const ctx = baglam(db, sahip);
+    const liste = await sirketler(db, sahip), secili = liste.find(s => s && s.id === govde.sirket) || liste[0];   // liste yalnız sahibin şirketleridir
+    const ctx = baglam(db, sahip, secili);
     const islem = cron ? 'gunluk' : String(govde.islem || '');
 
     if (islem === 'denetim' || islem === 'gunluk') {
+      if (islem === 'gunluk') {   // sabah raporu bütün şirketler için ayrı ayrı gider
+        let sayi = 0, gitti = false;
+        for (const s of liste) {
+          const b = denetle(await baglam(db, sahip, s).hepsi(), ctx.bugun); sayi += b.length;
+          gitti = await telegram((liste.length > 1 ? `${s.ad}\n` : '') + denetimMetni(b, ctx.bugun)) || gitti;
+        }
+        return cevap({ bulgular: sayi, telegram: gitti });
+      }
       const b = denetle(await ctx.hepsi(), ctx.bugun);
-      const gitti = islem === 'gunluk' ? await telegram(denetimMetni(b, ctx.bugun)) : false;
+      const gitti = false;
       return cevap({ bulgular: b, telegram: gitti });
     }
     if (islem === 'sohbet') {
@@ -712,10 +730,10 @@ Deno.serve(async (istek) => {
       const sayi = kul.gun === ctx.bugun ? kul.sayi || 0 : 0;
       if (sayi >= sinir) return cevap({ hata: `Bugünkü soru sınırına (${sinir}) ulaşıldı. Sınırı ASISTAN_GUNLUK_SINIR ile değiştirebilirsiniz.` }, 429);
       al(await db.from('ayarlar').upsert({ user_id: sahip, anahtar: 'asistan_kullanim', deger: { gun: ctx.bugun, sayi: sayi + 1 } }, { onConflict: 'user_id,anahtar' }));
-      const gecmis = (al(await db.from('asistan_mesajlari').select('rol,metin').eq('user_id', sahip).eq('oturum', oturum).order('olusturma', { ascending: false }).limit(20)) || []).reverse();
-      al(await db.from('asistan_mesajlari').insert({ user_id: sahip, oturum, rol: 'kullanici', metin }));
+      const gecmis = (al(await (ctx.damga.sirket_id ? db.from('asistan_mesajlari').select('rol,metin').eq('sirket_id', ctx.damga.sirket_id) : db.from('asistan_mesajlari').select('rol,metin')).eq('user_id', sahip).eq('oturum', oturum).order('olusturma', { ascending: false }).limit(20)) || []).reverse();
+      al(await db.from('asistan_mesajlari').insert({ user_id: sahip, ...ctx.damga, oturum, rol: 'kullanici', metin }));
       const r = await sohbet({ gecmis, metin, ctx, api: uyumlu ? uyumluServis : claude, model: env('ASISTAN_MODEL') || 'claude-sonnet-5-5' });
-      al(await db.from('asistan_mesajlari').insert({ user_id: sahip, oturum, rol: 'asistan', metin: r.metin, araclar: r.araclar }));
+      al(await db.from('asistan_mesajlari').insert({ user_id: sahip, ...ctx.damga, oturum, rol: 'asistan', metin: r.metin, araclar: r.araclar }));
       return cevap(r);
     }
     return cevap({ hata: 'bilinmeyen işlem' }, 400);

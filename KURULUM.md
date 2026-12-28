@@ -192,6 +192,11 @@ Panelde **Puantaj ve yemek** sayfası. İşçileri bir kez eklersiniz (ad, kateg
 1. Supabase > **SQL Editor**: `supabase/migrations/009_puantaj_yemek.sql` (008'den sonra). Yalnız yeni tablo ekler.
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (sabah denetimine yemek hatırlatması eklendi). Güncellenmezse hatırlatma yalnız panelde görünür.
 
+### Şirket ve dönem seçimi (029)
+1. Ayarlar > "Tam yedek indir".
+2. Supabase > **SQL Editor**: `supabase/migrations/029_sirket.sql` (028'den sonra). Var olan bütün kayıtlar Germba İnşaat'a yazılır; tutar ve tarihler değişmez. Yapılmazsa site tek şirketle çalışır, yıl seçimi yine olur.
+3. `asistan` fonksiyonunu yeniden yükleyin (JWT doğrulaması kapalı kalır).
+
 ### Şantiye çalışma alanı ve SGK dosyası (018 güncellemesi)
 Menüde **Şantiyeler**'e tıklayınca şantiye listesi, bir şantiyeye tıklayınca yalnız o şantiyenin bölümleri açılır.
 1. Supabase > **SQL Editor**: `supabase/migrations/018_santiye_sgk.sql` (017'den sonra). Yalnız iki yeni tablo ekler; mevcut veriye dokunmaz. Yapılmazsa SGK dosyası ve belge bölümü kapalı kalır, geri kalanı çalışır.

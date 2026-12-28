@@ -2,8 +2,9 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { sadelestir } from './belge.js';
 import { KORUNAN, kapaliMi } from './ay-kapanis.js';
 import { bellekOku } from './yerel-model.js';
-// Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir; cari_hareketleri, ona kendiliğinden yazan tablolardan önce gelir. 023'teki yedek_geri_yukle ile aynı sıra (tests/yedek.test.mjs denetler).
-export const TABLOLAR = ['limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
+import { ORTAK_TABLO, ayarAnahtari, ayarlariSuz, sirketEsle } from './sirket.js';
+// Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir; cari_hareketleri, ona kendiliğinden yazan tablolardan önce gelir. 029'daki yedek_geri_yukle ile aynı sıra (tests/yedek.test.mjs denetler).
+export const TABLOLAR = ['sirketler', 'limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
 const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari']);
 const V19 = new Set(['butce_kalemleri', 'ay_kapanislari', 'santiye_gunlugu']);   // 019_yonetim.sql
 const V18 = new Set(['sgk_dosyalari', 'santiye_belgeleri']);   // 018_santiye_sgk.sql
@@ -34,6 +35,11 @@ function yerel() {
   if (bellek) return bellek;
   try { bellek = JSON.parse(localStorage.getItem(LS)); } catch { /* depolama kapalı */ }
   bellek ||= {}; for (const t of TABLOLAR) bellek[t] ||= [];
+  const ilk = !bellek.sirketler.length;
+  if (ilk) bellek.sirketler.push({ id: crypto.randomUUID(), ad: 'Germba İnşaat', varsayilan: true });
+  const s = bellek.sirketler.find(x => x.varsayilan).id;   // 029'dan önceki deneme kayıtları
+  for (const t of TABLOLAR) if (!ORTAK_TABLO.has(t)) for (const x of bellek[t]) x.sirket_id ||= s;
+  if (ilk) yaz();   // kimlik sabit kalsın; seçim onunla hatırlanır
   return bellek;
 }
 function yaz() { try { localStorage.setItem(LS, JSON.stringify(bellek)); } catch { /* yalnız bellekte */ } }
@@ -45,13 +51,43 @@ export const kurtarma = () => kurtarmaVar;
 export async function sifreSifirla(email) { hata(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); }
 export async function sifreDegistir(yeni) { hata(await sb.auth.updateUser({ password: yeni })); kurtarmaVar = false; }
 
-export async function hepsiniOku() {
-  if (DENEME) return structuredClone(yerel());
+/* ---------- Şirket (029): girişte seçilir; bundan sonra bütün okuma ve ekleme yalnız o şirketindir ---------- */
+let sirket = null, sirketYok = false;   // sirketYok: 029 çalıştırılmadı, tek şirket var ve hiçbir şey süzülmez
+const ayarEki = () => (sirket && !sirket.varsayilan ? sirket.id : '');
+const suzulur = t => !!sirket && !ORTAK_TABLO.has(t);
+const suz = (q, t) => (suzulur(t) ? q.eq('sirket_id', sirket.id) : q);
+const suzDizi = (l, t) => (t === 'ayarlar' ? ayarlariSuz(l, ayarEki()) : suzulur(t) ? l.filter(x => x.sirket_id === sirket.id) : l);
+const damgala = (t, x) => (t === 'ayarlar' ? { ...x, anahtar: ayarAnahtari(x.anahtar, ayarEki()) } : suzulur(t) ? { sirket_id: sirket.id, ...x } : x);
+/* Şirketler, varsayılan başta. 029 yoksa boş dizi. */
+export async function sirketleriOku() {
+  const sirali = l => l.sort((a, b) => Number(b.varsayilan) - Number(a.varsayilan) || a.ad.localeCompare(b.ad, 'tr'));
+  if (DENEME) return sirali(structuredClone(yerel().sirketler));
+  let r = await sb.from('sirketler').select('*');
+  if (r.error && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { sirketYok = true; return []; }
+  if (!hata(r).some(x => x.varsayilan)) { hata(await sb.rpc('varsayilan_sirket', { p_user: await kullaniciKimligi() })); r = await sb.from('sirketler').select('*'); }
+  return sirali(hata(r));
+}
+export const sirketSec = s => { sirket = s || null; };
+export const aktifSirket = () => sirket;
+export async function sirketEkle(ad) { return (await hamEkle('sirketler', [{ ad, ...(DENEME ? { varsayilan: false } : {}) }]))[0]; }
+/* Seçilen şirketin en eski kaydının tarihi (dönem listesi için) */
+export async function ilkTarih() {
+  const alanlar = [['cari_hareketleri', 'tarih'], ['para_hareketleri', 'tarih'], ['faturalar', 'tarih'], ['odemeler', 'tarih'], ['islemler', 'tarih'], ['ekstreler', 'kesim_tarihi'], ['bordro', 'ay'], ['puantaj', 'tarih']];
+  const l = DENEME ? alanlar.flatMap(([t, a]) => suzDizi(yerel()[t], t).map(x => x[a]))
+    : await Promise.all(alanlar.map(async ([t, a]) => (await suz(sb.from(t).select(a), t).gte(a, a === 'ay' ? '2000-01' : '2000-01-01').order(a).limit(1)).data?.[0]?.[a]));   // tablo yoksa atlanır
+  return l.filter(x => x && x >= '2000').sort()[0] || null;
+}
+
+/* hepsi: bütün şirketler (yedek ve geri yükleme için) */
+export async function hepsiniOku({ hepsi = false } = {}) {
+  if (DENEME) return structuredClone(hepsi ? yerel() : Object.fromEntries(Object.entries(yerel()).map(([t, l]) => [t, TABLOLAR.includes(t) ? suzDizi(l, t) : l])));
   const v = {};
+  if (sirketYok) v.v29Yok = true;
   await Promise.all(TABLOLAR.map(async t => {
     v[t] = [];
+    if (t === 'sirketler' && sirketYok) return;
     for (let i = 0; ; i += 1000) {   // sunucu sayfa başına en çok 1000 satır verir
-      const r = await sb.from(t).select('*').order('id').range(i, i + 999);
+      const r = await (hepsi ? sb.from(t).select('*') : suz(sb.from(t).select('*'), t)).order('id').range(i, i + 999);
       // 002 güncellemesi yapılmadıysa yeni tablolar yoktur; eski özellikler çalışmaya devam etsin, ekran uyarı göstersin
       if (r.error && V19.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v19Yok = true; break; }
       if (r.error && V18.has(t) && /PGRST205|42P01|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) { v.v18Yok = true; break; }
@@ -69,6 +105,7 @@ export async function hepsiniOku() {
       if (p.length < 1000) break;
     }
   }));
+  if (!hepsi) v.ayarlar = ayarlariSuz(v.ayarlar, ayarEki());
   // 005 yapılmadıysa kart harcaması şantiyeye bağlanamaz; ekran uyarı gösterir
   if (!v.v4Yok) { const r = await sb.from('islemler').select('santiye_id').limit(1); if (r.error) v.v5Yok = true; }
   // 014 yapılmadıysa arşiv anahtarı sütunu yoktur; Arşivden aktar sayfası uyarı gösterir
@@ -118,13 +155,14 @@ function gunlukYaz(tablo, islem, eski, yeni, zaman = new Date().toISOString()) {
 /* Günlükten okuma: { tablo, kayitIdler, limit } → en yeni önce */
 export async function gunlukOku({ tablo, kayitIdler, islem, limit = 200 } = {}) {
   if (DENEME) {
-    let l = [...(yerel().islem_gunlugu || [])];
+    let l = (yerel().islem_gunlugu || []).filter(g => !sirket || ((g.yeni || g.eski).sirket_id || (sirket.varsayilan && sirket.id)) === sirket.id);
     if (tablo) l = l.filter(g => [].concat(tablo).includes(g.tablo));
     if (islem) l = l.filter(g => g.islem === islem);
     if (kayitIdler) { const k = new Set(kayitIdler); l = l.filter(g => k.has(g.kayit_id)); }
     return structuredClone(l.reverse().slice(0, limit));
   }
   let q = sb.from('islem_gunlugu').select('*');
+  if (sirket) q = sirket.varsayilan ? q.or(`sirket_id.eq.${sirket.id},sirket_id.is.null`) : q.eq('sirket_id', sirket.id);   // 029'dan önceki günlükte şirket yazmaz
   if (tablo) q = q.in('tablo', [].concat(tablo));
   if (islem) q = q.eq('islem', islem);
   if (kayitIdler) q = q.in('kayit_id', kayitIdler.slice(0, 300));
@@ -132,19 +170,20 @@ export async function gunlukOku({ tablo, kayitIdler, islem, limit = 200 } = {}) 
 }
 /* Tek tabloyu yeniden okur (bütün veriyi okumadan; tetikleyicinin değiştirdiği satırlar için) */
 export async function tabloOku(tablo) {
-  if (DENEME) return structuredClone(yerel()[tablo] || []);
+  if (DENEME) return structuredClone(suzDizi(yerel()[tablo] || [], tablo));
   const out = [];
-  for (let i = 0; ; i += 1000) { const p = hata(await sb.from(tablo).select('*').order('id').range(i, i + 999)); out.push(...p); if (p.length < 1000) return out; }
+  for (let i = 0; ; i += 1000) { const p = hata(await suz(sb.from(tablo).select('*'), tablo).order('id').range(i, i + 999)); out.push(...p); if (p.length < 1000) return tablo === 'ayarlar' ? ayarlariSuz(out, ayarEki()) : out; }
 }
 /* Yerel asistanın okuması; q js/asistan.js sorguDogrula çıktısıdır. Sahip denetimi veritabanındadır (RLS). */
 export async function sorguOku(q) {
-  if (DENEME) return bellekOku(yerel(), q);
-  let s = sb.from(q.tablo).select(q.alanlar.length ? q.alanlar.join(',') : '*');
+  if (DENEME) return bellekOku({ [q.tablo]: suzDizi(yerel()[q.tablo] || [], q.tablo) }, q);
+  let s = suz(sb.from(q.tablo).select(q.alanlar.length ? q.alanlar.join(',') : '*'), q.tablo);
   for (const [a, op, d] of q.filtre) s = s[op](a, d);
   if (q.sirala) s = s.order(q.sirala.replace(/^-/, ''), { ascending: !q.sirala.startsWith('-') });
-  return (hata(await s.limit(q.sinir)) || []).map(({ user_id, ...x }) => x);
+  return (hata(await s.limit(q.sinir)) || []).map(({ user_id, sirket_id, ...x }) => x);
 }
-export async function ekle(tablo, satirlar) {
+export const ekle = (tablo, satirlar) => hamEkle(tablo, [].concat(satirlar).map(x => damgala(tablo, x)));
+async function hamEkle(tablo, satirlar) {
   const dizi = [].concat(satirlar);
   if (!dizi.length) return [];
   if (DENEME) {
@@ -218,6 +257,8 @@ const idb = () => new Promise((ok, red) => {
 });
 const idbIs = async (mod, f, depo = 'f') => { const d = await idb(); return new Promise((ok, red) => { const t = d.transaction(depo, mod); const q = f(t.objectStore(depo)); t.oncomplete = () => ok(q?.result); t.onerror = () => red(t.error); }); };
 export async function kullaniciKimligi() { return DENEME ? 'deneme' : (await sb.auth.getUser()).data.user.id; }
+/* Arşiv yolunun başı. Aynı dosya iki şirkette de saklanabilsin diye öbür şirketlerin klasörü ayrıdır. */
+export const dosyaKoku = async () => [await kullaniciKimligi(), ayarEki()].filter(Boolean).join('/');
 export async function dosyaYaz(yol, blob) {
   if (DENEME) return idbIs('readwrite', o => o.put(blob, yol));
   hata(await sb.storage.from('belgeler').upload(yol, blob, { upsert: false, contentType: blob.type || 'application/octet-stream' }));
@@ -249,32 +290,37 @@ export async function dosyalariGeriKoy(belgeler, dosyalar, ilerleme = () => {}) 
 export async function geriYukle(yedek) {
   if (!DENEME) {
     const r = await sb.rpc('yedek_geri_yukle', { yedek: Object.fromEntries(TABLOLAR.map(t => [t, yedek[t] || []])) });
-    if (r.error && /PGRST202|42883|schema cache/.test(`${r.error.code} ${r.error.message}`)) throw new Error("Geri yükleme için Supabase SQL Editor'de supabase/migrations/023_yedek.sql bir kez çalıştırılmalı.");
+    if (r.error && /PGRST202|42883|schema cache/.test(`${r.error.code} ${r.error.message}`)) throw new Error("Geri yükleme için Supabase SQL Editor'de supabase/migrations/029_sirket.sql bir kez çalıştırılmalı.");
     return Object.values(hata(r)).reduce((a, b) => a + b, 0);
   }
-  const mevcut = await hepsiniOku(); let sayi = 0;
+  const mevcut = await hepsiniOku({ hepsi: true }); let sayi = 0;
+  yedek = sirketEsle(yedek, mevcut.sirketler);
+  const varsayilan = mevcut.sirketler.find(x => x.varsayilan).id;
   for (const t of TABLOLAR) {
     const var_ = new Set(mevcut[t].map(x => x.id));
     const yeni = (yedek[t] || []).filter(x => !var_.has(x.id)).map(({ user_id, ...x }) => x);
-    await ekle(t, yeni); sayi += yeni.length;
+    if (!ORTAK_TABLO.has(t)) for (const x of yeni) x.sirket_id ||= varsayilan;
+    await hamEkle(t, yeni); sayi += yeni.length;
   }
   return sayi;
 }
 
 /* ---------- Sohbet geçmişi: canlıda sohbet_mesajlari tablosu; deneme modunda IndexedDB.
    Çok satır olabileceği için hepsiniOku'ya girmez; sayfa sayfa sorgulanır. ---------- */
+const sohbetHepsi = async () => (await idbIs('readonly', o => o.getAll(), 's')).filter(x => !sirket || (x.sirket_id || (sirket.varsayilan && sirket.id)) === sirket.id);
 const kacis = s => String(s).replace(/[\\%_]/g, c => '\\' + c);
 export async function sohbetEkle(satirlar) {
   if (!satirlar.length) return 0;
+  satirlar = satirlar.map(x => damgala('sohbet_mesajlari', x));
   if (DENEME) { await idbIs('readwrite', o => { for (const s of satirlar) o.put({ id: crypto.randomUUID(), olusturma: new Date().toISOString(), ...s }); }, 's'); return satirlar.length; }
   for (let i = 0; i < satirlar.length; i += 500) hata(await sb.from('sohbet_mesajlari').insert(satirlar.slice(i, i + 500)));
   return satirlar.length;
 }
 export async function sohbetOzetleri(sohbet) {
-  if (DENEME) return new Set((await idbIs('readonly', o => o.getAll(), 's')).filter(x => x.sohbet === sohbet).map(x => x.ozet));
+  if (DENEME) return new Set((await sohbetHepsi()).filter(x => x.sohbet === sohbet).map(x => x.ozet));
   const out = new Set();
   for (let i = 0; ; i += 1000) {
-    const p = hata(await sb.from('sohbet_mesajlari').select('ozet').eq('sohbet', sohbet).order('id').range(i, i + 999));
+    const p = hata(await suz(sb.from('sohbet_mesajlari').select('ozet'), 'sohbet_mesajlari').eq('sohbet', sohbet).order('id').range(i, i + 999));
     for (const x of p) out.add(x.ozet);
     if (p.length < 1000) return out;
   }
@@ -283,7 +329,7 @@ export async function sohbetOzetleri(sohbet) {
 export async function sohbetSorgu(f) {
   const boyut = f.boyut || 50, a = (f.sayfa || 0) * boyut, sade = sadelestir(f.kelime).split(' ').filter(Boolean);
   if (DENEME) {
-    let l = (await idbIs('readonly', o => o.getAll(), 's')).filter(x => x.sohbet === f.sohbet);
+    let l = (await sohbetHepsi()).filter(x => x.sohbet === f.sohbet);
     if (f.gonderen) l = l.filter(x => x.gonderen === f.gonderen);
     if (f.bas) l = l.filter(x => x.tarih >= f.bas);
     if (f.bit) l = l.filter(x => x.tarih <= f.bit);
@@ -294,7 +340,7 @@ export async function sohbetSorgu(f) {
     l.sort((x, y) => yon * ((x.tarih + (x.saat || '')).localeCompare(y.tarih + (y.saat || '')) || String(x.id).localeCompare(String(y.id))));
     return { satirlar: l.slice(a, a + boyut), toplam: l.length };
   }
-  let q = sb.from('sohbet_mesajlari').select('*', { count: 'exact' }).eq('sohbet', f.sohbet);
+  let q = suz(sb.from('sohbet_mesajlari').select('*', { count: 'exact' }), 'sohbet_mesajlari').eq('sohbet', f.sohbet);
   if (f.gonderen) q = q.eq('gonderen', f.gonderen);
   if (f.bas) q = q.gte('tarih', f.bas);
   if (f.bit) q = q.lte('tarih', f.bit);
@@ -305,8 +351,8 @@ export async function sohbetSorgu(f) {
   return { satirlar: hata(r) || [], toplam: r.count ?? 0 };
 }
 export async function sohbetSil(sohbet) {
-  if (DENEME) { const l = (await idbIs('readonly', o => o.getAll(), 's')).filter(x => x.sohbet === sohbet); await idbIs('readwrite', o => { for (const x of l) o.delete(x.id); }, 's'); return; }
-  hata(await sb.from('sohbet_mesajlari').delete().eq('sohbet', sohbet));
+  if (DENEME) { const l = (await sohbetHepsi()).filter(x => x.sohbet === sohbet); await idbIs('readwrite', o => { for (const x of l) o.delete(x.id); }, 's'); return; }
+  hata(await suz(sb.from('sohbet_mesajlari').delete(), 'sohbet_mesajlari').eq('sohbet', sohbet));
 }
 export async function sohbetMesajSil(id) {
   if (DENEME) return idbIs('readwrite', o => o.delete(id), 's');

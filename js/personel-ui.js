@@ -10,7 +10,7 @@ const ayinSonu = ay => { const [y, m] = ay.split('-').map(Number); return new Da
 export function sayfa(ctx) {
   const { veri, S, bugun, btn, kutu, tablo, uyari, rozet } = ctx, bas = el('h1', {}, 'Personel ay sonu');
   if (veri.v9Yok || veri.v11Yok || veri.v16Yok || veri.v27Yok) return [bas, uyari('k', "Bu sayfa için Supabase SQL Editor'de supabase/migrations/027_personel.sql bir kez çalıştırılmalı. Mevcut verilere dokunmaz.")];
-  const s = sec; s.ay ||= Number(bugun.slice(8, 10)) <= 15 ? oncekiAy(bugun.slice(0, 7)) : bugun.slice(0, 7);
+  const s = sec; s.ay ||= ctx.donemGunu !== bugun ? ctx.donemGunu.slice(0, 7) : Number(bugun.slice(8, 10)) <= 15 ? oncekiAy(bugun.slice(0, 7)) : bugun.slice(0, 7);
   if (!veri.santiyeler.some(x => x.id === s.santiyeId)) s.santiyeId = veri.santiyeler[0]?.id || '';
   const santiyeId = ctx.kilit || s.santiyeId, ay = s.ay, yil = ay.slice(0, 4), sayi = ctx.sayiYazi;
   if (!santiyeId) return [bas, uyari('s_', 'Önce bir şantiye ekleyin.')];

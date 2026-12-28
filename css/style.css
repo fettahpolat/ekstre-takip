@@ -368,3 +368,5 @@ td .onay-secim{min-width:170px}td .onay-uyari{white-space:normal;min-width:150px
 .durum-tablo tfoot td.durum-toplam-asgari{background:var(--sbg);color:var(--sari);font-size:15px}
 @media print{.durum-tablo th,.durum-tablo td{border-color:#999}.durum-tablo button.durum-bag{color:#000;display:inline!important}.durum-tablo tfoot td.durum-toplam-asgari{background:#fff4d6;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 
+.donem-sec{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--soluk)}.donem-sec span{flex:1;min-width:0;overflow-wrap:anywhere}
+.donem-bandi{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;font-size:14px;color:var(--soluk)}

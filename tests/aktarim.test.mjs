@@ -6,7 +6,7 @@ import * as A from '../js/aktarim.js';
 function sahte() {
   const t = { belgeler: [], gelen_kutusu: [], para_hareketleri: [], sohbet: [] }, dosyalar = new Map(); let n = 0;
   const S = {
-    kullaniciKimligi: async () => 'U1',
+    dosyaKoku: async () => 'U1',
     dosyaYaz: async (yol, blob) => { if (dosyalar.has(yol)) throw new Error('Dosya zaten var'); dosyalar.set(yol, blob); },
     dosyaSil: async yol => { dosyalar.delete(yol); },
     sohbetEkle: async l => { t.sohbet.push(...l.map((x, i) => ({ id: 'm' + (t.sohbet.length + i), ...x }))); return l.length; },

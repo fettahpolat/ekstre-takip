@@ -6,6 +6,19 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-28 · Girişte şirket ve dönem seçimi (029)
+**İstek:** Siteye girince önce şirket ve dönem seçilsin, site öyle açılsın. Kararlar: şirketlerin defterleri tamamen ayrı, dönem takvim yılı, eski yılların kalanı "devir" olarak gelsin.
+**Yapılanlar:**
+- **Veritabanı (029):** `sirketler` tablosu; ortak olanlar dışındaki bütün tablolara `sirket_id`. Var olan kayıtlar varsayılan şirkete yazılır; satırlar güncellenmediği için tetikleyici ve işlem günlüğü çalışmaz. `sirket_doldur` tetikleyicisi şirketi bağlı kayıttan bulur, iki şirketin kaydını birbirine bağlatmaz. Tekillik kuralları şirket içine alındı. Yedekten geri yükleme şirketleri de yükler.
+- **Şirket (`js/sirket.js`, `js/store.js`):** bütün okuma ve ekleme seçili şirkete süzülür. Ayarlar şirket başınadır, tatil ve bildirim gibi birkaçı ortaktır. Yedek bütün şirketleri içerir. Posta yalnız varsayılan şirkettedir.
+- **Dönem (`js/donem.js`):** cari listesi ve cari defteri seçili yılı gösterir, önceki yılların kalanı ilk satırda devirdir (kaydedilmez, her açılışta hesaplanır). Fatura, vergi, çek, tesellüm, para hareketi ve ortak gider yıla göre süzülür; kapanmamış eski kayıt yeni yılda da görünür. Ay seçilen sayfalar o yıldan başlar. Panel, nakit, borç yaşı, bütçe gibi sayfalar bütün yılları kapsar. Listelerde "Bütün yılları göster" düğmesi var.
+- **Ekran (`js/ui.js`):** girişte "Şirket ve dönem"; menünün üstünde şirket · yıl ve "Değiştir". Aynı sekmede yenileyince sorulmaz. Ayarlar'da şirketin adı değişir.
+- **Asistan fonksiyonu:** seçili şirketin kayıtlarına bakar; sabah denetimi her şirket için ayrı gider.
+**Dosyalar:** `supabase/migrations/029_sirket.sql`, `js/donem.js`, `js/sirket.js`, `js/store.js`, `js/ui.js`, `js/defter.js`, `js/defter-ui.js`, `js/cari.js`, `js/finans-hesap.js`, `js/aktarim.js`, `js/yonetim-ui.js`, `js/musavir-ui.js`, `js/patron-ui.js`, `js/personel-ui.js`, `css/style.css`, `tools/asistan-govde.ts`, `supabase/functions/asistan/index.ts`, `tests/donem.test.mjs`, `tests/sirket.test.mjs`, `tests/rls_029_test.sql`.
+**Doğrulama:** `npm test` 307/307; `rls_029_test.sql` yerel PostgreSQL 16'da geçti (göç iki kez, günlükte gürültü yok, şirketler karışmıyor, yabancı görmüyor); deneme modunda iki şirket ve iki yılla bütün menü sayfaları hatasız açıldı, 390 px'te taşma yok; sahte sunucuyla canlı yolun istekleri şirkete süzülüyor, 029 çalıştırılmamışken site eskisi gibi açılıyor.
+**Yayın sırası:** tam yedek → 029 → PR birleştirme → `asistan` fonksiyonu.
+**Açık işler:** 029 canlıda çalıştırılmadı, PR birleştirilmedi, `asistan` yüklenmedi (kullanıcının onayı bekleniyor). `bildirim` fonksiyonu bütün şirketlerin kartlarını tek mesajda hatırlatır.
+
 ## 2026-12-28 · Yeni ad ve adres: muhasebe-otomasyonu, muhasebe.fettahpolat.dev
 **İstek:** Proje GitHub'da ve Supabase'de "muhasebe otomasyonu" adını alsın; site alt alan adından açılsın.
 **Yapılanlar:** `CNAME` eklendi (GitHub Pages özel alan adı). `asistan` fonksiyonu yeni adrese de izin verir, eski adresler durur. `posta` her adresi yansıttığı için değişmedi. Belgeler güncellendi. Tarayıcıdaki deneme kaydının adları (`ekstre-takip-deneme`, `ekstre-takip-dosyalar`) ve Supabase bağlantısı bilerek aynı kaldı.

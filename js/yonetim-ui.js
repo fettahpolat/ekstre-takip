@@ -159,11 +159,11 @@ export function icmal(ctx) {
 
 /* ---------- Cari mutabakatı (yazdırılır) ---------- */
 export function mutabakat(ctx) {
-  const { kilit, bugun } = ctx, hepsi = ctx.hareketler(), bas = el('h1', {}, 'Cari hesap mutabakatı');
+  const { kilit } = ctx, hepsi = ctx.hareketler(), bas = el('h1', {}, 'Cari hesap mutabakatı');
   const cariler = [...new Set(hepsi.filter(h => (!kilit || h.santiye_id === kilit) && h.cari_id !== C.FAIZ_CARI).map(h => h.cari_id))].sort((a, b) => ctx.cariAdi(a).localeCompare(ctx.cariAdi(b), 'tr'));
   if (!cariler.length) return [bas, ctx.kutu(el('span', { class: 'soluk' }, 'Hareketi olan cari yok.'))];
   if (!cariler.includes(yu.mutCari)) yu.mutCari = cariler[0];
-  const t1 = yu.mutBas || `${bugun.slice(0, 4)}-01-01`, t2 = yu.mutBit || bugun, ad = ctx.cariAdi(yu.mutCari);
+  const t1 = yu.mutBas || `${ctx.donemGunu.slice(0, 4)}-01-01`, t2 = yu.mutBit || ctx.donemGunu, ad = ctx.cariAdi(yu.mutCari);
   const r = mutabakatHesabi(hepsi, { cariId: yu.mutCari, santiyeId: kilit || '', bas: t1, bit: t2 });
   const tarih = (etiket, deger, alan) => el('label', {}, etiket, el('input', { type: 'date', value: deger, onchange: ev => { if (ev.target.value) { yu[alan] = ev.target.value; ctx.ciz(); } } }));
   // Dışarı verilen belge: serbest açıklama ve kimin ödediği gibi iç notlar yazılmaz

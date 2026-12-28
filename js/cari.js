@@ -61,7 +61,8 @@ const ayGeri = t => { const [y, m, d] = t.split('-').map(Number); const x = new 
    1) şantiye carisine bağlanmış kart harcamaları
    2) her ekstrenin faiz, KKDF, BSMV ve ücretleri: o ekstredeki harcamaların şantiyelere düşen payı kadar, şantiyenin "Faiz ve banka giderleri" carisine.
       Kişisel veya şantiyeye bağlanmamış harcamanın payına düşen kısım şantiyelere yazılmaz. */
-export function turet({ islemler = [], ekstreler = [], hesaplar = [] }) {
+export function turet({ islemler = [], ekstreler = [], hesaplar = [], turetilmis }) {
+  if (turetilmis) return turetilmis;   // dönem görünümü: devir ve yılın satırları hazır gelir (js/donem.js)
   const kart = id => { const h = hesaplar.find(x => x.id === id); return h ? `${h.banka}${h.son4 ? ' •' + h.son4 : ''}` : 'Kart'; };
   const out = [];
   for (const i of islemler) {

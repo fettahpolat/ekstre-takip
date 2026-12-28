@@ -4,6 +4,7 @@
    Yazma sonrası bütün veri yeniden okunmaz: değişen satır yerelde güncellenir, tetikleyici çalışan tablolar (bordro → cari) tek tek okunur. */
 import { el, tl, tr } from './dom.js';
 import * as D from './defter.js';
+import { kayitYili } from './donem.js';
 import { izgara, YENI } from './izgara.js';
 import { indir } from './excel.js';
 
@@ -28,6 +29,7 @@ async function ekle(ctx, tablo, kayitlar) {
   const y = await ctx.S.ekle(tablo, kayitlar);
   ctx.veri[tablo].push(...y);
   await tetikleyiciSonrasi(ctx, tablo);
+  ctx.donemDisi(y.map(k => kayitYili({ donem: k.donem || k.ay, tarih: k.tarih })));
   return y;
 }
 async function sil(ctx, tablo, id) {
@@ -46,7 +48,7 @@ export function cariDefteri(ctx, { cari, santiyeId }) {
   if (!santiyeId) return [ctx.uyari('s_', 'Defter şantiye bazlıdır. Yukarıdaki listeden şantiye seçin.')];
   const salt = veri.v16Yok ? 'Bu sayfada düzenleme için Supabase SQL Editor\'de supabase/migrations/016_cari_defter.sql bir kez çalıştırılmalı.' : null;
   const altlar = D.altTaseronlar(veri.cariler, cari.id);
-  const baglam = { santiyeId, cariId: cari.id, cariAd: cari.ad, bugun, altlar };
+  const baglam = { santiyeId, cariId: cari.id, cariAd: cari.ad, bugun: ctx.donemGunu, altlar };
   const ust = cari.ust_cari_id && veri.cariler.find(c => c.id === cari.ust_cari_id);
   const d = D.defter({ hareketler: veri.cari_hareketleri, bordro: veri.bordro || [] }, { cariId: cari.id, santiyeId });
   const oz = D.ozet(d), uy = D.uyarilar(d, { bugun, cariAd: cari.ad });
@@ -58,9 +60,9 @@ export function cariDefteri(ctx, { cari, santiyeId }) {
 
   const ozetKutu = el('div', { class: 'izgara-ozet' },
     ctx.kutu(el('div', { class: 'soluk' }, 'Toplam alacak'), el('b', {}, tl(oz.alacak) + ' TL'),
-      el('div', { class: 'soluk kucuk-yazi' }, [oz.yevmiye ? `Yevmiye ${tl(oz.yevmiye)} (${String(oz.gun).replace('.', ',')} gün)` : null, oz.maas ? `Maaş ${tl(oz.maas)}` : null, oz.metraj ? `Metraj ${tl(oz.metraj)}` : null, oz.digerIs ? `Diğer ${tl(oz.digerIs)}` : null, oz.harcama ? `Harcama ${tl(oz.harcama)}` : null].filter(Boolean).join(' · ') || '—')),
+      el('div', { class: 'soluk kucuk-yazi' }, [oz.devir ? `Devir ${tl(oz.devir)}` : null, oz.yevmiye ? `Yevmiye ${tl(oz.yevmiye)} (${String(oz.gun).replace('.', ',')} gün)` : null, oz.maas ? `Maaş ${tl(oz.maas)}` : null, oz.metraj ? `Metraj ${tl(oz.metraj)}` : null, oz.digerIs ? `Diğer ${tl(oz.digerIs)}` : null, oz.harcama ? `Harcama ${tl(oz.harcama)}` : null].filter(Boolean).join(' · ') || '—')),
     ctx.kutu(el('div', { class: 'soluk' }, 'Toplam ödenen'), el('b', {}, tl(oz.odenen) + ' TL'),
-      el('div', { class: 'soluk kucuk-yazi' }, Object.entries(D.FATURA_TURLERI).map(([k, a]) => oz.sinif[k] ? `${a} ${tl(oz.sinif[k])}` : null).concat(oz.sinif.asgari ? [`Asgari ${tl(oz.sinif.asgari)}`] : [], oz.sinif.belirsiz ? [`Belirtilmemiş ${tl(oz.sinif.belirsiz)}`] : []).filter(Boolean).join(' · ') || '—')),
+      el('div', { class: 'soluk kucuk-yazi' }, Object.entries(D.FATURA_TURLERI).map(([k, a]) => oz.sinif[k] ? `${a} ${tl(oz.sinif[k])}` : null).concat(oz.sinif.devir ? [`Devir ${tl(oz.sinif.devir)}`] : [], oz.sinif.asgari ? [`Asgari ${tl(oz.sinif.asgari)}`] : [], oz.sinif.belirsiz ? [`Belirtilmemiş ${tl(oz.sinif.belirsiz)}`] : []).filter(Boolean).join(' · ') || '—')),
     el('div', { class: 'kutu kalan ' + oz.durum }, el('div', { class: 'soluk' }, 'Kalan'), el('b', {}, tl(Math.abs(oz.kalan)) + ' TL'), el('div', { class: 'kucuk-yazi' }, oz.durumYazi)),
     oz.asgariBekleyen ? ctx.kutu(el('div', { class: 'soluk' }, 'Ödenmeyen asgari'), el('b', {}, tl(oz.asgariBekleyen) + ' TL')) : null);
 
@@ -111,7 +113,7 @@ export function cariDefteri(ctx, { cari, santiyeId }) {
         yeniSatir: salt ? null : { deger: a => tas[a] ?? null, taslak: Object.keys(tas).length > 0, ipucu: 'Yeni satır…' },
         yaz: (rid, alan, metin) => hucreYaz(ctx, bolum, d, baglam, rid, alan, metin),
         yapistir: (rid, alan, metin) => yapistir(ctx, bolum, d, baglam, rid, alan, metin),
-        tasi: d[bolum].length > 1 ? (rid, hedef, sonra) => satirTasi(ctx, D.siraAnahtari({ ...baglam, bolum }), d[bolum].map(x => x.id), rid, hedef, sonra) : null,
+        tasi: d[bolum].length > 1 ? (rid, hedef, sonra) => satirTasi(ctx, D.siraAnahtari({ ...baglam, bolum }), tumIdler(ctx, baglam, bolum), rid, hedef, sonra) : null,
         sil: salt ? null : async rid => { if (!confirm('Bu satır silinsin mi? Silinen satır "İşlem geçmişi"nden geri getirilebilir.')) return; await sil(ctx, TABLO[bolum], rid); ctx.ciz(); },
       })];
   }
@@ -128,6 +130,9 @@ async function siraYaz(ctx, f) {
   try { await f(); ctx.veri.ayarlar = await ctx.S.tabloOku('ayarlar'); } finally { siraYaziliyor = false; }
   ctx.ciz();
 }
+/* Sıra bütün yılların satırlarıyla yazılır; seçili dönemde görünmeyen satırların yeri bozulmaz */
+const tumSatirlar = (ctx, baglam, bolum) => D.defter({ hareketler: ctx.veri.cari_hareketleri, bordro: ctx.veri.bordro || [] }, baglam)[bolum];
+const tumIdler = (ctx, baglam, bolum) => D.elleSirala(tumSatirlar(ctx, baglam, bolum), ctx.veri.ayarlar.find(a => a.anahtar === D.siraAnahtari({ ...baglam, bolum }))?.deger).map(x => x.id);
 async function satirTasi(ctx, anahtar, idler, rid, hedef, sonra) {
   const yeni = D.siraTasi(idler, rid, hedef, sonra);
   if (yeni) await siraYaz(ctx, () => ctx.ayarYaz(anahtar, yeni));
@@ -139,7 +144,7 @@ async function hucreYaz(ctx, bolum, d, baglam, rid, alan, metin) {
   const sutun = D.bolumSutunlari(bolum, baglam.altlar).find(s => s.ad === alan);
   const anahtar = `${baglam.cariId}|${baglam.santiyeId}|${bolum}`;
   const eski = rid === YENI ? null : d[bolum].find(x => x.id === rid);
-  const r = D.hucreCoz(rid === YENI ? { ...sutun, zorunlu: false } : sutun, metin, { varsayilanYil: yilOf(eski || ds.taslak[anahtar], ctx.bugun) });
+  const r = D.hucreCoz(rid === YENI ? { ...sutun, zorunlu: false } : sutun, metin, { varsayilanYil: yilOf(eski || ds.taslak[anahtar], ctx.donemGunu) });
   if (r.hata) throw new Error(r.hata);
   if (rid === YENI) {
     const tas = { ...(ds.taslak[anahtar] || {}), [alan]: r.deger };
@@ -164,7 +169,7 @@ async function yapistir(ctx, bolum, d, baglam, rid, alan, metin) {
     const v = {}, h = [];
     for (const [a, m] of Object.entries(ham)) {
       const s = D.bolumSutunlari(bolum, baglam.altlar).find(x => x.ad === a); if (!s) continue;
-      const r = D.hucreCoz({ ...s, zorunlu: false }, m, { varsayilanYil: (String(ham.donem || ham.ay || ham.tarih || '').match(/20\d\d/) || [ctx.bugun.slice(0, 4)])[0] });
+      const r = D.hucreCoz({ ...s, zorunlu: false }, m, { varsayilanYil: (String(ham.donem || ham.ay || ham.tarih || '').match(/20\d\d/) || [ctx.donemGunu.slice(0, 4)])[0] });
       if (r.hata) h.push(r.hata); else if (r.deger !== null) v[a] = r.deger;
     }
     return { v, h };
@@ -180,7 +185,7 @@ async function yapistir(ctx, bolum, d, baglam, rid, alan, metin) {
   }
   const iyi = [], kotu = [], tekrar = [];
   const imza = k => bolum === 'asgari' ? `${k.ay}|${sadeAd(k.ad)}|${Math.round(Number(k.asgari_tutar) * 100)}` : bolum === 'is' ? `${k.donem}|${sadeAd(k.kalem)}|${Math.round(Number(k.tutar) * 100)}` : `${k.tarih}|${Math.round(Number(k.tutar) * 100)}|${sadeAd(k.alan)}`;
-  const mevcut = new Set(d[bolum].map(imza));
+  const mevcut = new Set(tumSatirlar(ctx, baglam, bolum).map(imza));   // başka yılda kayıtlı satır da ikinci kez eklenmesin
   satirlar.forEach((ham, i) => {
     const { v, h } = coz(ham);
     const { kayit, eksik } = D.kayitHazirla(bolum, {}, v, baglam);
@@ -251,7 +256,7 @@ async function defterExcel(ctx, cari, santiyeId, d, oz) {
   ozet.addRow([`${cari.ad} · ${ctx.santiyeAdi(santiyeId)}`]).font = { bold: true, size: 14 };
   ozet.addRow([`Hazırlanma tarihi ${tr(ctx.bugun)}`]);
   ozet.addRow([]);
-  for (const [a, v] of [['Yevmiye (' + String(oz.gun).replace('.', ',') + ' gün)', oz.yevmiye], ['Maaş', oz.maas], ['Metraj / hakediş', oz.metraj], ['Diğer iş / mal', oz.digerIs], ['Harcamalar (iade edilecek)', oz.harcama], ['TOPLAM ALACAK', oz.alacak], [],
+  for (const [a, v] of [...(oz.devir || oz.sinif.devir ? [['Önceki yıldan devir', oz.devir - oz.sinif.devir]] : []), ['Yevmiye (' + String(oz.gun).replace('.', ',') + ' gün)', oz.yevmiye], ['Maaş', oz.maas], ['Metraj / hakediş', oz.metraj], ['Diğer iş / mal', oz.digerIs], ['Harcamalar (iade edilecek)', oz.harcama], ['TOPLAM ALACAK', oz.alacak], [],
     ['Asgari ücret ödemeleri', oz.sinif.asgari], ['Resmi ödemeler', oz.sinif.resmi], ['Gayri resmi ödemeler', oz.sinif.gayri_resmi], ['Slip / fiş', oz.sinif.slip], ['Belirtilmemiş', oz.sinif.belirsiz], ['TOPLAM ÖDENEN', oz.odenen], [],
     ['KALAN', Math.abs(oz.kalan)], [oz.durumYazi], ['Ödenmeyen asgari', oz.asgariBekleyen]]) {
     const r = ozet.addRow(a === undefined ? [] : [a, v]); if (/^(TOPLAM|KALAN)/.test(a || '')) r.font = { bold: true };
@@ -279,7 +284,7 @@ export function yevmiyeCizelgesi(ctx) {
   if (veri.v4Yok || veri.v11Yok) return [baslik, ctx.uyari('k', 'Bu sayfa için 004 ve 011 veritabanı güncellemeleri gerekli.')];
   if (!veri.santiyeler.length) return [baslik, ctx.kutu(el('span', { class: 'soluk' }, 'Önce "Şantiyeler ve cariler" sayfasından bir şantiye ekleyin.'))];
   if (!veri.santiyeler.some(s => s.id === ds.yevSantiye)) ds.yevSantiye = veri.santiyeler.length === 1 ? veri.santiyeler[0].id : '';
-  ds.yevAy ||= D.oncekiAy(bugun.slice(0, 7));
+  ds.yevAy ||= ctx.donemGunu === bugun ? D.oncekiAy(bugun.slice(0, 7)) : ctx.donemGunu.slice(0, 7);
   const santiyeId = ds.yevSantiye, ay = ds.yevAy;
   const salt = veri.v16Yok ? 'Düzenleme için Supabase SQL Editor\'de supabase/migrations/016_cari_defter.sql bir kez çalıştırılmalı.' : null;
   const secim = el('div', { class: 'satir filtre' },

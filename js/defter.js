@@ -154,6 +154,9 @@ export function altOzet(d, altlar = [], kendisiAd = 'Kendisi') {
     .map(v => ({ ...v, alacak: tl(v.alacak), odenen: tl(v.odenen), kalan: tl(v.alacak - v.odenen), asgariBekleyen: tl(v.asgariBekleyen) }));
 }
 
+/* Önceki yılların kalanı (js/donem.js): kayıtlı satır değildir, defterin ilk satırı olarak gösterilir */
+export const devirMi = h => h.kaynak === 'devir';
+
 /* Bir cari hareketi defterin hangi bölümünde görünür */
 export function bolumu(h) {
   if (h.tur === 'borc' && h.kategori === 'Harcama') return 'harcama';
@@ -161,9 +164,10 @@ export function bolumu(h) {
   if (ARTIRAN.has(h.tur)) return 'is';
   return null;
 }
-const KAYNAK_ADI = { hakedis: 'Hakedişten', bordro: 'Asgari ücretten', yevmiye: 'Puantajdan', cek: 'Çek takibinden', ciro: 'Çek cirosundan', banka: 'Banka hareketinden', tesellum: 'Tesellümden', yd: 'Yapı denetimden', abonelik: 'Aylık ödemelerden', daire: 'Daire satışından', taksit: 'Taksitten', kart: 'Kredi kartından', ekstre: 'Kart faizinden' };
+const KAYNAK_ADI = { devir: 'Devir', hakedis: 'Hakedişten', bordro: 'Asgari ücretten', yevmiye: 'Puantajdan', cek: 'Çek takibinden', ciro: 'Çek cirosundan', banka: 'Banka hareketinden', tesellum: 'Tesellümden', yd: 'Yapı denetimden', abonelik: 'Aylık ödemelerden', daire: 'Daire satışından', taksit: 'Taksitten', kart: 'Kredi kartından', ekstre: 'Kart faizinden' };
 /* Satır elle değiştirilemiyorsa nedeni (kaynağı başka bir sayfa veya tablo) */
 export function kilit(h) {
+  if (devirMi(h)) return 'Önceki yılların kalanıdır. Satırlarını görmek için dönemi o yıl yapın.';
   if (String(h.id).includes(':')) return `${KAYNAK_ADI[h.kaynak] || 'Karttan'} gelir; kaynağından düzenleyin.`;
   const k = String(h.kaynak || '').split(':')[0];
   if (!k) return null;
@@ -191,8 +195,8 @@ export const siraAnahtari = ({ cariId, santiyeId, bolum }) => `defter_sira:${car
 
 /* Satırları idler sırasına dizer. Listede olmayan (yeni) satırlar kendi sırasıyla sona gelir; silinmiş ve tekrar eden kimlikler yok sayılır. */
 export function elleSirala(satirlar, idler) {
-  const harita = new Map(satirlar.map(s => [s.id, s])), sonuc = [];
-  for (const id of [...(idler || []), ...harita.keys()]) if (harita.has(id)) { sonuc.push(harita.get(id)); harita.delete(id); }
+  const harita = new Map(satirlar.map(s => [s.id, s])), sonuc = [], devir = satirlar.filter(devirMi).map(s => s.id);   // devir hep ilk satırdır
+  for (const id of [...devir, ...(idler || []), ...harita.keys()]) if (harita.has(id)) { sonuc.push(harita.get(id)); harita.delete(id); }
   return sonuc;
 }
 
@@ -210,6 +214,7 @@ export function siraTasi(idler, id, hedefId, sonra) {
 /* Satırın bir hücresinin değeri (görüntü için ham değer) */
 export function hucreDeger(bolum, satir, alan) {
   if (bolum === 'is' && alan === 'donem') return satir.donem || (satir.tarih ? String(satir.tarih).slice(0, 7) : null);
+  if (devirMi(satir) && (alan === 'kategori' || alan === 'odeyen')) return null;
   if (bolum === 'is' && alan === 'kategori') return satir.kategori && IS_TURLERI[satir.kategori] ? satir.kategori : (String(satir.kaynak || '').startsWith('hakedis:') ? 'Metraj' : String(satir.kaynak || '').startsWith('yevmiye:') ? 'Yevmiye' : 'Diğer iş');
   if (bolum === 'odeme' && alan === 'odeyen') return satir.odeyen || GERMBA;
   return satir[alan] ?? null;
@@ -295,24 +300,26 @@ const esit = (a, b) => (a === null || a === undefined || a === '' ? null : typeo
 export const odemeSinifi = h => (String(h.kaynak || '').startsWith('bordro:') ? 'asgari' : FATURA_TURLERI[h.fatura_turu] ? h.fatura_turu : 'belirsiz');
 
 export function ozet(d) {
-  const a = { yevmiye: 0, maas: 0, metraj: 0, digerIs: 0, harcama: 0, gun: 0 };
+  const a = { yevmiye: 0, maas: 0, metraj: 0, digerIs: 0, harcama: 0, gun: 0, devir: 0 };
   for (const h of d.is) {
+    if (devirMi(h)) { a.devir += kurus(h.tutar); continue; }
     const t = kurus(h.tutar), tur = hucreDeger('is', h, 'kategori');
     if (tur === 'Yevmiye') { a.yevmiye += t; a.gun += Number(h.miktar || 0); } else if (tur === 'Maaş') a.maas += t; else if (tur === 'Metraj') a.metraj += t; else a.digerIs += t;
   }
   for (const h of d.harcama) a.harcama += kurus(h.tutar);
-  const o = { asgari: 0, resmi: 0, gayri_resmi: 0, slip: 0, belirsiz: 0 }, odeyen = new Map();
+  const o = { asgari: 0, resmi: 0, gayri_resmi: 0, slip: 0, belirsiz: 0, devir: 0 }, odeyen = new Map();
   for (const h of d.odeme) {
+    if (devirMi(h)) { o.devir += kurus(h.tutar); continue; }
     const t = kurus(h.tutar) * (ARTIRAN.has(h.tur) ? 0 : 1);   // peşin alım kalanı değiştirmez
     o[odemeSinifi(h)] += t;
     const kim = String(h.odeyen || GERMBA).trim(); odeyen.set(kim, (odeyen.get(kim) || 0) + t);
   }
-  const alacak = a.yevmiye + a.maas + a.metraj + a.digerIs + a.harcama;
+  const alacak = a.devir + a.yevmiye + a.maas + a.metraj + a.digerIs + a.harcama;
   const odenen = Object.values(o).reduce((x, y) => x + y, 0);
   const asgariBekleyen = d.asgari.filter(b => b.durum !== 'odendi').reduce((t, b) => t + kurus(b.asgari_tutar), 0);
   const kalan = alacak - odenen;
   return {
-    alacak: tl(alacak), yevmiye: tl(a.yevmiye), maas: tl(a.maas), metraj: tl(a.metraj), digerIs: tl(a.digerIs), harcama: tl(a.harcama), gun: Math.round(a.gun * 100) / 100,
+    alacak: tl(alacak), devir: tl(a.devir), yevmiye: tl(a.yevmiye), maas: tl(a.maas), metraj: tl(a.metraj), digerIs: tl(a.digerIs), harcama: tl(a.harcama), gun: Math.round(a.gun * 100) / 100,
     odenen: tl(odenen), sinif: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, tl(v)])),
     odeyen: [...odeyen].map(([kisi, k]) => ({ kisi, tutar: tl(k) })).sort((x, y) => y.tutar - x.tutar),
     asgariBekleyen: tl(asgariBekleyen), kalan: tl(kalan),
@@ -324,6 +331,7 @@ const tlYazi = k => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2
 
 /* Defterdeki dikkat edilecek satırlar: [{ seviye: 'yuksek'|'orta'|'bilgi', bolum, satirId, mesaj }] */
 export function uyarilar(d, { bugun, cariAd } = {}) {
+  d = Object.fromEntries(Object.entries(d).map(([b, l]) => [b, l.filter(h => !devirMi(h))]));
   const u = [], ekle = (seviye, bolum, satirId, mesaj) => u.push({ seviye, bolum, satirId, mesaj });
   const sor = /(\?|\bsor\b|sorulacak|emin değil)/i;
   for (const b of ['odeme', 'harcama']) {
