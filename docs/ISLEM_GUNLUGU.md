@@ -6,6 +6,16 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-28 · Toplu kart ve ek hesap durum tablosu ve PDF/Excel aktarımı
+**İstek:** Bankalara göre gruplanmış toplu hesap kesimi ve kalan tablosunu (ortak limit, kalan limit, ayrı ek hesap satırı, ödenmeyen/toplam asgari, açıklama, vizyon, güncelleme tarihi) siteye ekran olarak eklemek ve PDF / Excel'den tek onayla içeri aktarabilmek; varsayılan kullanım türü bireysel.
+**Yapılanlar:**
+- **Saf çekirdek (`js/kart-durum.js`):** Koordinatlı PDF metin çözümleme (`durumPdfOku`, eksik sütun başlığını öğrenme ve birleşik hücreleri doğru karta/ek hesaba bağlama), Excel/TSV çözümleme (`durumTabloCoz`), mükerrer oluşturmayan aktarım planı (`durumAktarPlani`), ortak limiti tek kez toplayan durum tablosu (`kartDurumTablosu`) ve çift sayım yapmayan nakit akışı beslemesi (`durumNakitKalemleri`). `js/okuma.js` içine `pdfParcalari`, `js/ekstre.js` banka listesine `TOM Bank` eklendi.
+- **Ekran ve aktarım (`js/kart-durum-ui.js`, `css/style.css`):** Para > Kartlar ve hesaplar sayfasına varsayılan `Toplu durum (kesim ve kalan)` görünümü (banka ve ortak limit gruplarına göre birleşik hücreler, ayrı ek hesap satırı, tıklayıp hücre içi düzenleme, formüllü tutar, bireysel/ticari tek tık değiştirme, `.xlsx` indirme, yazdırma) ve PDF / Excel / kopyala-yapıştır toplu aktarım önizlemesi (toplam asgari doğrulaması, toplu ve satır bazlı bireysel/ticari seçimi, isteğe bağlı ek hesap açılış hareketi).
+- **Veritabanı değişikliği yok:** Durum notları mevcut `hesaplar.ayarlar` alanında, ortak kalan limitler `ayarlar` (`kart_durum_gruplari`) ve banka sırası (`kart_durum_sirasi`) içinde tutulur. `hesapForm` mevcut `ayarlar` anahtarlarını korur ve `vizyon` alanı eklendi. Panel özeti ve nakit akışı ekstresi henüz girilmemiş asgarileri ve ek hesap tahminlerini içerir. Aktarım sayfasına düşen durum listesi PDF'leri doğru ekrana yönlendirilir.
+**Dosyalar:** `js/kart-durum.js`, `js/kart-durum-ui.js`, `js/okuma.js`, `js/ekstre.js`, `js/ui.js`, `css/style.css`, `tests/kart-durum.test.mjs`, `README.md`, `.claude/skills/germba-muhasebe/SKILL.md`.
+**Doğrulama:** `npm test` 296/296; `node tools/yayin-kontrol.mjs` geçti (0 hata); deneme modunda (boş config kopyası) tarayıcıda gerçek durum listesi PDF aktarımı, toplam asgari eşleşmesi, kayıt sonrası birleşik tablo, hücre içi düzenleme (Esc iptal), Panel ve Nakit akışı tutarlılığı, tekrar yüklemede 0 yeni / tam güncelleme (mükerrer yok), 390 px telefon genişliğinde taşma olmaması ve konsolda JS hatası olmaması denendi, hatasız geçti. Veritabanı değişikliği yok.
+**Açık işler:** Kullanıcı onayından sonra dal `main` ile birleştirilecek.
+
 ## 2026-12-26 · Alt taşeron (028)
 **İstek:** Götürü çalışan taşeronun altında kendi ekibi olan ikinci bir taşeron var; site buna göre geliştirilsin.
 **Yapılanlar:**

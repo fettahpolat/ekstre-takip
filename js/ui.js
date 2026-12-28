@@ -36,6 +36,8 @@ import { TABLO_ADI } from './silinenler.js';
 import * as MU from './musavir-ui.js';
 import { yasalTakvim } from './kdv.js';
 import { SEKME_ANAHTARLARI, sekmeGrubu } from './santiye-isler.js';
+import * as KD from './kart-durum-ui.js';
+import { durumListesiMi, kartDurumTablosu, durumNakitKalemleri } from './kart-durum.js';
 
 const BANKALAR = {
   kamu: ['VakıfBank', 'Ziraat Bankası', 'Halkbank'],
@@ -220,6 +222,7 @@ function panel() {
     el('h2', {}, 'Kredi kartları ve ek hesaplar'),
     el('div', { class: 'izgara' },
       olcu('Kart borcu (son ekstreler − ödemeler)', kartBorc), olcu('Ek hesap borcu (kesilen faiz dahil)', kmhBorc),
+      (d => d.toplamAsgari > 0 ? olcu('Ödenmeyen asgari (kart + ek hesap)', d.toplamAsgari, btn('Durum tablosu', () => git('hesaplar'), 'kucuk')) : null)(kartDurumTablosu(veri, rapor, bugun).ozet),
       olcu('7 günde ödenecek (geciken dahil)', nakitListesi().filter(k => k.yon === 'cikis' && k.tarih <= E.addDays(bugun, 6)).reduce((t, k) => t + Math.round(k.tutar * 100), 0) / 100, btn('Nakit akışını aç', () => git('nakit'), 'kucuk')),
       olcu('Süren dönemde bugün dahil işleyen (tahmin)', acikIslemis + kartBugune, 'Faiz + KKDF + BSMV'),
       olcu('Bu ay kesilen faiz + vergi (gerçekleşen)', topla(rapor.gercekFaiz, bugun.slice(0, 7) + '-01')),
@@ -238,12 +241,8 @@ function panel() {
 /* ---------- Kartlar, hesaplar ve şablonlar ---------- */
 const grupAdi = id => { const g = (veri.limit_gruplari || []).find(x => x.id === id); return g ? `${g.banka} · ${g.ad}` : ''; };
 const limitYaz = h => h.grup_id ? `${tl(E.etkinLimit(h, veri.limit_gecmisi || [], bugun))} (ortak)` : tl(h.limit_tutari);
-function hesaplar() {
-  const l = [...veri.hesaplar].sort((a, b) => hesapAdi(a).localeCompare(hesapAdi(b), 'tr'));
-  return [el('h1', {}, 'Kartlar ve ek hesaplar'), el('div', { class: 'satir' }, btn('+ Yeni kart / ek hesap', () => git('hesapForm'), 'ana'), veri.v2Yok ? null : btn('Ortak limit grupları', () => git('limitler'))), el('p', {}),
-    tablo(['Banka', 'Ad', 'Tür', 'Kullanım', 'Limit', 'Kesim günü', 'Durum'], l.map(h => [h.banka, h.ad + (h.son4 ? ' •' + h.son4 : ''), h.tur === 'kart' ? 'Kredi kartı' : 'Ek hesap', h.segment === 'ticari' ? 'Ticari' : 'Bireysel', limitYaz(h), h.tur === 'kart' ? h.kesim_gunu : '—', h.aktif === false ? 'Pasif' : 'Aktif']),
-      { sayisal: [4], tikla: j => git('hesap', l[j].id), bos: 'Henüz kayıt yok.' })];
-}
+const kartDurumCtx = () => ({ veri, rapor, S, bugun, ciz, yenile, btn, kutu, uyari, rozet, tablo, git, calistir, ayarYaz, hesapAdi, limitYaz });
+function hesaplar(sekme) { return KD.sayfa(kartDurumCtx(), sekme); }
 
 function hesapForm(id, kopya) {
   const mevcut = veri.hesaplar.find(h => h.id === (id || kopya));
@@ -259,7 +258,7 @@ function hesapForm(id, kopya) {
     { ad: 'ad', etiket: 'Kartın / hesabın adı', zorunlu: true, deger: kopya ? '' : h.ad },
     { ad: 'son4', etiket: 'Son 4 hane (tam numara yazmayın)', deger: kopya ? '' : h.son4 },
     ...(veri.v2Yok ? [] : [{ ad: 'grup_id', etiket: 'Ortak limit grubu (banka yazılınca kendiliğinden seçilir)', tip: 'secim', secenek: [['', 'Yok, kartın kendi limiti var'], ...veri.limit_gruplari.map(g => [g.id, `${g.banka} · ${g.ad}`])], deger: mevcut ? h.grup_id : E.grupBul(h.banka, veri.limit_gruplari) || '' }]),
-    { ad: 'limit_tutari', etiket: 'Kartın kendi limiti (₺; ortak limit grubundaysa boş bırakın)', tip: 'para', deger: h.limit_tutari },
+    { ad: 'limit_tutari', etiket: 'Kartın / ek hesabın limiti (₺; ortak limit grubundaysa boş bırakın)', tip: 'para', deger: h.limit_tutari },
     { ad: 'kesim_gunu', etiket: 'Hesap kesim günü (kart)', tip: 'sayi', deger: h.kesim_gunu },
     { ad: 'son_odeme_farki', etiket: 'Kesimden son ödemeye gün (kart)', tip: 'sayi', deger: h.son_odeme_farki },
     { ad: 'baslangic_donem', tip: 'ay', etiket: 'Takip başlangıcı (ay), geçmiş için geriye alın', zorunlu: true, deger: h.baslangic_donem },
@@ -276,14 +275,15 @@ function hesapForm(id, kopya) {
     { ad: 'valor_kullanim', etiket: 'Ek hesap: tatilde kullanımın valörü', tip: 'secim', secenek: [['onceki', 'Önceki iş günü (VakıfBank sözleşmesi)'], ['ayni', 'Aynı gün']], deger: a.valor_kullanim || 'onceki' },
     { ad: 'valor_odeme', etiket: 'Ek hesap: yatan paranın valörü', tip: 'secim', secenek: [['sonraki', 'Takip eden iş günü (VakıfBank sözleşmesi)'], ['tatilse_sonraki', 'İş günü aynı gün, tatilde sonraki iş günü'], ['ayni', 'Aynı gün']], deger: a.valor_odeme || 'sonraki' },
     { ad: 'tahakkuk_gunu', etiket: 'Ek hesap: faiz günü (boş: ayın son iş günü)', tip: 'sayi', deger: a.tahakkuk_gunu },
+    { ad: 'vizyon', etiket: 'Vizyon / strateji notu', deger: kopya ? '' : a.vizyon, ipucu: 'Örn. Limit artır / Kullanma, iptal edilecek' },
     { ad: 'ek_alanlar', etiket: 'Bu karta özel ekstre alanları (virgülle)', deger: ozelAlan, ipucu: 'Puan, Kalan taksit borcu' },
     { ad: 'aktif', etiket: 'Aktif (hatırlatmalar gelsin)', tip: 'onay', deger: h.aktif !== false },
   ], 'Kaydet', async o => {
     if (o.son4 && !/^\d{4}$/.test(o.son4)) throw new Error('Yalnızca kartın son 4 hanesini yazın.');
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(o.baslangic_donem)) throw new Error('Takip başlangıcı YYYY-AA biçiminde olmalı.');
     if (o.tur === 'kart' && !(o.kesim_gunu >= 1 && o.kesim_gunu <= 31)) throw new Error('Kredi kartı için kesim günü (1-31) gerekli.');
-    const anahtarlar = ['akdi', 'gecikme', 'nakit_akdi', 'nakit_gecikme', 'kkdf', 'bsmv', 'asgariye_akdi', 'odeme_gunu_faizli', 'kesim_kaydir', 'son_odeme_kaydir', 'valor_kullanim', 'valor_odeme', 'tahakkuk_gunu'];
-    const ayarlar = Object.fromEntries(anahtarlar.map(k => [k, o[k]]));
+    const anahtarlar = ['akdi', 'gecikme', 'nakit_akdi', 'nakit_gecikme', 'kkdf', 'bsmv', 'asgariye_akdi', 'odeme_gunu_faizli', 'kesim_kaydir', 'son_odeme_kaydir', 'valor_kullanim', 'valor_odeme', 'tahakkuk_gunu', 'vizyon'];
+    const ayarlar = { ...(id && mevcut ? mevcut.ayarlar : {}), ...Object.fromEntries(anahtarlar.map(k => [k, o[k]])) };
     ayarlar.ek_alanlar = (o.ek_alanlar || '').split(',').map(s => s.trim()).filter(Boolean);
     for (const k of anahtarlar) delete o[k];
     delete o.ek_alanlar;
@@ -790,7 +790,7 @@ function excelOnizleme(kap, o, dekontGir) {
 let okuma = { calisiyor: false, yapilan: 0, toplam: 0 };
 let okunanMetin = null;   // son okunan ham metin yalnız bellekte durur ("Metni göster" için); veritabanına yazılmaz
 const adlariAl = () => veri.ayarlar.find(a => a.anahtar === 'adlar')?.deger || {};
-const okunacaklar = () => veri.gelen_kutusu.filter(k => k.tur === 'dosya' && k.durum === 'onay_bekliyor' && k.belge_id && !k.taslak?.oneri && !k.taslak?.ekstre && !k.taslak?.okuma_hata);
+const okunacaklar = () => veri.gelen_kutusu.filter(k => k.tur === 'dosya' && k.durum === 'onay_bekliyor' && k.belge_id && !k.taslak?.oneri && !k.taslak?.ekstre && !k.taslak?.durum_listesi && !k.taslak?.okuma_hata);
 
 async function belgeOku(k) {
   const b = veri.belgeler.find(x => x.id === k.belge_id);
@@ -807,7 +807,8 @@ async function okumaCalistir(liste = okunacaklar()) {
       try {
         const r = await belgeOku(k);
         okunanMetin = { id: k.id, ad: r.ad, metin: r.metin };
-        if (K.ekstreMi(r.metin)) taslak = { ...(k.taslak || {}), ekstre: K.ekstreAyikla(r.metin), okuma: { kaynak: r.kaynak } };   // ham metin, ad ve adres saklanmaz; yalnız ayıklanan alanlar
+        if (durumListesiMi(r.metin)) taslak = { ...(k.taslak || {}), durum_listesi: true, okuma: { kaynak: r.kaynak } };
+        else if (K.ekstreMi(r.metin)) taslak = { ...(k.taslak || {}), ekstre: K.ekstreAyikla(r.metin), okuma: { kaynak: r.kaynak } };   // ham metin, ad ve adres saklanmaz; yalnız ayıklanan alanlar
         else {
           const s = D.oneriUret(D.dekontAyikla(r.metin, r.kaynak), { adlar: adlariAl(), hesaplar: veri.hesaplar, hareketler: veri.para_hareketleri });
           taslak = { ...(k.taslak || {}), oneri: s.oneri, eksik: s.eksik, uyarilar: s.uyarilar, hazir: s.hazir, okuma: { kaynak: r.kaynak } };
@@ -1034,6 +1035,9 @@ function aktarim() {
     kutu(el('p', {}, 'Bankadan indirdiğiniz ekstre PDF\'ini seçin. Sistem ekstre olduğunu kendisi anlar, kartı ve dönemi bulur; alışveriş, ödeme ve faiz satırlarını aşağıda onayınıza sunar. Hiçbir şey siz onaylamadan kaydedilmez.'),
       el('label', {}, 'Ekstre PDF dosyası', ekstreGir)),
     ...veri.gelen_kutusu.filter(k => eskiGeriAl[k.id] && eskiEkstreDonemi(k)).map(eskiGeriAlKutusu),
+    veri.gelen_kutusu.some(k => k.durum === 'onay_bekliyor' && k.taslak?.durum_listesi)
+      ? uyari('', 'Yüklediğiniz PDF bir toplu kart ve ek hesap durum listesi olarak tanındı. ', btn('Kartlar ve hesaplar sayfasında toplu aktar', () => git('hesaplar', 'aktar'), 'ana'))
+      : null,
     ...ekstreOnay(),
     el('h2', {}, 'Okunan dekontlar: onay'), ...topluOnay(), adlarFormu(),
     el('div', { class: 'satir' }, Object.entries(E.GELEN_DURUMLAR).map(([k, y]) => btn(`${y}: ${sayi[k]}`, () => { kutuFiltre = kutuFiltre === k ? '' : k; ciz(); }, kutuFiltre === k ? 'secili' : null)), btn('Tümü: ' + sayi.toplam, () => { kutuFiltre = ''; ciz(); })),
@@ -3023,7 +3027,10 @@ let menuAcik = false;
 const santiyeCtx = () => ({ veri, S, bugun, kilit, ciz, yenile, yukle, btn, kutu, uyari, rozet, tablo, form, git, menudenGit, cariAc, cariAdi, santiyeAdi, silOnayli, belgeIndir, cariBul, cariTurYaz, ayYazi, vadeRozet, sadelestirAd, FATURA_DURUM,
   hareketler: () => [...veri.cari_hareketleri, ...(veri.v5Yok ? [] : C.turet(veri))],
   dosyaKaydet: async (f, tarih) => (await A.belgeKaydet(ctx(), { ad: f.name, mime: f.type, buffer: await f.arrayBuffer() }, { belge_turu: 'diger', tarih: tarih || bugun })).belge });
-const kartOdemeleri = () => E.takvim(veri, bugun, 90).filter(x => x.tur === 'son_odeme' && x.girildi && !x.odendi).map(x => ({ tarih: x.tarih, tutar: x.borc - x.odenen, ad: hesapAdi(x.hesap) }));
+const kartOdemeleri = () => [
+  ...E.takvim(veri, bugun, 90).filter(x => x.tur === 'son_odeme' && x.girildi && !x.odendi).map(x => ({ tarih: x.tarih, tutar: x.borc - x.odenen, ad: hesapAdi(x.hesap) })),
+  ...durumNakitKalemleri(veri, rapor, bugun, 90),
+];
 const nakitListesi = (santiyeId = '') => YU.nakitKalemleri({ ...veri, kartlar: kartOdemeleri() }, { santiyeId });
 const yonetimCtx = () => ({ ...santiyeCtx(), ayarYaz, sayiYazi, sayiOku: X.sayiOku, BIRIMLER: SH.BIRIMLER, nakitKalemleri: nakitListesi, islenecekYevmiyeler: () => (veri.v9Yok ? [] : SH.islenecekYevmiyeler(veri.puantaj, veri.isciler, veri.cari_hareketleri, { bugun, cariler: veri.cariler })) });
 let sonKilit = null;

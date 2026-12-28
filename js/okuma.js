@@ -30,6 +30,29 @@ export async function pdfCiz(buffer, kap, { enCok = 30, genislik = 900 } = {}) {
   return { sayfa: n, toplam: pdf.numPages };
 }
 
+/* Tablo yapısını koruyarak PDF metin parçalarını (x, y, genişlik, yükseklik) döndürür. */
+export async function pdfParcalari(buffer, { enCok = 10 } = {}) {
+  const lib = await pdfjs();
+  const pdf = await lib.getDocument({ data: new Uint8Array(buffer.slice(0)), isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;
+  const n = Math.min(pdf.numPages, enCok), sayfalar = [];
+  for (let i = 1; i <= n; i++) {
+    const p = await pdf.getPage(i), vp = p.getViewport({ scale: 1 }), tc = await p.getTextContent();
+    sayfalar.push({
+      sayfa: i,
+      genislik: vp.width,
+      yukseklik: vp.height,
+      parcalar: tc.items.filter(x => x.str !== undefined).map(x => ({
+        s: x.str,
+        x: x.transform[4],
+        y: x.transform[5],
+        w: x.width || 0,
+        h: Math.abs(x.height || x.transform[3] || 8),
+      })),
+    });
+  }
+  return sayfalar;
+}
+
 /* pdf.js metin parçalarını satırlara toplar: aynı yükseklikteki parçalar bir satır, büyük boşluk = tablo sütunu (iki boşluk) */
 export function satirlaBirlestir(parcalar) {
   const l = parcalar.filter(p => p.str !== undefined).map(p => ({ s: p.str, x: p.transform[4], y: p.transform[5], w: p.width || 0, h: Math.abs(p.height || p.transform[3] || 8) }));
