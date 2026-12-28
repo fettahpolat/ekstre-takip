@@ -1,4 +1,4 @@
-# Muhasebe Otomasyon (ekstre-takip): devir notu
+# Muhasebe Otomasyonu (eski adı ekstre-takip): devir notu
 
 Germba İnşaat'ın ön muhasebe sitesi. Statik site (derleme yok) + Supabase. Arayüz ve belgeler Türkçedir; kullanıcıya Türkçe, kısa ve sade yazılır.
 

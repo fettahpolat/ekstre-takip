@@ -15,7 +15,7 @@ veriler yalnızca o tarayıcıda kalır. Gerçek kayıtlarınızı Supabase'i ku
 
 ## 1. Supabase hesabı ve proje
 1. https://supabase.com adresine girin, **Start your project** > **GitHub ile giriş** yapın.
-2. **New project**: ad `ekstre-takip`; güçlü bir veritabanı şifresi belirleyip saklayın;
+2. **New project**: ad `muhasebe-otomasyonu`; güçlü bir veritabanı şifresi belirleyip saklayın;
    bölge olarak Avrupa'dan bir yer seçin. Plan: Free.
 
 ## 2. Tabloları oluşturun
@@ -42,13 +42,13 @@ Supabase'de **Project Settings** içinden:
 > **Secret key / service_role anahtarını hiçbir dosyaya yazmayın, GitHub'a yüklemeyin, kimseye göndermeyin.**
 
 ## 5. GitHub'a yükleme ve yayınlama
-1. GitHub'da **New repository**: ad `ekstre-takip`. Ücretsiz hesapta Pages için **Public** seçin.
+1. GitHub'da **New repository**: ad `muhasebe-otomasyonu`. Ücretsiz hesapta Pages için **Public** seçin.
    Depoda yalnızca program kodu durur; kayıtlarınız Supabase'dedir.
 2. Zip dosyasını bilgisayarda açın. Depoda **uploading an existing file** bağlantısına tıklayın,
-   `ekstre-takip` klasörünün **içindeki** dosya ve klasörleri sürükleyin, **Commit changes**.
+   `muhasebe-otomasyonu` klasörünün **içindeki** dosya ve klasörleri sürükleyin, **Commit changes**.
    (`index.html` deponun en üst düzeyinde görünmeli.)
 3. **Settings > Pages > Source: Deploy from a branch**, Branch: `main`, klasör: `/ (root)`, **Save**.
-4. Birkaç dakika sonra adres: `https://KULLANICIADINIZ.github.io/ekstre-takip/`
+4. Birkaç dakika sonra adres: `https://KULLANICIADINIZ.github.io/muhasebe-otomasyonu/`
 
 **Depoya asla yüklemeyin:** ekstre dosyaları, Excel raporları, yedek (.json) dosyaları,
 doldurulmuş `zamanlama.sql`, Telegram veya e-posta anahtarları.
@@ -166,7 +166,7 @@ Panelde **Asistan** sayfası: yapay zekâ modeli sistemdeki kayıtlara bakarak s
 | Kayıtlar | Yapay zekâ için bilgisayardan çıkmaz | Soruyla ilgili kısmı servise gider |
 | Nerede çalışır | Yalnız Ollama kurulu bilgisayarda, Chrome ile | Her yerde, telefonda da |
 
-**Yerel model (Mac):** Terminal'de `launchctl setenv OLLAMA_ORIGINS "https://fettahpolat.dev"` çalıştırın, Ollama'yı kapatıp açın, Chrome'da Asistan sayfasında "Bağlantıyı dene" deyin. Bilgisayar yeniden başlayınca izin silinebilir; adımları tekrarlayın. Denenen modeller: `qwen3.8:27b-mlx` (güvenilir), `qwen3-coder:30b` (hızlı). Aşağıdaki 2. adım yerel model için de gereklidir; 3. adım sabah raporu ve çevrimiçi model içindir; 1. ve 4. adım yalnız çevrimiçi model içindir.
+**Yerel model (Mac):** Terminal'de `launchctl setenv OLLAMA_ORIGINS "https://muhasebe.fettahpolat.dev"` çalıştırın, Ollama'yı kapatıp açın, Chrome'da Asistan sayfasında "Bağlantıyı dene" deyin. Bilgisayar yeniden başlayınca izin silinebilir; adımları tekrarlayın. Denenen modeller: `qwen3.8:27b-mlx` (güvenilir), `qwen3-coder:30b` (hızlı). Aşağıdaki 2. adım yerel model için de gereklidir; 3. adım sabah raporu ve çevrimiçi model içindir; 1. ve 4. adım yalnız çevrimiçi model içindir.
 
 **Claude yerine başka çevrimiçi servis:** OpenAI uyumlu her servis olur. Secrets'a `ASISTAN_API_ADRES` (https ile, genellikle `/v1` ile biter), `ASISTAN_API_ANAHTAR` ve `ASISTAN_MODEL` girilir. Ücretsiz servisler gönderilen veriyi eğitimde kullanabilir; muhasebe kaydı göndermeden önce şartlarını okuyun.
 
