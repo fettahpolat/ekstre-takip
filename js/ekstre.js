@@ -9,7 +9,7 @@ const PARA = /(?:^|\s)([+-]?\d{1,3}(?:\.\d{3})*,\d{2})(?!\d)/;   // 1.234,56 (ba
 const BANKALAR = [['yapi ve kredi|yapi kredi|yapikredi', 'Yapı Kredi'], ['garanti', 'Garanti BBVA'], ['akbank', 'Akbank'], ['turkiye is bankasi|isbank', 'İş Bankası'],
   ['qnb', 'QNB'], ['ziraat', 'Ziraat Bankası'], ['halkbank|halk bankasi', 'Halkbank'], ['vakifbank|vakiflar bankasi', 'VakıfBank'], ['denizbank', 'Denizbank'],
   ['turk ekonomi', 'TEB'], ['ing bank', 'ING'], ['enpara', 'Enpara'], ['kuveyt turk', 'Kuveyt Türk'], ['albaraka', 'Albaraka'], ['fibabanka', 'Fibabanka'],
-  ['odeabank', 'Odeabank'], ['sekerbank', 'Şekerbank'], ['anadolubank', 'Anadolubank'], ['hsbc', 'HSBC']];
+  ['odeabank', 'Odeabank'], ['sekerbank', 'Şekerbank'], ['anadolubank', 'Anadolubank'], ['hsbc', 'HSBC'], ['tom bank|tombank|\\btom\\b', 'TOM Bank']];
 
 /* "1 Aralık 2026", "01.12.2026" → "2026-12-01" (geçersizse null) */
 export function tarihOku(s) {

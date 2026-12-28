@@ -341,3 +341,30 @@ main>.satir+.kutu,main>.satir+.tablo,main>.tablo+.tablo{margin-top:10px}
 
 /* Fatura onay tablosu: şantiye ve cari okunur genişlikte, uyarı satıra sığar */
 td .onay-secim{min-width:170px}td .onay-uyari{white-space:normal;min-width:150px;max-width:230px}
+
+/* Toplu kart ve ek hesap durum tablosu (js/kart-durum-ui.js) */
+.durum-ozet{margin:10px 0 14px}
+.durum-sarma{margin-bottom:10px}
+.durum-tablo{font-size:13.5px}
+.durum-tablo th,.durum-tablo td{border-right:1px solid var(--cizgi);vertical-align:middle}
+.durum-tablo th:last-child,.durum-tablo td:last-child{border-right:0}
+.durum-tablo tr.banka-bas td{border-top:2px solid var(--cizgi)}
+.durum-tablo tbody tr:first-child td{border-top:0}
+.durum-tablo td.banka-hucre{background:color-mix(in srgb,var(--zemin) 45%,var(--yuzey));vertical-align:middle}
+.durum-tablo tr.kmh-satir td.kart-hucre,.durum-tablo tr.kmh-satir td.limit-hucre{background:color-mix(in srgb,var(--sbg) 35%,var(--yuzey))}
+.durum-tablo td.duzenle-hucre{cursor:pointer}
+.durum-tablo td.duzenle-hucre:hover{background:color-mix(in srgb,var(--ana) 7%,var(--yuzey));box-shadow:inset 0 -1px 0 var(--ana)}
+.durum-tablo td.duzende{padding:0;box-shadow:inset 0 0 0 2px var(--ana)}
+.durum-tablo td.durum-metin{white-space:normal;min-width:130px;max-width:240px}
+.durum-tablo .kart-ad-satir{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.durum-tablo button.durum-bag{border:0;background:none;padding:0;color:var(--ana);font-weight:600;text-align:left}
+.durum-tablo button.durum-bag:hover{text-decoration:underline}
+.durum-tablo button.durum-seg{margin-left:auto;font-size:11px;padding:1px 6px;color:var(--soluk)}
+.durum-tablo .durum-islem{white-space:nowrap}
+.durum-tablo .durum-islem button+button{margin-left:4px}
+.durum-tablo .durum-kisa{width:auto;min-width:92px;padding:3px 6px;font-size:13px}
+.durum-tablo .vizyon-iptal{color:var(--kirmizi);font-weight:500}
+.durum-tablo tfoot td{background:var(--zemin);border-top:2px solid var(--cizgi)}
+.durum-tablo tfoot td.durum-toplam-asgari{background:var(--sbg);color:var(--sari);font-size:15px}
+@media print{.durum-tablo th,.durum-tablo td{border-color:#999}.durum-tablo button.durum-bag{color:#000;display:inline!important}.durum-tablo tfoot td.durum-toplam-asgari{background:#fff4d6;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+

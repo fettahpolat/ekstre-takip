@@ -159,3 +159,10 @@ Mustafa Kemal kalıpçı carilerinin Excel düzeninden (EFT, yevmiye, asgari, ha
 - **Aylık yevmiye çizelgesi** (Şantiye menüsü): Excel'deki "yömyeler" sayfası. Şantiye ve ay seçilir; her satır o kişinin carisine yevmiye alacağı olarak yazılır ("işlendi" işaretine gerek kalmaz). Önceki ay çalışıp bu ay satırı olmayanlar soluk taslak satır olarak gelir.
 - `cari_hareketleri` yeni sütunlar: `donem`, `kalem`, `miktar`, `birim`, `birim_fiyat`, `alan`. Tutar sıfır olabilir (ücreti bekleyen yevmiye), eksi olamaz.
 - Kod: `js/defter.js` (saf hesap; testleri `tests/defter.test.mjs`), `js/izgara.js` (veri bilmeyen ızgara), `js/defter-ui.js` (sayfa), `js/dom.js` (ortak DOM yardımcıları). Mimari: `docs/MIMARI.md`. Yapılan işler: `docs/ISLEM_GUNLUGU.md`.
+
+## Toplu kart ve ek hesap durum tablosu
+- **Kartlar ve hesaplar > Toplu durum (kesim ve kalan):** tüm bankaların kredi kartlarını ve ek hesaplarını tek tabloda toplar. Ortak limitli kartlarda toplam ve kalan limit banka grubunda tek kez sayılır; ek hesap kendi limiti ve tahmini tutarıyla ayrı satırda görünür.
+- Hücreye tıklanarak toplam/kalan limit (`=150000-40000` gibi formülle), kesim/son ödeme tarihi, ödenmeyen asgari, açıklama, vizyon ve güncelleme tarihi düzenlenir; bireysel/ticari ayrımı tek tıkla değişir; Excel (`.xlsx`) indirilebilir ve yazdırılabilir.
+- **PDF / Excel'den toplu aktar:** tarayıcı içinde (dosya dışarı gönderilmeden) durum listesi PDF'i, `.xlsx` dosyası veya kopyala-yapıştır tablo okunur; önizlemede **Toplam Asgari** kontrol edilir, yeni satırlar varsayılan **bireysel** açılır (toplu veya satır bazında değiştirilebilir) ve tekrar yüklemede mevcut kartlar/gruplar güncellenir.
+- Ek bir veritabanı tablosu gerektirmez: durum alanları `hesaplar.ayarlar` ve `ayarlar` (`kart_durum_gruplari`, `kart_durum_sirasi`) altında saklanır. Kod: `js/kart-durum.js` (saf; `tests/kart-durum.test.mjs`), `js/kart-durum-ui.js`.
+
