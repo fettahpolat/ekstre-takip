@@ -17,7 +17,8 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Dosyalar:** `supabase/migrations/029_sirket.sql`, `js/donem.js`, `js/sirket.js`, `js/store.js`, `js/ui.js`, `js/defter.js`, `js/defter-ui.js`, `js/cari.js`, `js/finans-hesap.js`, `js/aktarim.js`, `js/yonetim-ui.js`, `js/musavir-ui.js`, `js/patron-ui.js`, `js/personel-ui.js`, `css/style.css`, `tools/asistan-govde.ts`, `supabase/functions/asistan/index.ts`, `tests/donem.test.mjs`, `tests/sirket.test.mjs`, `tests/rls_029_test.sql`.
 **Doğrulama:** `npm test` 307/307; `rls_029_test.sql` yerel PostgreSQL 16'da geçti (göç iki kez, günlükte gürültü yok, şirketler karışmıyor, yabancı görmüyor); deneme modunda iki şirket ve iki yılla bütün menü sayfaları hatasız açıldı, 390 px'te taşma yok; sahte sunucuyla canlı yolun istekleri şirkete süzülüyor, 029 çalıştırılmamışken site eskisi gibi açılıyor.
 **Yayın sırası:** tam yedek → 029 → PR birleştirme → `asistan` fonksiyonu.
-**Açık işler:** 029 canlıda çalıştırılmadı, PR birleştirilmedi, `asistan` yüklenmedi (kullanıcının onayı bekleniyor). `bildirim` fonksiyonu bütün şirketlerin kartlarını tek mesajda hatırlatır.
+**Canlı (2026-12-28):** kullanıcının onayı ve tam yedeğiyle 029 çalıştırıldı; bütün tabloların içerik özeti öncesiyle aynı, işlem günlüğüne satır yazılmadı, geri alınan denemede iki şirketin kaydı birbirine bağlanamadı.
+**Açık işler:** `asistan` fonksiyonu birleştirmeden sonra yüklenir. `bildirim` fonksiyonu bütün şirketlerin kartlarını tek mesajda hatırlatır.
 
 ## 2026-12-28 · Yeni ad ve adres: muhasebe-otomasyonu, muhasebe.fettahpolat.dev
 **İstek:** Proje GitHub'da ve Supabase'de "muhasebe otomasyonu" adını alsın; site alt alan adından açılsın.
