@@ -46,11 +46,11 @@ function driveBaglantisi(adres, yazi) {
   return el('a', { class: 'dugme ana', href: adres, target: '_blank', rel: 'noopener noreferrer' }, yazi);
 }
 
-export function orijinal(b, { oku, ciz, ac, genislik, bellekte, gomulebilir = driveGomulebilir() } = {}) {
+export function orijinal(b, { oku, ciz, ac, genislik, bellekte, driveOkunur = false, gomulebilir = driveGomulebilir() } = {}) {
   const onizleme = driveOnizleme(b);
   const yerelde = typeof bellekte === 'function' && Boolean(bellekte(b));
 
-  if (onizleme && !yerelde) {
+  if (onizleme && !yerelde && !driveOkunur) {   // betik kuruluysa dosya Drive'dan alınıp aşağıda sayfada çizilir
     const adres = driveAdresi(b);
     if (!gomulebilir) {
       return el('section', { class: 'ekstre-pdf' },

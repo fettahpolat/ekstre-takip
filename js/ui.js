@@ -43,6 +43,7 @@ import * as EU from './ekstre-ui.js';
 import { taksitTutari, taksitYaz } from './ekstre-uret.js';
 import * as KD from './kart-durum-ui.js';
 import * as DY from './drive-yedek.js';
+import { belgePenceresi } from './belge-goster.js';
 import { postaYolu } from './posta-parca.js';
 import { SUPABASE_URL } from './config.js';
 import { ozet as metinOzeti } from './belge.js';
@@ -640,7 +641,7 @@ function driveBolumu() {
   const hazirla = () => calistir(async () => {
     if (ayar?.ozet && !confirm('Yeni kod eskisini geçersiz kılar; Google\'daki betiğe yeni kodu yapıştırana kadar Drive\'a bilgi gitmez. Devam?')) return;
     const anahtar = DY.anahtarUret(), kod = DY.driveKodu({ adres: `${SUPABASE_URL}/functions/v1/yedek`, anahtar });
-    await ayarYaz('drive_yedek', { ozet: await metinOzeti(anahtar), kuruldu: bugun }); await yukle();
+    await ayarYaz('drive_yedek', { ozet: await metinOzeti(anahtar), kuruldu: bugun, goruntu: ayar?.goruntu || null }); await yukle();
     const alan = el('textarea', { rows: 8, readonly: true, 'aria-label': 'Google betiği' }); alan.value = kod;
     const kopya = btn('Kodu kopyala', () => calistir(async () => { try { await navigator.clipboard.writeText(kod); kopya.textContent = 'Kopyalandı'; } catch { alan.select(); alert('Kod seçildi; Ctrl+C (Mac\'te Cmd+C) ile kopyalayın.'); } }), 'ana');
     yer.replaceChildren(el('ol', {},
@@ -660,11 +661,26 @@ function driveBolumu() {
     el('p', {}, yalniz ? `Yalnız Drive'da: doğrulanan dosyalar siteden kaldırılıyor. Sitede duran: ${sitede}.` : 'Hem sitede hem Drive\'da.'),
     yalniz || guncel ? null : el('p', { class: 'soluk' }, (durum?.surum || 0) < DY.SURUM ? 'Yalnız Drive\'da saklamak için önce "Kodu yenile" deyip yeni kodu Google\'a yapıştırın ve "yedekle"yi çalıştırın.' : 'Son eşitleme eksiksiz bitince açılabilir.'),
     yalniz || guncel ? btn(yalniz ? 'Sitede de sakla' : 'Yalnız Drive\'da sakla', yerDegistir, yalniz ? '' : 'tehlike') : null];
+  const goruntuGir = el('input', { type: 'url', inputMode: 'url', placeholder: 'https://script.google.com/macros/s/…/exec', value: ayar?.goruntu || '', 'aria-label': 'Web uygulaması adresi' });
+  const goruntuKaydet = () => calistir(async () => {
+    const v = goruntuGir.value.trim(), a = v ? DY.goruntuAdresi(v) : null;
+    if (v && !a) throw new Error('Adres https://script.google.com/macros/s/…/exec biçiminde olmalı (Dağıt > Dağıtımları yönet\'teki "Web uygulaması" adresi).');
+    await ayarYaz('drive_yedek', { ...ayar, goruntu: a }); await yenile();
+  });
+  const goruntuBolumu = !ayar?.ozet ? null : [el('h3', {}, 'Belgeler sayfanın içinde açılsın'),
+    el('p', {}, ayar.goruntu ? 'Açık: yalnız Drive\'da duran dekont ve ekstreler "Görüntüle" ile sayfanın içinde açılır.' : 'Kapalı: yalnız Drive\'da duran dosyalar Drive\'da yeni sekmede açılır.'),
+    (durum?.surum || 0) < 3 ? el('p', { class: 'soluk' }, 'Önce "Kodu yenile" deyip yeni kodu Google\'daki betiğe yapıştırın; eski kod dosya veremez.') : null,
+    el('ol', { class: 'soluk' },
+      el('li', {}, 'Google Apps Script\'te betiği açın, sağ üstte Dağıt > Yeni dağıtım deyin.'),
+      el('li', {}, 'Tür: Web uygulaması. "Şu kullanıcı olarak çalıştır": Ben. "Erişimi olanlar": Herkes. Dağıt\'a basın, izin isterse verin.'),
+      el('li', {}, 'Çıkan "Web uygulaması" adresini aşağıya yapıştırıp kaydedin. Betik yalnız yedek klasöründeki dosyayı ve yalnız bu sitenin 5 dakikalık imzalı isteğiyle verir.'),
+      el('li', {}, 'Kodu sonra yeniden yapıştırırsanız Dağıt > Dağıtımları yönet > düzenle > Yeni sürüm deyin; adres aynı kalır.')),
+    el('div', { class: 'satir' }, goruntuGir, btn('Kaydet', goruntuKaydet, 'ana'))];
   const kapat = () => calistir(async () => { if (yalniz) throw new Error('Dosyalar yalnız Drive\'da saklanırken kapatılamaz. Önce "Sitede de sakla" deyin.'); if (!confirm('Drive\'a yeni bilgi gitmez; Drive\'daki dosyalar durur. Kapatılsın mı?')) return; await ayarYaz('drive_yedek', { ozet: null }); await yenile(); });
   return [el('h2', {}, 'Google Drive eşitlemesi'), kutu(
     ['gecikti', 'eksik'].includes(d.tur) ? uyari('s_', d.yazi) : el('p', {}, d.yazi),
     el('p', { class: 'soluk' }, 'Saatte bir, sitedeki bütün kayıtlar ve dosyalar kendi Drive\'ınızdaki "Muhasebe Yedek" klasörüne gider. Sitede eklenen ve değişen Drive\'da da güncellenir; sitede silinen dosya Drive\'da "Silinenler" klasörüne taşınır. Drive\'da yaptığınız değişiklik siteye gelmez. Klasörü kimseyle paylaşmayın.'),
-    S.DENEME ? el('p', { class: 'soluk' }, 'Deneme modunda kurulamaz.') : el('div', { class: 'satir' }, btn(ayar?.ozet ? 'Kodu yenile' : 'Kurulum kodunu hazırla', hazirla, ayar?.ozet ? '' : 'ana'), ayar?.ozet ? btn('Kapat', kapat) : null), yer, yerBolumu)];
+    S.DENEME ? el('p', { class: 'soluk' }, 'Deneme modunda kurulamaz.') : el('div', { class: 'satir' }, btn(ayar?.ozet ? 'Kodu yenile' : 'Kurulum kodunu hazırla', hazirla, ayar?.ozet ? '' : 'ana'), ayar?.ozet ? btn('Kapat', kapat) : null), yer, yerBolumu, goruntuBolumu)];
 }
 
 function sirketBolumu() {
@@ -734,8 +750,26 @@ const bellegeAl = (id, buffer) => { bellekDosya.delete(id); bellekDosya.set(id, 
 async function belgeIcerigi(b) {
   if (bellekDosya.has(b.id)) return bellekDosya.get(b.id);
   if (postaYolu(b.yol) && DY.driveAdresi(b)) try { return bellegeAl(b.id, await (await S.dosyaOku(b.yol)).arrayBuffer()); } catch { /* posta silinmiş: yalnız Drive'da */ }
+  if (DY.driveAdresi(b) && goruntuAdresi()) return bellegeAl(b.id, await driveden(b));
   if (DY.driveAdresi(b)) throw new Error(`${b.ad} yalnız Google Drive'da duruyor. Drive'dan indirip yeniden yükleyin.`);
   return (await S.dosyaOku(b.yol)).arrayBuffer();
+}
+/* Yalnız Drive'da duran dosya: yedek fonksiyonundan imzalı bilet alınır, Drive'daki betik (web uygulaması) dosyayı verir */
+const goruntuAdresi = () => DY.goruntuAdresi(veri.ayarlar.find(x => x.anahtar === 'drive_yedek')?.deger?.goruntu);
+async function driveden(b) {
+  const adres = DY.biletAdresi(goruntuAdresi(), await S.fonksiyon('yedek', { islem: 'bilet', belge_id: b.id }));
+  if (!adres) throw new Error('Drive bileti alınamadı.');
+  let j;
+  try { j = await (await fetch(adres, { redirect: 'follow', credentials: 'omit' })).json(); }
+  catch { throw new Error("Drive'daki betik cevap vermedi; Ayarlar > Google Drive eşitlemesi'ndeki görüntüleme adresini denetleyin"); }
+  return DY.betikCevabi(j).buffer;
+}
+function belgeGoster(id) {
+  const b = veri.belgeler.find(x => x.id === id);
+  if (!b) throw new Error('Belge bulunamadı.');
+  const drive = DY.driveAdresi(b);
+  const oku = async x => { if (drive && !goruntuAdresi()) throw new Error("dosya yalnız Drive'da; sayfada açmak için Ayarlar > Google Drive eşitlemesi'nde 'Belgeler sayfanın içinde açılsın'ı kurun"); return belgeIcerigi(x); };
+  belgePenceresi(b, { oku, ciz: O.pdfCiz, indir: x => calistir(() => belgeIndir(x)), drive, genislik: Math.min(900, window.innerWidth - 60) });
 }
 async function belgeIndir(id) {
   const b = veri.belgeler.find(x => x.id === id);
@@ -744,7 +778,7 @@ async function belgeIndir(id) {
   if (adres) { window.open(adres, '_blank', 'noopener'); return; }
   await X.indir(b.ad, await S.dosyaOku(b.yol), b.tur);
 }
-const belgeBtn = id => (id && veri.belgeler.some(b => b.id === id) ? btn('Dosyayı indir', () => belgeIndir(id), 'kucuk') : null);
+const belgeBtn = id => (id && veri.belgeler.some(b => b.id === id) ? el('span', { class: 'satir-ici' }, btn('Görüntüle', () => calistir(() => belgeGoster(id)), 'kucuk ana'), ' ', btn('İndir', () => belgeIndir(id), 'kucuk')) : null);
 const dosyaListesi = async girdi => Promise.all([...girdi.files].map(async f => ({ ad: f.name, mime: f.type, buffer: await f.arrayBuffer() })));
 
 /* --- tek para hareketi formu (elle giriş ve gelen kutusundan işleme aynı formu kullanır) --- */
@@ -1657,7 +1691,7 @@ function arsiv() {
     ...(gruplar.size ? [...gruplar].map(([k, l], n) => el('details', { open: n === 0 }, el('summary', {}, `${k} (${l.length})`),
       tablo(['Dosya', 'Tür', 'Boyut', 'Eklendi', 'Bağlı hareket', 'Kart / dönem', ''], l.map(b => [b.ad, b.belge_turu, boyutYazi(b.boyut || 0), zamanYazi(b.olusturma), baglanti(b.id) || '—',
         [veri.hesaplar.find(h => h.id === b.hesap_id)?.ad, b.donem].filter(Boolean).join(' · ') || '—',
-        el('div', { class: 'satir' }, btn('İndir', () => belgeIndir(b.id), 'kucuk'), el('button', { type: 'button', class: 'kucuk tehlike', onclick: () => calistir(() => silOnayli('belgeler', b.id, baglanti(b.id) ? `Bu belge ${baglanti(b.id)} para hareketine bağlı; dosya silinir, hareketler kalır. Geri alınamaz. Devam?` : 'Dosya kalıcı olarak silinecek. Geri alınamaz. Devam?')) }, 'Sil'))]), { sayisal: [2] }))) : [kutu(el('span', { class: 'soluk' }, 'Arşivde belge yok.'))])];
+        el('div', { class: 'satir' }, btn('Görüntüle', () => calistir(() => belgeGoster(b.id)), 'kucuk ana'), btn('İndir', () => belgeIndir(b.id), 'kucuk'), el('button', { type: 'button', class: 'kucuk tehlike', onclick: () => calistir(() => silOnayli('belgeler', b.id, baglanti(b.id) ? `Bu belge ${baglanti(b.id)} para hareketine bağlı; dosya silinir, hareketler kalır. Geri alınamaz. Devam?` : 'Dosya kalıcı olarak silinecek. Geri alınamaz. Devam?')) }, 'Sil'))]), { sayisal: [2] }))) : [kutu(el('span', { class: 'soluk' }, 'Arşivde belge yok.'))])];
 }
 
 function ekstreBelgeBolumu(h, ym) {
@@ -3525,7 +3559,7 @@ function arsivAktarSayfasi() {
 const k0Basliklar = k => k?.tablo === 'bordro' ? ['Ay', 'Ad soyad', 'Asgari', 'Kim ödedi', 'Durum'] : k?.tablo === 'vergi_odemeleri' ? ['Tarih', 'Tür', 'Toplam', 'Kim ödedi', 'Durum'] : ['Tarih', 'Cari · kalem', 'Tutar', 'Kim ödedi', 'Durum'];
 
 const aramaGit = g => { butunYillarIste = true; if (g[0] === 'faturalar') { faturaFiltre = { durum: '', yon: '', ara: g[1], ay: '', odeme: '' }; menudenGit('faturalar'); } else menudenGit(...g); };
-const ekstrePdf = () => ({ oku: async b => bellegeAl(b.id, await belgeIcerigi(b)), bellekte: b => bellekDosya.has(b.id), ciz: O.pdfCiz, ac: id => calistir(() => belgeIndir(id)), genislik: Math.min(900, window.innerWidth - 40) });
+const ekstrePdf = () => ({ oku: async b => bellegeAl(b.id, await belgeIcerigi(b)), bellekte: b => bellekDosya.has(b.id), driveOkunur: !!goruntuAdresi(), ciz: O.pdfCiz, ac: id => calistir(() => belgeIndir(id)), genislik: Math.min(900, window.innerWidth - 40) });
 const SAYFA = { ekstre: (...a) => EU.sayfa({ ...santiyeCtx(), oranlar: rapor.oranlar, ekstrePdf: ekstrePdf() }, ...a), personel: () => PE.sayfa(yonetimCtx()), resmi: () => RU.sayfa(santiyeCtx()), silinenler: () => SI.sayfa(santiyeCtx()), postaOzet: () => PZ.sayfa(santiyeCtx()), odemeListesi: () => PU.odemeListesi(yonetimCtx()), borcYasi: () => PU.borcYasi(yonetimCtx()), patronRapor: () => PU.patronRapor(yonetimCtx()), firmalar: () => MU.firmalar(yonetimCtx()), kdv: () => MU.kdv(yonetimCtx()), malzeme: () => MU.malzeme(yonetimCtx()), ara: m => MU.arama({ ...yonetimCtx(), aramaGit }, m), santiyeler: () => SU.santiyeListesi(santiyeCtx()), santiye: santiyeAlani, cariler: cariListesi, ozet: () => SU.ozet(santiyeCtx()), sgk: () => SU.sgkDosyasi(santiyeCtx()), butce: () => YU.butce(yonetimCtx()), nakit: () => YU.nakit(yonetimCtx()), ayKapanis: () => YU.ayKapanis(yonetimCtx()), santiyeGunlugu: () => YU.gunluk(yonetimCtx()), icmal: () => YU.icmal(yonetimCtx()), mutabakat: () => YU.mutabakat(yonetimCtx()), santiyeFatura: () => SU.faturalar(santiyeCtx()), cari: cariSayfasi, yevmiye: () => DU.yevmiyeCizelgesi(defterCtx()), panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, faturalar, posta: () => (postaVar() ? PK.postaSayfasi(postaCtx()) : [el('h1', {}, 'Posta'), uyari('', `Posta kutusu ${VARSAYILAN_SIRKET} adresine bağlıdır; bu şirkette kullanılmaz.`)]), asistan, puantaj: puantajSayfasi, ortakGider: ortakGiderSayfasi, taseron: taseronSayfasi, bordro: bordroSayfasi, kumulatif: kumulatifSayfasi, cekler: cekSayfasi, daireler: daireSayfasi, vergi: vergiSayfasi,
   masraf: masrafSayfasi, tesellum: tesellumSayfasi, yapiDenetim: yapiDenetimSayfasi, sozlesmeler: sozlesmeSayfasi, ortaklik: ortaklikSayfasi, bankaDagitim: bankaDagitimSayfasi, faizDagilim: faizDagilimSayfasi, aylik: aylikSayfasi, arsivAktar: arsivAktarSayfasi };
 // Sol menü kategorilere ayrılır; yeni sayfa eklenince yalnız buraya bir satır eklenir

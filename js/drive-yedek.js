@@ -1,9 +1,27 @@
 /* Google Drive yedeği: saf yardımcılar. Yedeği kullanıcının kendi Google hesabındaki Apps Script alır (driveKodu); Supabase'de Google anahtarı tutulmaz.
    Betik supabase/functions/yedek'e bağlanır; o fonksiyon kayıtları yalnız okur. Sitede anahtarın kendisi değil özeti saklanır. */
 
-export const SURUM = 2;   // betik değişince artar; site, Google'daki betiğin eski kaldığını bundan anlar
+export const SURUM = 3;   // betik değişince artar; site, Google'daki betiğin eski kaldığını bundan anlar
 /* Yalnız Drive'da duran dosyanın adresi; dosya sitedeyse null */
 export const driveAdresi = b => (b?.depodan_silindi && /^[\w-]{10,100}$/.test(b.drive_id || '') ? `https://drive.google.com/file/d/${b.drive_id}/view` : null);
+
+/* Sayfa içinde gösterme (SURUM 3): betik web uygulaması olarak yayınlanınca site, yalnız Drive'da duran dosyayı ondan alır.
+   Site önce yedek fonksiyonundan 5 dakikalık imzalı bilet ister; betik imzayı kendi anahtarının özetiyle denetler. */
+export const goruntuAdresi = u => (typeof u === 'string' && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,200}\/exec$/.test(u.trim()) ? u.trim() : null);
+export const biletAdresi = (adres, bilet) => {
+  const a = goruntuAdresi(adres);
+  if (!a || !/^[\w-]{10,100}$/.test(bilet?.id || '') || !/^\d{10,14}$/.test(String(bilet?.son || '')) || !/^[0-9a-f]{64}$/.test(bilet?.imza || '')) return null;
+  return `${a}?id=${bilet.id}&son=${bilet.son}&imza=${bilet.imza}`;
+};
+/* Betiğin cevabı: { icerik: base64, tur, ad } veya { hata } */
+export function betikCevabi(j) {
+  if (!j || typeof j !== 'object') throw new Error('Drive\'dan anlaşılır cevap gelmedi.');
+  if (j.hata) throw new Error(`Drive: ${j.hata}`);
+  if (typeof j.icerik !== 'string') throw new Error('Drive\'dan dosya gelmedi.');
+  const ham = atob(j.icerik), v = new Uint8Array(ham.length);
+  for (let i = 0; i < ham.length; i++) v[i] = ham.charCodeAt(i);
+  return { buffer: v.buffer, tur: String(j.tur || ''), ad: String(j.ad || '') };
+}
 
 export const anahtarUret = (rastgele = crypto.getRandomValues(new Uint8Array(32))) => [...rastgele].map(x => x.toString(16).padStart(2, '0')).join('');
 
@@ -32,6 +50,35 @@ var SURUM = __SURUM__;
 var KLASOR = 'Muhasebe Yedek';
 var SURE = 270000;      // Google en çok 6 dakika çalıştırır; 4,5 dakikada durup kalanı sonraya bırakır
 var SAKLA_GUN = 30;     // günlük kayıt dosyaları; her ayın ilk yedeği hep kalır
+
+/* Sitenin "Görüntüle" düğmesi: yalnız bu klasördeki dosyayı, sitenin 5 dakikalık imzalı biletiyle verir.
+   Dağıt > Yeni dağıtım > Web uygulaması; "Şu kullanıcı olarak çalıştır: Ben", "Erişimi olanlar: Herkes". Adresi sitede Ayarlar'a yapıştırın. */
+function doGet(e) {
+  var p = (e && e.parameter) || {}, simdi = Date.now();
+  var cikti = function (o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); };
+  try {
+    if (!/^[\w-]{10,100}$/.test(p.id || '') || !/^\d{10,14}$/.test(p.son || '') || !/^[0-9a-f]{64}$/.test(p.imza || '')) return cikti({ hata: 'geçersiz istek' });
+    var son = Number(p.son);
+    if (son < simdi || son > simdi + 10 * 60000) return cikti({ hata: 'bağlantının süresi doldu, sayfayı yenileyin' });
+    var anahtar = ozet_(Utilities.newBlob(ANAHTAR).getBytes());
+    if (!esit_(onaltilik_(Utilities.computeHmacSha256Signature(p.id + '.' + p.son, anahtar)), p.imza)) return cikti({ hata: 'imza tutmadı' });
+    var kok = PropertiesService.getScriptProperties().getProperty('klasor'), d = DriveApp.getFileById(p.id);
+    if (!kok || d.isTrashed() || !icinde_(d, kok)) return cikti({ hata: 'dosya yedek klasöründe değil' });
+    if (d.getSize() > 25 * 1048576) return cikti({ hata: 'dosya çok büyük, indirin' });
+    return cikti({ icerik: Utilities.base64Encode(d.getBlob().getBytes()), tur: d.getMimeType(), ad: d.getName() });
+  } catch (err) { return cikti({ hata: 'dosya alınamadı' }); }
+}
+function onaltilik_(bayt) { return bayt.map(function (x) { return ((x + 256) % 256).toString(16).padStart(2, '0'); }).join(''); }
+function esit_(a, b) { if (a.length !== b.length) return false; var f = 0; for (var i = 0; i < a.length; i++) f |= a.charCodeAt(i) ^ b.charCodeAt(i); return f === 0; }
+function icinde_(d, kokId) {
+  var l = [d];
+  for (var n = 0; n < 6 && l.length; n++) {
+    var sonraki = [];
+    for (var i = 0; i < l.length; i++) { var u = l[i].getParents(); while (u.hasNext()) { var k = u.next(); if (k.getId() === kokId) return true; sonraki.push(k); } }
+    l = sonraki;
+  }
+  return false;
+}
 
 function kur() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'yedekle') ScriptApp.deleteTrigger(t); });
