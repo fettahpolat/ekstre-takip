@@ -30,7 +30,7 @@ async function kutuyaYaz(c, satir) {
   return k;
 }
 
-/* dosyalar: [{ad, mime, buffer, ek?}]; ek: mesajdan gelen ipuçları {metin, gonderen, mesaj_zamani, tarih_ipucu, tutar_ipucu, neden, mesaj_ozeti} */
+/* dosyalar: [{ad, mime, buffer, ek?, beklenen?}]; ek: mesajdan gelen ipuçları {metin, gonderen, mesaj_zamani, tarih_ipucu, tutar_ipucu, neden, mesaj_ozeti} */
 export async function dosyalariAl(c, dosyalar, yontem) {
   const sonuc = [];
   for (const d of dosyalar) {
@@ -44,16 +44,22 @@ export async function dosyalariAl(c, dosyalar, yontem) {
       else {
         const ozet = await B.ozet(d.buffer);
         const var_ = c.veri.belgeler.find(b => b.ozet === ozet);
-        const ek = d.ek?.mesaj_ozeti ? { taslak: { mesaj_ozeti: d.ek.mesaj_ozeti } } : {};
-        if (var_) satir = { ...taban, ...ek, durum: 'mukerrer', neden: `Aynı dosya daha önce geldi (${var_.ad}, ${(var_.olusturma || '').slice(0, 10)})`, belge_id: var_.id, ozet };
-        else {
+        const taslak = { ...(d.ek?.mesaj_ozeti ? { mesaj_ozeti: d.ek.mesaj_ozeti } : {}), ...(d.beklenen ? { beklenen: d.beklenen } : {}) };
+        if (var_) {
+          const bekliyor = c.veri.gelen_kutusu.some(g => g.belge_id === var_.id && g.durum === 'onay_bekliyor' && g.taslak?.ekstre);
+          if (!bekliyor) taslak.tekrar = true;
+          const ek = Object.keys(taslak).length ? { taslak } : {};
+          const neden = `Aynı dosya daha önce geldi (${var_.ad}, ${(var_.olusturma || '').slice(0, 10)})${bekliyor ? '; onayı aşağıda bekliyor' : ''}`;
+          satir = { ...taban, ...ek, durum: 'mukerrer', neden, belge_id: var_.id, ozet };
+        } else {
           const { belge } = await belgeKaydet(c, d, { tarih: d.ek?.tarih_ipucu });
+          const ek = Object.keys(taslak).length ? { taslak } : {};
           satir = { ...taban, ...ek, durum: 'onay_bekliyor', neden: d.ek?.neden || null, belge_id: belge.id, ozet };
         }
       }
     } catch (e) { satir = { ...taban, durum: 'islenemedi', neden: 'Kaydedilemedi: ' + e.message }; }
     const k = await kutuyaYaz(c, satir);
-    sonuc.push({ ad: d.ad, durum: k.durum, neden: k.neden, belge_id: k.belge_id || null });
+    sonuc.push({ ad: d.ad, durum: k.durum, neden: k.neden, belge_id: k.belge_id || null, tekrar: !!k.taslak?.tekrar });
   }
   return sonuc;
 }
@@ -167,7 +173,7 @@ export async function excelAktar(c, onizleme, dekontlar = []) {
 /* Gelen kutusu satırından para hareketi formu için başlangıç değerleri (hiçbiri kendiliğinden kaydedilmez) */
 export function hareketOnDegeri(satir, bugun) {
   const t = satir.taslak || {};
-  const hareketTaslagi = t.mesaj_ozeti || t.oneri || t.okuma || t.okuma_hata ? {} : t;   // Excel satırında taslak hareketin kendisidir
+  const hareketTaslagi = t.mesaj_ozeti || t.oneri || t.okuma || t.okuma_hata || t.tekrar || t.beklenen ? {} : t;   // Excel satırında taslak hareketin kendisidir
   const oneri = Object.fromEntries(Object.entries(t.oneri || {}).filter(([, v]) => v !== null && v !== undefined));   // okunamayan alan boş kalır
   return { tarih: satir.tarih_ipucu || bugun, tutar: satir.tutar_ipucu ?? null, aciklama: satir.metin ? String(satir.metin).slice(0, 300) : null, belge_id: satir.belge_id || null, yontem: satir.yontem, ...hareketTaslagi, ...oneri };
 }

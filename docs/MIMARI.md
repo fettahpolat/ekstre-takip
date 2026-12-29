@@ -61,6 +61,10 @@ Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkı�
 
 **Google Drive eşitlemesi (030):** sitedeki kayıt asıldır, Drive tek yönlü kopyadır. `js/drive-yedek.js` kullanıcının kendi Google hesabında çalışan Apps Script'i üretir; betik saatte bir `supabase/functions/yedek`'ten okur. Google anahtarı Supabase'de tutulmaz; `ayarlar.drive_yedek` yalnız betik anahtarının SHA-256 özetini taşır. `yedek_izleri` değişen tablo yoksa indirmeyi atlatır. Fonksiyondaki `TABLOLAR`, `js/store.js` ile aynı olmalıdır (`tests/drive-yedek.test.mjs`); yeni tablo eklenince fonksiyon yeniden yüklenir. Betik değişirse kullanıcı kodu yeniden yapıştırmalıdır.
 
+**Orijinal ekstre:** `js/ekstre-pdf.js` kart ve döneme bağlı PDF'i Kart ekstreleri sayfasında gösterir: sitedeyse pdf.js ile çizer, yalnız Drive'daysa Drive önizlemesini çerçevede açar.
+
+**Ekstrenin yeniden yüklenmesi:** `js/ekstre-fark.js` (saf) okunan ekstreyi kayıtlı olanla karşılaştırır. Aynı dosya `gelen_kutusu`'na `mukerrer` + `taslak.tekrar` ile düşer ve yeniden okunur; fark ve eksik yoksa kendiliğinden kapanır (ikinci dosya saklanmaz), varsa onaya düşer. Okunamayan alan, anlaşılamayan satır ve yeri olmayan başlık `gelistirme_istekleri`'ne yazılır (uzun numaralar maskeli, başlığın değeri yazılmaz).
+
 **Dosyalar yalnız Drive'da (031):** `belgeler.depodan_silindi` doluysa dosya depoda yoktur, `drive_id` yerini gösterir. Dosya içeriği okuyan kod `ui.js` `belgeIcerigi`'ni, açan kod `belgeIndir`'i kullanır; `S.dosyaOku(b.yol)` doğrudan çağrılmaz. Silmeyi yalnız `yedek` fonksiyonunun `temizle` işlemi yapar: ayar (`dosya_yeri`) açık, Drive'daki kopyanın SHA-256'sı `belgeler.ozet` ile aynı, doğrulama daha önceki bir çalışmadan (en az 5 dakika), dosya o çalışmada Drive'da görülmüş ve Aktarım'da okunmadan beklemiyor olmalıdır. Betik değişince `js/drive-yedek.js` `SURUM` artırılır.
 
 ## Ödeme listesi

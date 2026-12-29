@@ -8,6 +8,7 @@ Germba İnşaat'ın ön muhasebe sitesi. Statik site (derleme yok) + Supabase. A
 3. `.claude/skills/germba-muhasebe/SKILL.md`: Germba'nın muhasebe mantığı (cari, yevmiye, asgari, virman, gayri resmi).
 4. Yayından önce `.claude/skills/yayin-kontrol/SKILL.md`; yıllık resmi rakamlar için `.claude/skills/mevzuat-guncelleme/SKILL.md`.
 5. Ay sonu ve mutabakat işinde `.claude/skills/ay-kapanisi/SKILL.md`; taşeron hakedişi ve ödemesinde `.claude/skills/hakedis-kontrol/SKILL.md`.
+6. Canlı `gelistirme_istekleri` tablosundaki açık kayıtlar (site, okuyamadığı ekstre bilgisini buraya yazar): eksikleri tamamla, biten kaydı `yapildi` yap.
 
 ## Kurallar
 - Her çalışmanın sonunda `docs/ISLEM_GUNLUGU.md`'nin en üstüne kayıt ekle (tarih, istek, yapılanlar, dosyalar, doğrulama, açık işler); gerekiyorsa skill dosyasını güncelle.
