@@ -6,6 +6,17 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-29 · Dosyalar yalnız Google Drive'da (031)
+**İstek:** PDF ve resimler Supabase'de durmasın, yalnız Drive'da dursun. (OneDrive da konuşuldu; Drive kurulu olduğu için seçilmedi. Tek kopya kalacağı kullanıcıya söylendi, kararı yalnız Drive.)
+**Yapılanlar:**
+- **Ayar:** Ayarlar > Google Drive eşitlemesi > "Yalnız Drive'da sakla". Varsayılan kapalıdır; silmeyi kullanıcı bu düğmeyle başlatır.
+- **Güvenli silme:** Drive'daki kopyanın içerik özeti belgeninkiyle aynı değilse, doğrulama üstünden yaklaşık bir gün geçmediyse veya dosya Aktarım'da bekliyorsa siteden silinmez. Satır önce işaretlenir, dosya sonra silinir.
+- **Site:** Drive'daki dosya "İndir" ile Drive'da açılır. Tam yedek, yalnız Drive'daki dosyaları içermez ve bunu sorar. Drive'da kaybolan dosya her eşitlemede hata olarak bildirilir.
+- **Hata düzeltmesi:** kurulum kodu hazırlandıktan sonra Ayarlar'a dönülünce sayfa açılmıyordu.
+**Dosyalar:** `js/drive-yedek.js`, `js/ui.js`, `js/store.js`, `js/sirket.js`, `supabase/functions/yedek/index.ts`, `supabase/migrations/031_yalniz_drive.sql`, `tests/drive-yedek.test.mjs`, `tests/rls_031_test.sql`, `KURULUM.md`, `docs/MIMARI.md`.
+**Doğrulama:** `npm test` 331/331; `rls_031_test.sql` yerel PostgreSQL 16'da geçti; Ayarlar ekranı 390 px'te denendi. Gerçek Drive ile denenmedi.
+**Açık işler:** 031 ve `yedek` canlıya yüklenmeli, site yayınlanmalı; kullanıcı yeni kodu yapıştırıp ayarı açmalı; ertesi gün silinen ve duran dosya sayısı denetlenmeli.
+
 ## 2026-12-28 · Google Drive eşitlemesi (030)
 **İstek:** Siteye eklenen her şey ve yedekler Google Drive'da da olsun; ekleme, değişiklik ve silme oraya yansısın. Google E-Tablo'lu bir sistem de olabilir, hangisi iyiyse o yapılsın.
 **Karar:** Asıl kayıt sitede kalır (kuruş hesabı, tekillik, kapanmış ay koruması, silinenleri geri alma orada). Drive tek yönlü kopyadır; E-Tablo okunur görünüm verir. E-Tablo asıl kayıt yapılmaz, iki yönlü eşitleme yapılmaz.

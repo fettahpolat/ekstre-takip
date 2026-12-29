@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Supabase Edge Function adı: yedek ("Verify JWT" kapalı; kendi anahtarını denetler)
-// Kullanıcının Google hesabındaki betik (js/drive-yedek.js) çağırır. Kayıtları ve arşivi yalnız okur; tek yazdığı, son yedeğin tarihidir.
+// Kullanıcının Google hesabındaki betik (js/drive-yedek.js) çağırır. Kayıtları okur; son yedeğin tarihini ve dosyanın Drive'daki yerini yazar.
+// Dosya siler: yalnız kullanıcı sitede "yalnız Drive'da sakla"yı açtıysa ve Drive'daki kopyanın içeriği en az bir gün önce doğrulandıysa (temizle).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const env = (a) => Deno.env.get(a) || '';
@@ -25,9 +26,10 @@ Deno.serve(async (istek) => {
     if (!kayitli || (await ozet(anahtar)) !== kayitli) return cevap({ hata: 'yetkisiz' }, 401);
 
     const g = await istek.json().catch(() => ({}));
+    const yalnizDrive = async () => al(await db.from('ayarlar').select('deger').eq('user_id', sahip).eq('anahtar', 'dosya_yeri').limit(1))[0]?.deger?.yalniz_drive === true;
     if (g.islem === 'plan') {
       const izler = al(await db.rpc('yedek_izleri', { sahip_id: sahip, tablolar: [...TABLOLAR, ...EK] }));
-      return cevap({ tablolar: TABLOLAR.filter((t) => izler[t]), ek: EK.filter((t) => izler[t]), izler });
+      return cevap({ tablolar: TABLOLAR.filter((t) => izler[t]), ek: EK.filter((t) => izler[t]), izler, yalniz_drive: await yalnizDrive() });
     }
     if (g.islem === 'tablo') {
       if (!TABLOLAR.includes(g.ad) && !EK.includes(g.ad)) return cevap({ hata: 'bilinmeyen tablo' }, 400);
@@ -50,9 +52,35 @@ Deno.serve(async (istek) => {
       const l = al(await db.storage.from('belgeler').createSignedUrls(yollar, 600));
       return cevap({ adresler: Object.fromEntries(l.filter((x) => x.signedUrl && !x.error).map((x) => [x.path, x.signedUrl])) });
     }
+    if (g.islem === 'drivede') {   // betik, Drive'daki kopyanın içerik özetini bildirir; belgenin kendi özetiyle tutarsa yeri yazılır
+      const l = Array.isArray(g.dosyalar) ? g.dosyalar : [];
+      if (!l.length || l.length > 50 || l.some((x) => kotuYol(x?.yol) || !/^[\w-]{10,100}$/.test(x.drive_id) || !/^[0-9a-f]{64}$/.test(x.ozet))) return cevap({ hata: 'geçersiz dosya' }, 400);
+      const uyusmayan = [];
+      for (const x of l) {
+        const r = al(await db.from('belgeler').update({ drive_id: x.drive_id, drive_tarihi: new Date().toISOString() }).eq('user_id', sahip).eq('yol', x.yol).eq('ozet', x.ozet).select('id'));
+        if (!r.length) uyusmayan.push(x.yol);
+      }
+      return cevap({ uyusmayan });
+    }
+    if (g.islem === 'temizle') {   // yollar: betiğin şu anda Drive'da gördüğü dosyalar
+      const goren = new Set((Array.isArray(g.yollar) ? g.yollar : []).filter((y) => !kotuYol(y)));
+      if (!goren.size || !(await yalnizDrive())) return cevap({ silinen: 0 });
+      const once = new Date(Date.now() - 20 * 3600e3).toISOString();
+      const adaylar = al(await db.from('belgeler').select('id, yol').eq('user_id', sahip).lt('drive_tarihi', once).is('depodan_silindi', null).limit(500)).filter((b) => goren.has(b.yol)).slice(0, 100);
+      // Aktarım'da bekleyen dosya sitede okunacağı için kalır
+      const bekleyen = new Set(adaylar.length ? al(await db.from('gelen_kutusu').select('belge_id').eq('user_id', sahip).eq('durum', 'onay_bekliyor').in('belge_id', adaylar.map((b) => b.id))).map((k) => k.belge_id) : []);
+      let silinen = 0;
+      for (const b of adaylar.filter((x) => !bekleyen.has(x.id))) {   // önce satır işaretlenir: yarıda kalırsa dosya fazladan durur, kaybolmaz
+        al(await db.from('belgeler').update({ depodan_silindi: new Date().toISOString() }).eq('user_id', sahip).eq('id', b.id));
+        const r = await db.storage.from('belgeler').remove([b.yol]);
+        if (r.error) { al(await db.from('belgeler').update({ depodan_silindi: null }).eq('user_id', sahip).eq('id', b.id)); throw new Error(r.error.message); }
+        silinen++;
+      }
+      return cevap({ silinen });
+    }
     if (g.islem === 'bitti') {
       const tarih = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
-      const durum = { tarih, kayit: sayi(g.kayit), dosya: sayi(g.dosya), toplam: sayi(g.toplam), eksik: sayi(g.eksik), kalan: sayi(g.kalan) };
+      const durum = { tarih, kayit: sayi(g.kayit), dosya: sayi(g.dosya), toplam: sayi(g.toplam), eksik: sayi(g.eksik), kalan: sayi(g.kalan), surum: sayi(g.surum) };
       const satir = [{ user_id: sahip, anahtar: 'drive_yedek_durum', deger: durum }];
       if (!durum.eksik && !durum.kalan) satir.push({ user_id: sahip, anahtar: 'son_yedek', deger: { tarih, tam: true, yer: 'drive' } });
       al(await db.from('ayarlar').upsert(satir, { onConflict: 'user_id,anahtar' }));

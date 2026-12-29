@@ -61,6 +61,8 @@ Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkı�
 
 **Google Drive eşitlemesi (030):** sitedeki kayıt asıldır, Drive tek yönlü kopyadır. `js/drive-yedek.js` kullanıcının kendi Google hesabında çalışan Apps Script'i üretir; betik saatte bir `supabase/functions/yedek`'ten okur. Google anahtarı Supabase'de tutulmaz; `ayarlar.drive_yedek` yalnız betik anahtarının SHA-256 özetini taşır. `yedek_izleri` değişen tablo yoksa indirmeyi atlatır. Fonksiyondaki `TABLOLAR`, `js/store.js` ile aynı olmalıdır (`tests/drive-yedek.test.mjs`); yeni tablo eklenince fonksiyon yeniden yüklenir. Betik değişirse kullanıcı kodu yeniden yapıştırmalıdır.
 
+**Dosyalar yalnız Drive'da (031):** `belgeler.depodan_silindi` doluysa dosya depoda yoktur, `drive_id` yerini gösterir. Dosya içeriği okuyan kod `ui.js` `belgeIcerigi`'ni, açan kod `belgeIndir`'i kullanır; `S.dosyaOku(b.yol)` doğrudan çağrılmaz. Silmeyi yalnız `yedek` fonksiyonunun `temizle` işlemi yapar: ayar (`dosya_yeri`) açık, Drive'daki kopyanın SHA-256'sı `belgeler.ozet` ile aynı, doğrulama en az 20 saatlik, dosya o çalışmada Drive'da görülmüş ve Aktarım'da beklemiyor olmalıdır. Betik değişince `js/drive-yedek.js` `SURUM` artırılır.
+
 ## Ödeme listesi
 `js/odeme-listesi.js` (saf): `dagit`, `listeDurumu`. Listeler `ayarlar` içinde `odeme_listeleri` (en yeni başta, 52 liste). Ödeme kaydı üretmez; ödenen, cari hareketlerinden okunur.
 

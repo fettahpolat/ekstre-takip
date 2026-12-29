@@ -192,6 +192,15 @@ Panelde **Puantaj ve yemek** sayfası. İşçileri bir kez eklersiniz (ad, kateg
 1. Supabase > **SQL Editor**: `supabase/migrations/009_puantaj_yemek.sql` (008'den sonra). Yalnız yeni tablo ekler.
 2. **asistan** fonksiyonunu `supabase/functions/asistan/index.ts` ile güncelleyin (sabah denetimine yemek hatırlatması eklendi). Güncellenmezse hatırlatma yalnız panelde görünür.
 
+### Dosyalar yalnız Google Drive'da (031)
+PDF ve resimler istenirse yalnız Drive'da durur; kayıtlar (cari, fatura, ekstre) her zaman sitededir.
+1. Supabase > **SQL Editor**: `supabase/migrations/031_yalniz_drive.sql` (030'dan sonra). Dosya veya kayıt silmez.
+2. `yedek` fonksiyonunu `supabase/functions/yedek/index.ts` ile güncelleyin.
+3. **Ayarlar > Google Drive eşitlemesi > Kodu yenile**; yeni kodu Google'daki aynı projeye yapıştırıp `yedekle`yi çalıştırın.
+4. Aynı bölümde **Yalnız Drive'da sakla**'ya basın.
+
+Dosya siteden ancak Drive'daki kopyanın içeriği birebir doğrulandıktan yaklaşık bir gün sonra silinir. Aktarım'da onay bekleyen dosya, işlenene kadar sitede kalır. Sonra **İndir** düğmesi dosyayı Drive'da açar; o cihazda aynı Google hesabı açık olmalıdır. Drive'da silinen dosyanın başka kopyası yoktur, 30 gün içinde çöp kutusundan geri alınmalıdır.
+
 ### Google Drive eşitlemesi (030)
 Sitedeki bütün kayıtlar ve dosyalar saatte bir kendi Google Drive'ınıza gider. Asıl kayıt sitededir; Drive'da yapılan değişiklik siteye gelmez.
 1. Supabase > **SQL Editor**: `supabase/migrations/030_drive_yedek.sql` (029'dan sonra). Veriye dokunmaz.
