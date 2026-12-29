@@ -208,7 +208,7 @@ function dosyalar_(kok, silinenler, belgeler, bas) {
   return { yeni: yeni, toplam: toplam, eksik: eksik, kalan: kalan + y.kalan, tasinan: tasinan, silinen: y.silinen };
 }
 
-/* Drive'daki kopyanın içeriği sitedeki özetle karşılaştırılıp yeri bildirilir. Sitede "yalnız Drive'da sakla" açıksa, doğrulanalı bir gün geçen dosya siteden kaldırılır. */
+/* Drive'daki kopyanın içeriği sitedeki özetle karşılaştırılıp yeri bildirilir. Sitede "yalnız Drive'da sakla" açıksa, daha önceki bir çalışmada doğrulanmış dosya siteden kaldırılır. */
 function yerBildir_(belgeler, dosya, eksik, bas) {
   var liste = [], gorulen = [], kalan = 0, silinen = 0, ad = {};
   for (var i = 0; i < belgeler.length; i++) {

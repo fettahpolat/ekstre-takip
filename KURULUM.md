@@ -199,7 +199,7 @@ PDF ve resimler istenirse yalnız Drive'da durur; kayıtlar (cari, fatura, ekstr
 3. **Ayarlar > Google Drive eşitlemesi > Kodu yenile**; yeni kodu Google'daki aynı projeye yapıştırıp `yedekle`yi çalıştırın.
 4. Aynı bölümde **Yalnız Drive'da sakla**'ya basın.
 
-Dosya siteden ancak Drive'daki kopyanın içeriği birebir doğrulandıktan yaklaşık bir gün sonra silinir. Aktarım'da henüz okunmamış dosya, okunana kadar sitede kalır; okunmuş olan onay beklese de kalkar ("Metni göster" çalışmaz, "İndir" Drive'da açar). Sonra **İndir** düğmesi dosyayı Drive'da açar; o cihazda aynı Google hesabı açık olmalıdır. Drive'da silinen dosyanın başka kopyası yoktur, 30 gün içinde çöp kutusundan geri alınmalıdır.
+Dosya siteden ancak Drive'daki kopyanın içeriği birebir doğrulandıktan sonraki saatlik çalışmada, Drive'da yeniden görülünce silinir. Aktarım'da henüz okunmamış dosya, okunana kadar sitede kalır; okunmuş olan onay beklese de kalkar ("Metni göster" çalışmaz, "İndir" Drive'da açar). Sonra **İndir** düğmesi dosyayı Drive'da açar; o cihazda aynı Google hesabı açık olmalıdır. Drive'da silinen dosyanın başka kopyası yoktur, 30 gün içinde çöp kutusundan geri alınmalıdır.
 
 ### Google Drive eşitlemesi (030)
 Sitedeki bütün kayıtlar ve dosyalar saatte bir kendi Google Drive'ınıza gider. Asıl kayıt sitededir; Drive'da yapılan değişiklik siteye gelmez.

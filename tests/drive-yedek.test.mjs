@@ -102,7 +102,7 @@ test('bağlantıyla yarım inen dosya ikinci yoldan eksiksiz gelir', async () =>
   assert.equal(k.tablolar.ayarlar.find(x => x.anahtar === 'son_yedek').deger.yer, 'drive');
 });
 const gunGecti = k => { for (const b of k.tablolar.belgeler) if (b.drive_tarihi) b.drive_tarihi = new Date(Date.now() - 2 * 864e5).toISOString(); };
-test('dosya siteden yalnız ayar açıksa, içeriği doğrulandıysa ve bir gün geçtiyse silinir', async () => {
+test('dosya siteden yalnız ayar açıksa, içeriği önceki çalışmada doğrulandıysa silinir', async () => {
   const [t, depo] = ornek(); const k = await kur(t, depo); await k.g.yedekle();
   assert.ok(t.belgeler.every(b => b.drive_id && b.drive_tarihi && !b.depodan_silindi));
   gunGecti(k); await k.g.yedekle(); assert.equal(depo.size, 2);   // ayar kapalı

@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Supabase Edge Function adı: yedek ("Verify JWT" kapalı; kendi anahtarını denetler)
 // Kullanıcının Google hesabındaki betik (js/drive-yedek.js) çağırır. Kayıtları okur; son yedeğin tarihini ve dosyanın Drive'daki yerini yazar.
-// Dosya siler: yalnız kullanıcı sitede "yalnız Drive'da sakla"yı açtıysa ve Drive'daki kopyanın içeriği en az bir gün önce doğrulandıysa (temizle).
+// Dosya siler: yalnız kullanıcı sitede "yalnız Drive'da sakla"yı açtıysa ve Drive'daki kopyanın içeriği daha önceki bir çalışmada doğrulandıysa (temizle).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const env = (a) => Deno.env.get(a) || '';
@@ -65,7 +65,7 @@ Deno.serve(async (istek) => {
     if (g.islem === 'temizle') {   // yollar: betiğin şu anda Drive'da gördüğü dosyalar
       const goren = new Set((Array.isArray(g.yollar) ? g.yollar : []).filter((y) => !kotuYol(y)));
       if (!goren.size || !(await yalnizDrive())) return cevap({ silinen: 0 });
-      const once = new Date(Date.now() - 20 * 3600e3).toISOString();
+      const once = new Date(Date.now() - 5 * 60e3).toISOString();   // aynı çalışmada doğrulanan silinmez, sonrakinde Drive'da yeniden görülünce silinir
       const adaylar = al(await db.from('belgeler').select('id, yol').eq('user_id', sahip).lt('drive_tarihi', once).is('depodan_silindi', null).limit(500)).filter((b) => goren.has(b.yol)).slice(0, 100);
       // Aktarım'da bekleyen ve henüz okunmamış dosya sitede okunacağı için kalır; okunmuşsa önerisi kayıtlıdır, kalkabilir
       const bekleyen = new Set(adaylar.length ? al(await db.from('gelen_kutusu').select('belge_id, taslak').eq('user_id', sahip).eq('durum', 'onay_bekliyor').in('belge_id', adaylar.map((b) => b.id))).filter((k) => !(k.taslak?.oneri || k.taslak?.ekstre || k.taslak?.durum_listesi)).map((k) => k.belge_id) : []);
