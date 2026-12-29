@@ -3,10 +3,10 @@
    yazdırır, çıktıyı okur, testten geçirir ve birleştirir. Yerel modelin çıktısı doğrudan depoya yazılmaz; önerisi bir dosyaya düşer.
 
    Kullanım (Ollama açıkken, kullanıcının bilgisayarında):
-     node tools/yerel-model.mjs --gorev gorev.md [--dosya js/a.js --dosya tests/a.test.mjs] [--model qwen3.5:4b] [--cikti cevap.md]
+     node tools/yerel-model.mjs --gorev gorev.md [--dosya js/a.js --dosya tests/a.test.mjs] [--model qwen3-coder:30b] [--cikti cevap.md]
      node tools/yerel-model.mjs --antigravity --gorev gorev.md ...   # önce Antigravity (agy), kotası biterse veya cevap vermezse Ollama
      node tools/yerel-model.mjs --liste            # kurulu modelleri gösterir
-   Ortam: OLLAMA_HOST (varsayılan http://127.0.0.1:11434), YEREL_MODEL (varsayılan model); AGY_YOLU (agy bulunamazsa tam yolu), AGY_MODEL, AGY_SURE (saniye, varsayılan 300).
+   Ortam: OLLAMA_HOST (varsayılan http://127.0.0.1:11434), YEREL_MODEL (verilmezse kurulu modellerden seçilir); AGY_YOLU (agy bulunamazsa tam yolu), AGY_MODEL, AGY_SURE (saniye, varsayılan 300).
    Antigravity yalnız kendi resmî komutuyla (agy -p) çağrılır; oturum bilgisi okunmaz, izin sorularını atlayan seçenek verilmez. */
 import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
@@ -16,7 +16,7 @@ process.on('uncaughtException', e => { console.error('[yerel-model] ' + e.messag
 
 const arg = process.argv.slice(2), al = ad => { const l = []; arg.forEach((a, i) => { if (a === ad && arg[i + 1]) l.push(arg[i + 1]); }); return l; };
 const HOST = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replace(/\/+$/, '').replace(/^(?!https?:)/, 'http://');
-const model = al('--model')[0] || process.env.YEREL_MODEL || 'qwen3.5:4b';
+const TERCIH = ['qwen3-coder:30b', 'qwen3.8:27b-mlx', 'qwen3.5:4b'];   // model verilmezse kurulu olan ilki; hiçbiri yoksa gömme (embedding) dışındaki ilk model
 
 // Yerel modele her görevde verilen proje kuralları (CLAUDE.md'nin özü)
 const KURALLAR = `Sen Germba İnşaat'ın ön muhasebe sitesi (ekstre-takip) için kod yazan bir yardımcısın. Kurallar:
@@ -40,6 +40,14 @@ async function istek(yol, govde) {
   return j;
 }
 
+async function modelSec() {
+  const verilen = al('--model')[0] || process.env.YEREL_MODEL;
+  if (verilen) return verilen;
+  const kurulu = ((await istek('/api/tags')).models || []).map(m => m.name), sec = TERCIH.find(m => kurulu.includes(m)) || kurulu.find(m => !/embed/i.test(m));
+  if (!sec) throw new Error('Ollama\'da kullanılabilir model yok. Kurmak için: ollama pull ' + TERCIH[0]);
+  return sec;
+}
+
 if (arg.includes('--liste')) {
   const j = await istek('/api/tags');
   for (const m of j.models || []) console.log(`${m.name}\t${(m.size / 1e9).toFixed(1)} GB`);
@@ -60,12 +68,14 @@ const gecen = () => ((Date.now() - bas) / 1000).toFixed(0);
 
 // Antigravity: boş bir klasörde çalışır, depoyu görmez; yalnız görevde verilen dosyaları metin olarak alır
 const KOTA = /quota|rate.?limit|resource.?exhausted|too many requests|\b429\b/i, BEKLEME = join(tmpdir(), 'agy-kota-bitti'), BEKLEME_MS = 30 * 60e3;
+// agy hata çıktısına kendi günlüğünü de yazar ("I1229 12:23:04 ... quotaProject="); kota yalnız günlük dışındaki satırlarda aranır
+const gunluksuz = m => m.split('\n').filter(s => !/^(ERROR: logging before \S+ )?[IWEF]\d{4} \d\d:/.test(s)).join('\n').trim();
 function agyCalistir(soru) {
   const sure = (Number(process.env.AGY_SURE) || 300) * 1000, klasor = mkdtempSync(join(tmpdir(), 'agy-'));
   return new Promise(bitir => {
     const c = spawn(process.env.AGY_YOLU || 'agy', ['-p', soru, ...(process.env.AGY_MODEL ? ['--model', process.env.AGY_MODEL] : [])], { cwd: klasor, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true });
     let metin = '', hata = '', son = false;
-    const kapat = (neden) => { if (son) return; son = true; clearTimeout(z); try { rmSync(klasor, { recursive: true, force: true }); } catch { /* geçici klasör */ } bitir({ metin: metin.trim(), hata, neden }); };
+    const kapat = (neden) => { if (son) return; son = true; clearTimeout(z); try { rmSync(klasor, { recursive: true, force: true }); } catch { /* geçici klasör */ } bitir({ metin: metin.trim(), hata: gunluksuz(hata), neden }); };
     const z = setTimeout(() => { // agy bazen cevap vermeden takılıyor: alt süreçleriyle kapatılır
       if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(c.pid), '/t', '/f']); else try { process.kill(-c.pid, 'SIGKILL'); } catch { /* bitmiş */ }
       kapat(`${sure / 1000} saniyede bitmedi`);
@@ -86,10 +96,11 @@ if (arg.includes('--antigravity')) {
     if (kota) { writeFileSync(BEKLEME, ''); neden = 'kotası bitti'; }
     else neden = r.neden || (r.metin ? '' : 'boş cevap verdi');
     if (!neden) { yaz(r.metin, `Antigravity: ${gecen()} sn`); process.exit(0); }
-    if (!kota && r.hata.trim()) neden += ': ' + r.hata.trim().slice(-300);
+    if (!kota && r.hata) neden += ': ' + r.hata.slice(-300);
   }
   console.error(`[yerel-model] Antigravity kullanılamadı (${neden}); yerel modelle devam ediliyor.`);
 }
+const model = await modelSec();
 // think:false — düşünen modeller (qwen3 vb.) uzun iç düşünce yazmasın; YEREL_DUSUN=1 ile açılır
 const j = await istek('/api/chat', { model, stream: false, think: process.env.YEREL_DUSUN === '1', options: { temperature: 0.2, num_ctx: Number(process.env.YEREL_BAGLAM || 16384) },
   messages: [{ role: 'system', content: KURALLAR }, { role: 'user', content: kullanici }] });
