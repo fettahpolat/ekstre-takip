@@ -21,3 +21,7 @@ sed -e "s#npm:@supabase/supabase-js@2#/tmp/posta/sb3.mjs#; s#npm:imapflow@2#/tmp
     <depo>/supabase/functions/posta/index.ts > fn.mjs
 node kutu-fntest.mjs   # "HEPSİ GEÇTİ": tarama (Sent, cc, filtre etiketi, satır içi resim), getir (temizlenmiş HTML), ek ve tehlikeli ek, kaynak, bayrak, gönder (Bcc yalnız zarfta, Sent'e ekleme), ilet, taslaktan gönder, planlı gönderim, hata iletileri
 ```
+
+## Büyük posta (10 MB üstü)
+Yukarıdaki `fn.mjs` ile aynı derleme; ek olarak `cp <depo>/js/posta-parca.js /tmp/posta/parca.mjs` ve `buyuk-fntest.mjs`.
+`node buyuk-fntest.mjs`: 25 MB postanın atlanmadan alınması, 18 MB ekin akarak inmesi, belgenin posta sunucusundan okunması, taslak eki klasörü, 34 MB gönderim, çöpteki tek kopyanın korunması, zamanlayıcıya hemen cevap.

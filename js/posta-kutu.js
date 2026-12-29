@@ -298,14 +298,16 @@ export function htmldenDuzMetin(html = '') {
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 /* Gönderim öncesi denetim: alıcı, adres biçimi, boyut; "ek" deyip eki unutmak (Gmail gibi uyarır) */
-export const ENCOK_GONDERIM = 20 * 1024 * 1024;
+export const ENCOK_GONDERIM = 35 * 1024 * 1024;   // posta sunucusu tek postada 50 MB kabul eder; ek postada yaklaşık üçte bir büyür
+export const ALICI_SINIRI = 17 * 1024 * 1024;     // Gmail gibi alıcılar 25 MB'tan (kodlanmış) büyük postayı geri çevirir
 export function gonderimDenetle(t = {}, ekBoyutu = 0) {
   const hatalar = [], uyarilar = [];
   const hepsi = ['kime', 'cc', 'bcc'].flatMap(k => adresCoz(t[k]).map(a => ({ ...a, alan: k })));
   if (!hepsi.length) hatalar.push('En az bir alıcı yazın.');
   for (const a of hepsi.filter(a => a.gecersiz)) hatalar.push(`"${a.adres}" geçerli bir e-posta adresi değil.`);
   if (hepsi.length > 100) hatalar.push('Bir postada en çok 100 alıcı olabilir.');
-  if (ekBoyutu > ENCOK_GONDERIM) hatalar.push(`Ekler toplam ${Math.round(ekBoyutu / 1048576)} MB; en çok 20 MB gönderilebilir.`);
+  if (ekBoyutu > ENCOK_GONDERIM) hatalar.push(`Ekler toplam ${Math.round(ekBoyutu / 1048576)} MB; tek postada en çok 35 MB gönderilebilir.`);
+  else if (ekBoyutu > ALICI_SINIRI) uyarilar.push(`Ekler toplam ${Math.round(ekBoyutu / 1048576)} MB. Bazı alıcıların posta sunucusu (Gmail gibi) bu kadar büyük postayı geri çevirebilir.`);
   if (!String(t.konu || '').trim()) uyarilar.push('Konu boş.');
   const yazi = sade(htmldenDuzMetin(String(t.html || '').split('class="alinti"')[0]));
   if (!ekBoyutu && !t.iletilen_id && /\b(ekte|ekteki|ekli|ek olarak|ekde|ekinde|attached|attachment)\b/.test(yazi)) uyarilar.push('Yazıda "ekte" geçiyor ama ek eklenmemiş.');

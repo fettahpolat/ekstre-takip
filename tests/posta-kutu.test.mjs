@@ -123,7 +123,7 @@ test('yanıt, tümünü yanıtla ve iletme taslağı', () => {
 test('gönderim denetimi: alıcı, geçersiz adres, boyut, ek unutma uyarısı', () => {
   assert.deepEqual(K.gonderimDenetle({ kime: '' }).hatalar, ['En az bir alıcı yazın.']);
   assert.match(K.gonderimDenetle({ kime: 'ali@', konu: 'x' }).hatalar[0], /geçerli bir e-posta/);
-  assert.match(K.gonderimDenetle({ kime: 'a@b.com', konu: 'x' }, 25 * 1048576).hatalar[0], /20 MB/);
+  assert.match(K.gonderimDenetle({ kime: 'a@b.com', konu: 'x' }, 40 * 1048576).hatalar[0], /35 MB/);
   const d = K.gonderimDenetle({ kime: 'a@b.com', html: 'Ekteki faturayı inceleyin<div class="alinti">eski ek</div>' });
   assert.deepEqual(d.uyarilar, ['Konu boş.', 'Yazıda "ekte" geçiyor ama ek eklenmemiş.']);
   assert.equal(K.gonderimDenetle({ kime: 'a@b.com', konu: 'x', html: 'Ekteki fatura' }, 1000).uyarilar.length, 0);

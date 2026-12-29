@@ -13,6 +13,12 @@ const EK = ['sohbet_mesajlari', 'islem_gunlugu'];   // geri yüklenmez, yalnız 
 
 const ozet = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const cevap = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const postaYolu = (y) => /^[^/]+\/posta\/\d{4}\/\d{2}\/[^/]+$/.test(String(y || ''));   // js/posta-parca.js ile aynı
+async function postadan(yol) {   // posta fonksiyonu eki posta sunucusundan getirir ve özetini denetler
+  const r = await fetch(`${env('SUPABASE_URL')}/functions/v1/posta`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-cron-secret': env('CRON_SECRET') }, body: JSON.stringify({ islem: 'belge', yol }) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).hata || `posta fonksiyonu yanıt vermedi (${r.status})`);
+  return new Blob([await r.arrayBuffer()]);
+}
 const sayi = (x) => (Number.isSafeInteger(x) && x >= 0 ? x : 0);
 
 Deno.serve(async (istek) => {
@@ -39,9 +45,9 @@ Deno.serve(async (istek) => {
       return cevap({ satirlar, devam: satirlar.length < SAYFA ? null : satirlar.at(-1).id });
     }
     const kotuYol = (y) => typeof y !== 'string' || !y.startsWith(sahip + '/') || y.split('/').includes('..');
-    if (g.islem === 'dosya') {   // bağlantıyla inmeyen dosya için ikinci yol
+    if (g.islem === 'dosya') {   // bağlantıyla inmeyen dosya için ikinci yol; posta ekinin tek yolu (dosya depoda değil, posta sunucusunda)
       if (kotuYol(g.yol)) return cevap({ hata: 'geçersiz yol' }, 400);
-      const b = al(await db.storage.from('belgeler').download(g.yol)), v = new Uint8Array(await b.arrayBuffer());
+      const b = postaYolu(g.yol) ? await postadan(g.yol) : al(await db.storage.from('belgeler').download(g.yol)), v = new Uint8Array(await b.arrayBuffer());
       let icerik = '';
       for (let i = 0; i < v.length; i += 24576) icerik += btoa(String.fromCharCode(...v.subarray(i, i + 24576)));   // 3'ün katı: parçalar uç uca eklenebilir
       return cevap({ icerik, tur: b.type || 'application/octet-stream' });
@@ -49,7 +55,7 @@ Deno.serve(async (istek) => {
     if (g.islem === 'baglanti') {
       const yollar = Array.isArray(g.yollar) ? g.yollar : [];
       if (!yollar.length || yollar.length > 50 || yollar.some(kotuYol)) return cevap({ hata: 'geçersiz yol' }, 400);
-      const l = al(await db.storage.from('belgeler').createSignedUrls(yollar, 600));
+      const depodaki = yollar.filter((y) => !postaYolu(y)), l = depodaki.length ? al(await db.storage.from('belgeler').createSignedUrls(depodaki, 600)) : [];
       return cevap({ adresler: Object.fromEntries(l.filter((x) => x.signedUrl && !x.error).map((x) => [x.path, x.signedUrl])) });
     }
     if (g.islem === 'drivede') {   // betik, Drive'daki kopyanın içerik özetini bildirir; belgenin kendi özetiyle tutarsa yeri yazılır
@@ -72,7 +78,7 @@ Deno.serve(async (istek) => {
       let silinen = 0;
       for (const b of adaylar.filter((x) => !bekleyen.has(x.id))) {   // önce satır işaretlenir: yarıda kalırsa dosya fazladan durur, kaybolmaz
         al(await db.from('belgeler').update({ depodan_silindi: new Date().toISOString() }).eq('user_id', sahip).eq('id', b.id));
-        const r = await db.storage.from('belgeler').remove([b.yol]);
+        const r = postaYolu(b.yol) ? {} : await db.storage.from('belgeler').remove([b.yol]);
         if (r.error) { al(await db.from('belgeler').update({ depodan_silindi: null }).eq('user_id', sahip).eq('id', b.id)); throw new Error(r.error.message); }
         silinen++;
       }

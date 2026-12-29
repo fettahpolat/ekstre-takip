@@ -6,6 +6,19 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-29 · Büyük ekli postalar; posta ekleri Supabase'de durmaz
+**İstek:** Çok büyük postaların ekleri gelsin ve gönderilebilsin. Posta ekleri Supabase'de durmasın: posta sunucusundan tarayıcıya gelsin ya da Drive'a aktarılsın.
+**Yapılanlar:**
+- Gelen: 25 MB üstü posta artık atlanmaz. 10 MB üstü posta parça parça okunur (yazı ve ek listesi; toplam 15 MB'a kadar ek içeriği taranır). Büyük ek tıklanınca akarak iner. Yarıda kesilen büyük posta sonraki taramada yalnız listelenir, kuyruğu tıkamaz.
+- Arşive giren posta eki depoya kopyalanmaz: `belgeler.yol` `<kullanıcı>/posta/YYYY/AA/…` biçimindedir ve dosya posta sunucusundan okunur (`belge` işlemi, SHA-256 özeti denetlenir). Drive yedeği de oradan alır; Google betiği değişmedi. Zamanlayıcı gizlisi artık `belge` işlemini de çağırabilir.
+- Drive'a geçmemiş ekin tek kopyasını taşıyan posta kalıcı silinemez (telefondan silmeyi engellemez).
+- Giden: sınır 20 MB'tan 35 MB'a çıktı (posta sunucusu tek postada 50 MB kabul eder; ek postada üçte bir büyür). 17 MB üstünde "alıcı geri çevirebilir" uyarısı çıkar. Dosyalar base64 yerine ikili paketle gider.
+- Taslak ve planlı posta ekleri posta sunucusundaki "Taslak Ekleri" klasöründe durur; gönderilince ya da silinince kalkar.
+- Zamanlanmış tarama: pg_net 5 saniyede bağlantıyı kestiği için çalışma yarıda kalıyordu (kayıtlarda EarlyDrop); Gönderilmiş klasörü 20 Aralık'tan beri taranmamıştı, planlı gönderim de aynı turdadır. Fonksiyon artık hemen 202 döner, iş arka planda biter.
+**Dosyalar:** `js/posta-parca.js` (yeni; paket ve parça listesini Antigravity yazdı), `js/posta-tarayici.js`, `js/posta-kutu.js`, `js/posta-ui.js`, `js/store.js`, `js/ui.js`, `tools/posta-govde.ts`, `tools/posta-uret.mjs`, `supabase/functions/posta/index.ts` (üretildi), `supabase/functions/yedek/index.ts`, `tests/posta-parca.test.mjs`, `tools/posta-test/buyuk-fntest.mjs` (yeni).
+**Doğrulama:** `npm test` 386/386; fonksiyonun tamamı sahte IMAP/SMTP ile (25 MB gelen, 34 MB giden); taslak ve gönderme penceresi deneme modunda 20 MB dosyayla. Canlıda denenmedi: Supabase'in istek boyutu, bellek (256 MB) ve işlemci (2 sn) sınırı ile zamanlayıcı düzeltmesi yüklemeden sonra görülecek.
+**Açık işler:** Yayın sırası: önce site, sonra `yedek` ve `posta` fonksiyonları ("Verify JWT" kapalı). 35 MB üstü dosya için Drive bağlantısı yapılmadı.
+
 ## 2026-12-29 · Gelen posta özeti ve karantina düzeltmesi
 **İstek:** Gelen postalar yalnız okunup listelensin (fatura mı, borç mu), cariye yazılmasın; e-Fatura bildirimleri karantinaya düşmesin; fatura tutarının kaynağı bulunsun.
 **Yapılanlar:**

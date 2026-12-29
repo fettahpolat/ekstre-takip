@@ -7,6 +7,7 @@ import { el } from './dom.js';
 import * as K from './posta-kutu.js';
 import * as PA from './posta-analiz.js';
 import * as O from './okuma.js';
+import { paketle, taslakEkYolu } from './posta-parca.js';
 
 let C = null;                                     // ui.js bağlamı: { veri, S, ayarYaz, yenile, belgeIndir }
 const D = { klasor: 'gelen', kategori: '', ara: '', sayfa: 0, secili: new Set(), acik: null, odak: 0, acilan: new Set(), resimIzin: new Set(), yanMenu: false, gTusu: 0 };
@@ -36,6 +37,15 @@ const etiketRengi = ad => etiketler().find(e => e.ad === ad)?.renk || '#5f6368';
 const v17 = () => !V().v17Yok;
 
 /* ---------- sunucu (Supabase "posta" fonksiyonu) ---------- */
+/* Dosyalar base64'e çevrilmeden tek istekte gider; tarayıcı büyük dosyayı belleğe almaz */
+async function cagirDosyali(bilgi, dosyalar) { return C.S.DENEME ? deneme(bilgi) : C.S.fonksiyon('posta', new Blob(paketle(bilgi, dosyalar), { type: 'application/octet-stream' })); }
+/* Taslak ekleri posta sunucusunda durur (deneme modunda bu tarayıcıda; eski taslaklarınki depoda) */
+async function taslakEkYaz(e) {
+  if (!C.S.DENEME) return (await cagirDosyali({ islem: 'taslak_ek', ad: e.ad, tur: e.tur }, [e.dosya])).yol;
+  const yol = `deneme/posta-taslak/${crypto.randomUUID()}`; await C.S.dosyaYaz(yol, e.dosya); return yol;
+}
+const taslakEkOku = yol => (taslakEkYolu(yol) ? cagir({ islem: 'taslak_ek_oku', yol }) : C.S.dosyaOku(yol));
+const taslakEkSil = yol => (taslakEkYolu(yol) ? cagir({ islem: 'taslak_ek_sil', yol }) : C.S.dosyaSil(yol)).catch(() => {});
 async function cagir(govde) { return C.S.DENEME ? deneme(govde) : C.S.fonksiyon('posta', govde); }
 const kucukHata = e => String(e?.message || e).replace(/^Error:\s*/, '');
 function bildir(metin, { geriAl, eylem, sure = 7000 } = {}) {
@@ -493,7 +503,7 @@ function ekBolumu(p, ic) {
       el('button', { type: 'button', class: 'pk-ek-ac', onclick: () => calis(() => ekAc(p, e, r)) }, el('span', { class: 'pk-ek-simge' }, ekSimge(e.ad)), el('span', { class: 'pk-ek-ad' }, e.ad),
         el('span', { class: 'pk-soluk pk-kucuk' }, K.boyutYaz(e.boyut), risk !== 'guvenli' ? el('span', { class: 'rozet ' + (risk === 'supheli' ? 's_' : 'k') }, risk === 'supheli' ? 'Şüpheli' : 'Tehlikeli') : null)),
       el('span', { class: 'pk-ek-eylem' }, simge('⤓', () => ekIndir(p, e, r), 'İndir'), belge ? simge('🗂', () => C.belgeIndir(r.belge_id), 'Belge arşivindeki kopyası') : null));
-  })), (p.ekler || []).some(e => e.belge_id) ? el('p', { class: 'pk-soluk pk-kucuk' }, 'Muhasebe ekleri belge arşivine kaydedildi ve Aktarım sayfasında onayınıza sunuldu.') : null);
+  })), (p.ekler || []).some(e => e.belge_id) ? el('p', { class: 'pk-soluk pk-kucuk' }, 'Muhasebe ekleri belge arşivine yazıldı ve Aktarım sayfasında onayınıza sunuldu. Dosya posta sunucusunda durur, Drive yedeğine oradan alınır.') : null);
 }
 const ekOnbellek = new Map();
 async function ekVerisi(p, e, r) {
@@ -502,11 +512,10 @@ async function ekVerisi(p, e, r) {
   if (r.risk === 'tehlikeli' && !confirm(`"${e.ad}" tehlikeli olarak işaretli (${r.neden || 'program olabilir'}). Açarsanız bilgisayarınıza virüs bulaşabilir. Yine de indirilsin mi?`)) return null;
   bildir(`"${e.ad}" getiriliyor…`, { sure: 0 });
   let x;
-  try { x = await cagir({ islem: 'ek', id: p.id, no: e.no, zorla: r.risk === 'tehlikeli' }); } finally { bildirimKapat(); }
+  try { x = await cagir({ islem: 'ek', id: p.id, no: e.no, zorla: r.risk === 'tehlikeli', ikili: true }); } finally { bildirimKapat(); }
   if (x.engellendi) throw new Error(`Ek engellendi: ${x.neden}`);
-  const b = Uint8Array.from(atob(x.veri), c => c.charCodeAt(0));
-  const blob = new Blob([b], { type: x.tur || 'application/octet-stream' });
-  ekOnbellek.set(anahtar, blob);
+  const blob = new Blob([x instanceof Blob ? x : Uint8Array.from(atob(x.veri), c => c.charCodeAt(0))], { type: x.tur || e.tur || 'application/octet-stream' });
+  if (blob.size <= 15 * 1048576) ekOnbellek.set(anahtar, blob);   // çok büyük ek bellekte tutulmaz
   return blob;
 }
 async function ekIndir(p, e, r) {
@@ -579,17 +588,16 @@ function taslakKarti(p) {
     t.hata ? el('div', { class: 'uyari k' }, t.hata) : null);
 }
 async function taslakSil(p, { sessiz = false } = {}) {
-  for (const e of p.taslak?.ekler || []) if (e.yol) await C.S.dosyaSil(e.yol).catch(() => {});
+  for (const e of p.taslak?.ekler || []) if (e.yol) await taslakEkSil(e.yol);
   await C.S.sil('postalar', p.id);
   V().postalar = V().postalar.filter(x => x.id !== p.id);
   const w = pencereler.find(x => x.taslakId === p.id); if (w) w.kapat({ kaydetme: true });
   if (!sessiz) bildir(p.planli ? 'Planlı gönderim iptal edildi ve taslak silindi.' : 'Taslak silindi.'); ciz();
 }
-const bayt64 = b => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 function yeniPencere(on = {}) {
   if (pencereler.length >= 3) { pencereler[0].kucult(true); }
   kisileriYenile();
-  const w = { taslakId: on.taslakId || null, ekler: (on.ekler || []).map(e => ({ ...e })), kaydediliyor: false, degisti: false, kucuk: false, tam: false, planli: on.planli || null };
+  const w = { taslakId: on.taslakId || null, ekler: (on.ekler || []).map(e => ({ ...e })), kayit: null, degisti: false, kucuk: false, tam: false, planli: on.planli || null };
   const g = {
     kime: el('input', { type: 'text', list: 'pk-kisiler', value: on.kime || '', placeholder: 'Alıcılar', 'aria-label': 'Kime', autocomplete: 'off' }),
     cc: el('input', { type: 'text', list: 'pk-kisiler', value: on.cc || '', 'aria-label': 'Cc', autocomplete: 'off' }),
@@ -605,8 +613,8 @@ function yeniPencere(on = {}) {
   const ekleriCiz = () => doldur(ekListe, 
     iletilen ? el('span', { class: 'pk-ek-cip' }, `📎 İletilen postanın ekleri: ${on.iletilenEkler.join(', ')}`) : null,
     ...w.ekler.map((e, i) => el('span', { class: 'pk-ek-cip' }, ekSimge(e.ad), ' ', e.ad, ' ', el('span', { class: 'pk-soluk' }, `(${K.boyutYaz(e.boyut)})`),
-      el('button', { type: 'button', class: 'pk-cip-sil', 'aria-label': `${e.ad} ekini kaldır`, onclick: () => { const [x] = w.ekler.splice(i, 1); if (x.yol) C.S.dosyaSil(x.yol).catch(() => {}); ekleriCiz(); degisti(); } }, '×'))),
-    w.ekler.reduce((t, e) => t + (e.boyut || 0), 0) > K.ENCOK_GONDERIM ? el('span', { class: 'rozet k' }, 'Ekler 20 MB sınırını aşıyor') : null);
+      el('button', { type: 'button', class: 'pk-cip-sil', 'aria-label': `${e.ad} ekini kaldır`, onclick: () => { const [x] = w.ekler.splice(i, 1); if (x.yol) taslakEkSil(x.yol); ekleriCiz(); degisti(); } }, '×'))),
+    w.ekler.reduce((t, e) => t + (e.boyut || 0), 0) > K.ENCOK_GONDERIM ? el('span', { class: 'rozet k' }, 'Ekler 35 MB sınırını aşıyor') : null);
   const dosyaSec = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { dosyaEkle(dosyaSec.files); dosyaSec.value = ''; } });
   async function dosyaEkle(dosyalar) {
     for (const f of dosyalar) {
@@ -668,33 +676,39 @@ function yeniPencere(on = {}) {
   async function taslakAtilsin() {
     clearTimeout(zaman); w.kapandi = true;
     const t = V().postalar.find(p => p.id === w.taslakId);
-    if (t) await taslakSil(t, { sessiz: true }); else for (const e of w.ekler) if (e.yol) await C.S.dosyaSil(e.yol).catch(() => {});
+    if (t) await taslakSil(t, { sessiz: true }); else for (const e of w.ekler) if (e.yol) await taslakEkSil(e.yol);
     cikar(); bildir('Taslak silindi.');
   }
   function cikar() { kutu.remove(); const i = pencereler.indexOf(w); if (i >= 0) pencereler.splice(i, 1); }
   async function kapat({ kaydetme = false } = {}) {
     clearTimeout(zaman);
-    if (!kaydetme && w.degisti && !w.kapandi) await calis(() => kaydet(true));
+    if (!kaydetme && (w.degisti || w.kayit || w.ekler.some(e => !e.yol)) && !w.kapandi) await calis(() => kaydet(true));
     w.kapandi = true; cikar();
   }
   const veriOku = () => ({ kime: g.kime.value.trim(), cc: g.cc.value.trim(), bcc: g.bcc.value.trim(), konu: g.konu.value.trim(), html: K.htmlTemizle(editor.innerHTML).html,
     yanit_kimligi: on.yanit_kimligi || '', referanslar: on.referanslar || '', iletilen_id: on.iletilen_id || null, ekleri_ilet: on.ekleri_ilet !== false, iletilenEkler: on.iletilenEkler || [] });
-  /* Taslak: postalar tablosunda satır (taslak alanı), ekleri depolamada */
+  /* Taslak: postalar tablosunda satır (taslak alanı), ekleri posta sunucusunda */
+  // Süren kayıt varken kapatma/gönderme onu bekler; ek yarım kalmaz, ikinci taslak oluşmaz
   async function kaydet(zorla = false) {
-    if (w.kapandi || w.kaydediliyor || (!w.degisti && !zorla)) return;
+    if (w.kayit) { if (!zorla) { degisti(); return; } await w.kayit.catch(() => {}); }
+    w.kayit = kaydetAsil(zorla).finally(() => { w.kayit = null; });
+    return w.kayit;
+  }
+  async function kaydetAsil(zorla) {
+    if (w.kapandi || (!w.degisti && !zorla)) return;
     if (!v17()) { durum.textContent = 'Taslak kaydı için 017 güncellemesi gerekiyor'; return; }
     const v = veriOku();
     if (!w.taslakId && !v.kime && !v.konu && !K.htmldenDuzMetin(v.html).replace(/^--[\s\S]*$/m, '').trim() && !w.ekler.length) return;
-    w.kaydediliyor = true; durum.textContent = 'Kaydediliyor…';
+    w.degisti = false; durum.textContent = 'Kaydediliyor…';
     try {
-      const uid = await C.S.kullaniciKimligi(), klasor = crypto.randomUUID();
-      for (const e of w.ekler) if (!e.yol && e.dosya) { const yol = `${uid}/posta-taslak/${klasor}/${crypto.randomUUID().slice(0, 8)}-${e.ad.normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60) || 'dosya'}`; await C.S.dosyaYaz(yol, e.dosya); e.yol = yol; }
-      const taslak = { ...v, ekler: w.ekler.map(e => ({ ad: e.ad, tur: e.tur, boyut: e.boyut, yol: e.yol })) };
+      // Büyük ek yazarken yüklenmez; pencere kapanınca ya da posta planlanınca yüklenir
+      for (const e of [...w.ekler]) if (!e.yol && e.dosya && (zorla || e.boyut <= 5 * 1048576)) { durum.textContent = `"${e.ad}" kaydediliyor…`; const yol = await taslakEkYaz(e); if (w.ekler.includes(e)) e.yol = yol; else taslakEkSil(yol); }
+      const taslak = { ...v, ekler: w.ekler.filter(e => e.yol).map(e => ({ ad: e.ad, tur: e.tur, boyut: e.boyut, yol: e.yol })) };
       const alan = { taslak, planli: w.planli, konu: v.konu.slice(0, 500), alici: v.kime.slice(0, 500), onizleme: K.htmldenDuzMetin(v.html).replace(/\s+/g, ' ').slice(0, 300), tarih: simdi(), okundu: true };
       if (w.taslakId && V().postalar.some(p => p.id === w.taslakId)) { await C.S.guncelle('postalar', w.taslakId, alan); Object.assign(V().postalar.find(p => p.id === w.taslakId), alan); }
       else { const [r] = await C.S.ekle('postalar', { hesap: hesap(), klasor: 'Taslaklar', ozet: 'taslak-' + crypto.randomUUID(), seviye: 'temiz', gonderen_adres: hesap(), ekler: [], guvenlik: {}, ...alan }); w.taslakId = r.id; V().postalar.push(r); }
-      w.degisti = false; durum.textContent = 'Taslak kaydedildi'; ciz();
-    } finally { w.kaydediliyor = false; }
+      durum.textContent = w.ekler.some(e => !e.yol) ? 'Taslak kaydedildi (büyük ek, pencere kapanınca kaydedilir)' : 'Taslak kaydedildi'; ciz();
+    } catch (e) { w.degisti = true; throw e; }
   }
   async function planla(zaman_) {
     const v = veriOku(), d = K.gonderimDenetle(v, w.ekler.reduce((t, e) => t + e.boyut, 0));
@@ -716,9 +730,10 @@ function yeniPencere(on = {}) {
     }
     bildir('Gönderiliyor…', { sure: 0 });
     try {
-      const ekler = [];
-      for (const e of w.ekler) { const b = e.dosya ? new Uint8Array(await e.dosya.arrayBuffer()) : new Uint8Array(await (await C.S.dosyaOku(e.yol)).arrayBuffer()); ekler.push({ ad: e.ad, tur: e.tur, veri: bayt64(b) }); }
-      const r = await cagir({ islem: 'gonder', ...v, ekler, taslak_id: w.taslakId });
+      clearTimeout(zaman); await w.kayit?.catch(() => {});
+      const dosyalar = [];
+      for (const e of w.ekler) dosyalar.push(e.dosya || await taslakEkOku(e.yol));
+      const r = await cagirDosyali({ islem: 'gonder', ...v, ekler: w.ekler.map(e => ({ ad: e.ad, tur: e.tur, boyut: e.boyut })), taslak_id: w.taslakId }, dosyalar);
       w.kapandi = true; cikar();
       if (C.S.DENEME && w.taslakId) await C.S.sil('postalar', w.taslakId).catch(() => {});
       if (r.id) icerik.set(r.id, { html: v.html, metin: K.htmldenDuzMetin(v.html), kime: K.adresCoz(v.kime), cc: K.adresCoz(v.cc), ekler: [] });
@@ -982,11 +997,11 @@ async function deneme(g) {
   if (g.islem === 'test') return { tamam: true, hesap: 'info@germbainsaat.com (deneme)', klasorler: ['INBOX', 'INBOX.Sent', 'INBOX.Karantina', 'INBOX.Trash'] };
   if (g.islem === 'tasi') { const p = posta(g.id), hedef = g.hedef === 'karantina' ? 'INBOX.Karantina' : 'INBOX'; await S.guncelle('postalar', g.id, { klasor: hedef, guvenlik: { ...p.guvenlik, karantina: hedef !== 'INBOX', elle: true } }); return { tamam: true }; }
   if (g.islem === 'gonder') {
-    const d = K.gonderimDenetle(g, (g.ekler || []).reduce((t, e) => t + e.veri.length * 0.75, 0));
+    const d = K.gonderimDenetle(g, (g.ekler || []).reduce((t, e) => t + e.boyut, 0));
     if (d.hatalar.length) throw new Error(d.hatalar.join(' '));
     const [r] = await S.ekle('postalar', { hesap: 'info@germbainsaat.com', klasor: 'INBOX.Sent', uid: Date.now() % 100000, ozet: 'deneme-g-' + crypto.randomUUID(), tarih: simdi(), gonderen_ad: ayarlar().ad || null, gonderen_adres: 'info@germbainsaat.com',
       alici: g.kime, cc: g.cc || null, konu: g.konu, onizleme: K.htmldenDuzMetin(String(g.html).split('<div class="alinti">')[0]).replace(/\s+/g, ' ').slice(0, 300), boyut: String(g.html).length, okundu: true, gonderildi: true, seviye: 'temiz',
-      ekler: (g.ekler || []).map(e => ({ ad: e.ad, tur: e.tur, boyut: Math.round(e.veri.length * 0.75), risk: 'guvenli' })), guvenlik: g.bcc ? { bcc: g.bcc } : {}, etiketler: [],
+      ekler: (g.ekler || []).map(e => ({ ad: e.ad, tur: e.tur, boyut: e.boyut, risk: 'guvenli' })), guvenlik: g.bcc ? { bcc: g.bcc } : {}, etiketler: [],
       mesaj_kimligi: `<${crypto.randomUUID()}@germbainsaat.com>`, yanit_kimligi: g.yanit_kimligi || null, referanslar: g.referanslar || null, deneme_html: g.html });
     return { tamam: true, id: r.id };
   }
