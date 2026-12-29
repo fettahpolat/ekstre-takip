@@ -648,7 +648,7 @@ function driveBolumu() {
   const yalniz = bul('dosya_yeri')?.yalniz_drive === true, durum = bul('drive_yedek_durum'), guncel = (durum?.surum || 0) >= DY.SURUM && d.tur === 'tamam', sitede = tam.belgeler.filter(b => !b.depodan_silindi).length;
   const yerDegistir = () => calistir(async () => {
     if (!confirm(yalniz ? 'Yeni dosyalar yine sitede de kalır. Daha önce siteden kaldırılanlar geri gelmez; Drive\'da durur. Devam?'
-      : 'PDF ve resimler, Drive\'daki kopyası doğrulandıktan bir gün sonra SİTEDEN SİLİNECEK ve yalnız Google Drive\'da duracak.\n\nDrive\'da silinen dosyanın başka kopyası olmaz. Cari, fatura ve ekstre kayıtları sitede kalır.\n\nOnaylıyor musunuz?')) return;
+      : 'PDF ve resimler, Drive\'daki kopyası doğrulandıktan sonraki saatlik çalışmada SİTEDEN SİLİNECEK ve yalnız Google Drive\'da duracak.\n\nDrive\'da silinen dosyanın başka kopyası olmaz. Cari, fatura ve ekstre kayıtları sitede kalır.\n\nOnaylıyor musunuz?')) return;
     await ayarYaz('dosya_yeri', { yalniz_drive: !yalniz, tarih: bugun }); await yenile();
   });
   const yerBolumu = !ayar?.ozet ? null : [el('h3', {}, 'Dosyalar nerede dursun?'),
