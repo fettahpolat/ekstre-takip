@@ -67,6 +67,8 @@ Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkı�
 
 **Dosyalar yalnız Drive'da (031):** `belgeler.depodan_silindi` doluysa dosya depoda yoktur, `drive_id` yerini gösterir. Dosya içeriği okuyan kod `ui.js` `belgeIcerigi`'ni, açan kod `belgeIndir`'i kullanır; `S.dosyaOku(b.yol)` doğrudan çağrılmaz. Silmeyi yalnız `yedek` fonksiyonunun `temizle` işlemi yapar: ayar (`dosya_yeri`) açık, Drive'daki kopyanın SHA-256'sı `belgeler.ozet` ile aynı, doğrulama daha önceki bir çalışmadan (en az 5 dakika), dosya o çalışmada Drive'da görülmüş ve Aktarım'da okunmadan beklemiyor olmalıdır. Betik değişince `js/drive-yedek.js` `SURUM` artırılır.
 
+**Belgeyi sayfada gösterme (SURUM 3):** `js/belge-goster.js` dekont/ekstre/resmi pencerede çizer (`belgeBtn` ve Arşiv'deki "Görüntüle"). Yalnız Drive'da duran dosya için `ui.js` `driveden`: site, oturumla `yedek` fonksiyonundan `bilet` ister (yalnız sahip; `HMAC-SHA256(drive_yedek.ozet, drive_id + '.' + son)`, 5 dakika), sonra kullanıcının betiğini web uygulaması olarak çağırır (`doGet`); betik imzayı kendi anahtarının özetiyle denetler, dosyanın "Muhasebe Yedek" altında olduğuna bakar ve base64 döner. Adres `ayarlar.drive_yedek.goruntu`; `index.html` `connect-src` yalnız script.google.com ve script.googleusercontent.com'a izin verir. Adres yoksa eski davranış: Drive yeni sekmede açılır.
+
 ## Ödeme listesi
 `js/odeme-listesi.js` (saf): `dagit`, `listeDurumu`. Listeler `ayarlar` içinde `odeme_listeleri` (en yeni başta, 52 liste). Ödeme kaydı üretmez; ödenen, cari hareketlerinden okunur.
 

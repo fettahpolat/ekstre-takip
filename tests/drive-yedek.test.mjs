@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SURUM, anahtarUret, driveAdresi, driveDurumu, driveKodu } from '../js/drive-yedek.js';
+import { SURUM, anahtarUret, driveAdresi, driveDurumu, driveKodu, goruntuAdresi, biletAdresi, betikCevabi } from '../js/drive-yedek.js';
 
 // Uydurma veriyle uçtan uca: sahte Google (Drive, E-Tablo) → üretilen betik → gerçek fonksiyon kodu → sahte veritabanı
 const ADRES = 'https://ornek.test/functions/v1/yedek', KUL = 'U';
 let sayac = 0;
 class Dosya { constructor(ad, bayt, ust) { this.id = 'uydurma-kimlik-' + ++sayac; this.ad = ad; this.bayt = bayt; this.ust = ust; this.cop = false; }
   getName() { return this.ad; } getSize() { return this.bayt.length; } getBlob() { return blob(this.bayt, this.ad); } getId() { return this.id; } isTrashed() { return this.cop; }
-  setTrashed(x) { this.cop = x; } setContent(m) { this.bayt = Buffer.from(m); } moveTo(k) { this.ust.ic = this.ust.ic.filter(y => y !== this); this.ust = k; k.ic.push(this); return this; } }
+  setTrashed(x) { this.cop = x; } getMimeType() { return 'application/pdf'; } getParents() { const u = this.ust ? [this.ust] : []; let i = 0; return { hasNext: () => i < u.length, next: () => u[i++] }; } setContent(m) { this.bayt = Buffer.from(m); } moveTo(k) { this.ust.ic = this.ust.ic.filter(y => y !== this); this.ust = k; k.ic.push(this); return this; } }
 class Klasor extends Dosya { constructor(ad, ust) { super(ad, [], ust); this.ic = []; }
   gez(l) { let i = 0; const s = [...l]; return { hasNext: () => i < s.length, next: () => s[i++] }; }
   getFiles() { return this.gez(this.ic.filter(x => !(x instanceof Klasor) && !x.cop)); } getFolders() { return this.gez(this.ic.filter(x => x instanceof Klasor && !x.cop)); }
@@ -28,7 +28,7 @@ async function kur(tablolar, depo, { anahtar = anahtarUret(), kayitliAnahtar = a
     update: d => { q.degis = d; return q; },
     upsert: async s => { for (const x of s) { const e = tablolar[t].find(y => y.anahtar === x.anahtar); if (e) Object.assign(e, x); else tablolar[t].push({ id: 'y' + ++sayac, ...x }); } return { data: null, error: null }; },
     then: (ok, red) => Promise.resolve(q.degis && l.forEach(x => Object.assign(x, q.degis))).then(() => ({ data: tek ? l[0] : l, error: null })).then(ok, red) }; return q; };
-  globalThis.__sahteYedek = () => ({ rpc: async (ad, { tablolar: l }) => { assert.equal(ad, 'yedek_izleri'); return { error: null, data: Object.fromEntries(l.map(t => [t, { adet: (tablolar[t] || []).length, iz: createHash('md5').update(JSON.stringify((tablolar[t] || []).filter(x => !/durum|son_yedek/.test(x.anahtar || '')))).digest('hex') }])) }; }, from: sorgu, storage: { from: () => ({ remove: async y => { y.forEach(p => depo.delete(p)); return { error: null }; }, download: async p => (depo.has(p) ? { error: null, data: new Blob([depo.get(p)], { type: 'application/pdf' }) } : { data: null, error: { message: 'yok' } }), createSignedUrls: async y => ({ error: null, data: y.map(p => (depo.has(p) ? { path: p, signedUrl: 'https://depo.test/' + p } : { path: p, error: 'yok' })) }) }) } });
+  globalThis.__sahteYedek = () => ({ auth: { getUser: async j => ({ data: { user: globalThis.__sahteOturum?.[j] ?? null } }) }, rpc: async (ad, { tablolar: l }) => { assert.equal(ad, 'yedek_izleri'); return { error: null, data: Object.fromEntries(l.map(t => [t, { adet: (tablolar[t] || []).length, iz: createHash('md5').update(JSON.stringify((tablolar[t] || []).filter(x => !/durum|son_yedek/.test(x.anahtar || '')))).digest('hex') }])) }; }, from: sorgu, storage: { from: () => ({ remove: async y => { y.forEach(p => depo.delete(p)); return { error: null }; }, download: async p => (depo.has(p) ? { error: null, data: new Blob([depo.get(p)], { type: 'application/pdf' }) } : { data: null, error: { message: 'yok' } }), createSignedUrls: async y => ({ error: null, data: y.map(p => (depo.has(p) ? { path: p, signedUrl: 'https://depo.test/' + p } : { path: p, error: 'yok' })) }) }) } });
   let isleyici; globalThis.Deno = { env: { get: a => ({ SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k' })[a] }, serve: h => { isleyici = h; } };
   const yol = join(mkdtempSync(join(tmpdir(), 'yd-')), 'fn.mjs');
   writeFileSync(yol, readFileSync(new URL('../supabase/functions/yedek/index.ts', import.meta.url), 'utf8').replace(/^import .*createClient.*$/m, 'const createClient = globalThis.__sahteYedek;'));
@@ -41,8 +41,9 @@ async function kur(tablolar, depo, { anahtar = anahtarUret(), kayitliAnahtar = a
     Logger: { log() {} }, LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => ozellik[k] ?? null, setProperty: (k, v) => { ozellik[k] = v; } }) },
     ScriptApp: { getProjectTriggers: () => [...tetik], deleteTrigger: t => tetik.splice(tetik.indexOf(t), 1), newTrigger: f => ({ timeBased: () => ({ everyHours: () => ({ create: () => tetik.push({ getHandlerFunction: () => f }) }) }) }) },
-    Utilities: { sleep() {}, formatDate: () => g.__bugun, newBlob: (m, t, ad) => blob(Buffer.from(m), ad), base64Encode: x => String(x), base64Decode: x => Buffer.from(x, 'base64'), computeDigest: (a, m) => [...createHash('sha256').update(m).digest()].map(x => (x > 127 ? x - 256 : x)), DigestAlgorithm: {}, Charset: {} },
-    DriveApp: { createFolder: a => kok.createFolder(a), getFolderById: id => kok.ic.find(x => x.id === id), getFileById: id => (id === 'et' ? tablo : null) },
+    Utilities: { sleep() {}, formatDate: () => g.__bugun, newBlob: (m, t, ad) => blob(Buffer.from(m), ad), base64Encode: x => (Buffer.isBuffer(x) ? x.toString('base64') : String(x)), computeHmacSha256Signature: (m, k) => [...createHmac('sha256', k).update(m).digest()].map(x => (x > 127 ? x - 256 : x)), base64Decode: x => Buffer.from(x, 'base64'), computeDigest: (a, m) => [...createHash('sha256').update(m).digest()].map(x => (x > 127 ? x - 256 : x)), DigestAlgorithm: {}, Charset: {} },
+    DriveApp: { createFolder: a => kok.createFolder(a), getFolderById: id => kok.ic.find(x => x.id === id), getFileById: id => { if (id === 'et') return tablo; const ara = k => k.ic?.reduce((x, y) => x || (y.id === id ? y : ara(y)), null); const d = ara(kok); if (!d) throw new Error('yok'); return d; } },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: m => ({ metin: m, setMimeType() { return this; } }) },
     SpreadsheetApp: { create: () => tabloNesne, openById: () => tabloNesne },
     UrlFetchApp: { fetch: (u, o = {}) => (u === ADRES ? (istekler.push(JSON.parse(o.payload).islem), iste)(JSON.parse(o.payload), o.headers['x-yedek-anahtar']).then(async r => { const m = await r.text(); return { getResponseCode: () => r.status, getContentText: () => m }; })
       : Promise.resolve({ getResponseCode: () => 200, getBlob: () => blob(u.includes('(') ? Buffer.from('a') : depo.get(u.slice(18))) })) } };
@@ -56,7 +57,7 @@ async function kur(tablolar, depo, { anahtar = anahtarUret(), kayitliAnahtar = a
     .replace(/UrlFetchApp\.fetch/g, 'await UrlFetchApp.fetch').replace(/plan\.(tablolar|ek)\.forEach\(function \(t\) \{(.*)\}\);/g, 'for (const t of plan.$1) {$2}').replace("grup.forEach(function (x) {", 'for (const x of grup) {').replace(/(eksik\.push\(x\.ad[^\n]*\n)    \}\);/, '$1    }')
     .replace(/= await iste_\((\{ islem: 'baglanti'.*?\})\)\.adresler/, '= (await iste_($1)).adresler');
   vm.createContext(g); vm.runInContext(kod, g);
-  return { g, kok, istekler, sayfalar, yazilan, tetik, iste, tablolar, yedekKlasoru: () => kok.ic[0] };
+  return { g, kok, istekler, sayfalar, yazilan, tetik, iste, isleyici, tablolar, yedekKlasoru: () => kok.ic[0] };
 }
 const alt = (k, ...yol) => yol.reduce((x, a) => x?.ic.find(y => y.ad === a && !y.cop), k), adlar = k => k.ic.filter(x => !x.cop).map(x => x.ad).sort();
 const belge = (n, ay = '12') => ({ id: 'b' + n, user_id: KUL, yol: `${KUL}/2026/${ay}/${String(n).padStart(16, '0')}-dekont..pdf`, boyut: 3, ad: 'dekont.pdf', ozet: createHash('sha256').update('abc').digest('hex') });
@@ -136,4 +137,36 @@ test('durum yazısı ve kod denetimi', () => {
   assert.equal(driveDurumu(null, null, '2026-12-28').tur, 'kapali'); assert.equal(driveDurumu(a, null, '2026-12-28').tur, 'bekliyor');
   assert.equal(driveDurumu(a, d, '2026-12-28').tur, 'tamam'); assert.equal(driveDurumu(a, { ...d, eksik: 1 }, '2026-12-28').tur, 'eksik'); assert.equal(driveDurumu(a, d, '2026-12-31').tur, 'gecikti');
   assert.throws(() => driveKodu({ adres: "https://x.test/functions/v1/yedek';kotu()//", anahtar: 'a'.repeat(64) }));
+});
+
+test('görüntüleme: site imzalı bilet alır, betik yalnız yedek klasöründeki dosyayı verir', async () => {
+  const [t, depo] = ornek(); const k = await kur(t, depo); await k.g.yedekle();
+  const b = t.belgeler[0]; globalThis.__sahteOturum = { 'sahip-oturumu': { id: KUL }, baska: { id: 'X' } };
+  const bilet = (jwt, govde = { islem: 'bilet', belge_id: b.id }) => k.isleyici(new Request(ADRES, { method: 'POST', headers: { authorization: 'Bearer ' + jwt, origin: 'https://muhasebe.fettahpolat.dev' }, body: JSON.stringify(govde) }));
+  assert.equal((await bilet('baska')).status, 401); assert.equal((await bilet('gecersiz')).status, 401);
+  assert.equal((await bilet('sahip-oturumu', { islem: 'tablo', ad: 'belgeler' })).status, 400);   // site kayıt okuyamaz
+  assert.equal((await bilet('sahip-oturumu', { islem: 'bilet', belge_id: 'yok' })).status, 404);
+  const on = await k.isleyici(new Request(ADRES, { method: 'OPTIONS', headers: { origin: 'https://muhasebe.fettahpolat.dev' } }));
+  assert.equal(on.status, 204); assert.equal(on.headers.get('access-control-allow-origin'), 'https://muhasebe.fettahpolat.dev');
+  const r = await bilet('sahip-oturumu'); assert.equal(r.status, 200); const bl = await r.json();
+  assert.equal(bl.id, b.drive_id); assert.ok(bl.son > Date.now());
+  const url = new URL(biletAdresi('https://script.google.com/macros/s/' + 'A'.repeat(40) + '/exec', bl));
+  const al = p => JSON.parse(k.g.doGet({ parameter: Object.fromEntries(p.searchParams) }).metin);
+  const c = al(url); assert.equal(Buffer.from(c.icerik, 'base64').toString(), 'abc'); assert.equal(c.tur, 'application/pdf');
+  assert.equal(new TextDecoder().decode(betikCevabi(c).buffer), 'abc');
+  const boz = (a, v) => { const u = new URL(url); u.searchParams.set(a, v); return al(u).hata; };
+  assert.match(boz('imza', 'f'.repeat(64)), /imza/); assert.match(boz('son', String(Date.now() - 1000)), /süresi/);
+  const disari = k.kok.createFile(blob(Buffer.from('gizli'), 'baska.pdf'));   // yedek klasörü dışındaki dosya imza doğru olsa da verilmez
+  const u2 = new URL(url); u2.searchParams.set('id', disari.id); assert.match(al(u2).hata, /imza/);
+  const imza = createHmac('sha256', k.tablolar.ayarlar.find(x => x.anahtar === 'drive_yedek').deger.ozet).update(`${disari.id}.${bl.son}`).digest('hex');
+  u2.searchParams.set('imza', imza); assert.match(al(u2).hata, /klasöründe değil/);
+  delete globalThis.__sahteOturum;
+});
+test('görüntüleme adresi ve betik cevabı denetimi', () => {
+  const a = 'https://script.google.com/macros/s/' + 'A'.repeat(40) + '/exec';
+  assert.equal(goruntuAdresi(' ' + a + ' '), a);
+  for (const x of ['http://script.google.com/macros/s/' + 'A'.repeat(40) + '/exec', 'https://kotu.test/macros/s/' + 'A'.repeat(40) + '/exec', a + '?x=1', '', null]) assert.equal(goruntuAdresi(x), null);
+  assert.equal(biletAdresi(a, { id: 'a'.repeat(20), son: Date.now(), imza: 'zz' }), null);
+  assert.equal(biletAdresi(a, { id: 'a/../b'.repeat(3), son: Date.now(), imza: 'a'.repeat(64) }), null);
+  assert.throws(() => betikCevabi({ hata: 'imza tutmadı' }), /imza/); assert.throws(() => betikCevabi(null));
 });

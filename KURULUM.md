@@ -201,6 +201,12 @@ PDF ve resimler istenirse yalnız Drive'da durur; kayıtlar (cari, fatura, ekstr
 
 Dosya siteden ancak Drive'daki kopyanın içeriği birebir doğrulandıktan sonraki saatlik çalışmada, Drive'da yeniden görülünce silinir. Aktarım'da henüz okunmamış dosya, okunana kadar sitede kalır; okunmuş olan onay beklese de kalkar ("Metni göster" çalışmaz, "İndir" Drive'da açar). Sonra **İndir** düğmesi dosyayı Drive'da açar; o cihazda aynı Google hesabı açık olmalıdır. Drive'da silinen dosyanın başka kopyası yoktur, 30 gün içinde çöp kutusundan geri alınmalıdır.
 
+**Sayfa içinde görüntüleme (betik sürüm 3):** Yalnız Drive'da duran dekont ve ekstreler "Görüntüle" ile sitenin içinde açılabilir (iPhone dahil; Google oturumu gerekmez).
+1. **Ayarlar > Google Drive eşitlemesi > Kodu yenile**; yeni kodu Google'daki projeye yapıştırıp kaydedin, `yedekle`yi bir kez çalıştırın.
+2. Apps Script'te **Dağıt > Yeni dağıtım > Web uygulaması**; "Şu kullanıcı olarak çalıştır: Ben", "Erişimi olanlar: Herkes". İzin isterse verin.
+3. Çıkan `https://script.google.com/macros/s/…/exec` adresini aynı bölümdeki **Belgeler sayfanın içinde açılsın** alanına yapıştırıp kaydedin.
+Betik dosyayı yalnız "Muhasebe Yedek" klasöründen ve yalnız `yedek` fonksiyonunun verdiği 5 dakikalık imzayla (anahtarın özetiyle HMAC) verir. Kod yeniden yapıştırılırsa Dağıt > Dağıtımları yönet > düzenle > Yeni sürüm; adres değişmez.
+
 ### Google Drive eşitlemesi (030)
 Sitedeki bütün kayıtlar ve dosyalar saatte bir kendi Google Drive'ınıza gider. Asıl kayıt sitededir; Drive'da yapılan değişiklik siteye gelmez.
 1. Supabase > **SQL Editor**: `supabase/migrations/030_drive_yedek.sql` (029'dan sonra). Veriye dokunmaz.

@@ -6,6 +6,18 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-29 · Dekont ve ekstreler sayfanın içinde açılır
+**İstek:** Dekont ve ekstreler, indir dışında tıklanınca sayfanın içinde açılsın (iPhone'da da).
+**Neden yeni yol:** Bütün dosyalar kullanıcının kararıyla yalnız Drive'da duruyor (031); site dosyayı Drive'dan kendisi alamıyor, iPhone Drive önizlemesine Google oturumunu vermiyor. Dosyaları siteye geri koymak kullanıcının kararına aykırı olduğu için Drive'daki betik dosyayı siteye verir.
+**Yapılanlar:**
+- `js/belge-goster.js` (yeni): sayfanın üstünde açılan belge penceresi; PDF pdf.js ile çizilir, resim gösterilir; "İndir" / "Drive'da aç" ve "Kapat" düğmeleri.
+- Dekont, ekstre ve ek düğmeleri (`belgeBtn`) artık "Görüntüle" ve "İndir"; Arşiv'e "Görüntüle" eklendi. Kart ekstreleri sayfası, betik kuruluysa Drive'daki PDF'i de sayfada çizer.
+- Betik (SURUM 3) `doGet`: web uygulaması olarak yalnız yedek klasöründeki dosyayı, `yedek` fonksiyonunun 5 dakikalık imzalı biletiyle verir. Fonksiyona oturumla çağrılan `bilet` işlemi ve CORS eklendi (yalnız sahip; kayıt okumaz).
+- Ayarlar > Google Drive eşitlemesi: "Belgeler sayfanın içinde açılsın" adımları ve adres alanı. `index.html` connect-src'e script.google.com eklendi.
+**Dosyalar:** `js/belge-goster.js`, `js/drive-yedek.js`, `js/ekstre-pdf.js`, `js/ui.js`, `css/style.css`, `index.html`, `supabase/functions/yedek/index.ts`, `tests/belge-goster.test.mjs`, `tests/drive-yedek.test.mjs`, `tests/yerel-model.test.mjs`, `KURULUM.md`, `docs/MIMARI.md`.
+**Doğrulama:** `npm test` 402/402; bilet → betik → dosya uçtan uca sahte Google ve gerçek fonksiyon koduyla; yanlış imza, süresi geçmiş bilet, başka kullanıcı ve yedek klasörü dışındaki dosya reddedildi. Tarayıcıda ve gerçek Google'da denenmedi.
+**Açık işler:** Yayın: önce `yedek` fonksiyonu, sonra site. Kullanıcı kodu yenileyip betiği web uygulaması olarak dağıtmalı ve adresi Ayarlar'a girmeli.
+
 ## 2026-12-29 · Ekstre PDF'i iPhone'da açılmıyordu
 **İstek:** Kart ekstreleri sayfasında orijinal PDF iPhone'da "Google Hesabınıza erişilemiyor" diyordu.
 **Neden:** Yalnız Drive'da duran PDF, sayfanın içinde Drive önizleme çerçevesiyle (iframe) gösteriliyordu. iPhone ve iPad'deki bütün tarayıcılar (hepsi WebKit), Mac'te Safari ve Firefox, başka sitenin içindeki Google'a oturum çerezini göndermez; Drive kullanıcıyı tanımaz. "Drive'da aç" düğmesi 82vh yüksekliğindeki çerçevenin altında kaldığı için telefonda görünmüyordu.
