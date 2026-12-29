@@ -20,5 +20,6 @@ Germba İnşaat'ın ön muhasebe sitesi. Statik site (derleme yok) + Supabase. A
 ## Yerel modellerle çalışma (Ollama)
 Kullanıcının kuralı: Claude orkestratördür; geliştirme işlerini parçalara böler, parçaları kullanıcının bilgisayarındaki Ollama modellerine yazdırır, çıktıyı okuyup `npm test` ve yukarıdaki kurallarla denetler, sonra birleştirir.
 - Araç: `node tools/yerel-model.mjs --gorev gorev.md --dosya js/x.js --cikti cevap.md` (`--liste` kurulu modelleri gösterir; `OLLAMA_HOST`, `YEREL_MODEL`). Yerel modelin cevabı depoya doğrudan yazılmaz.
+- Antigravity: aynı komuta `--antigravity` eklenince iş önce kullanıcının Antigravity hesabına resmî `agy` komutuyla verilir; kota biterse, takılırsa veya kurulu değilse Ollama ile sürer. Yalnız kod ve belge gönderilir; canlı kayıt, ekstre, dekont gönderilmez. Antigravity'nin oturum bilgisi başka araca taşınmaz (Google yasaklıyor).
 - Yerel modele küçük ve sınırlı işler verilir (tek dosya, test, belge, çeviri); para hesabı, güvenlik, veritabanı ve RLS değişikliği Claude tarafından denetlenmeden birleştirilmez.
 - Ollama yalnız kullanıcının bilgisayarında çalışır: bulut oturumunda bilgisayar bağlı değilse (Remote Control) bu araç çalışmaz.
