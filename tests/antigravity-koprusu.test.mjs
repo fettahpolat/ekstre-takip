@@ -41,6 +41,10 @@ test('Antigravity köprüsü', secenek, async (t) => {
       const r = await calistir("console.log('yarım');setInterval(()=>{},1000)");
       assert.equal(r.o, 'yerel cevap'); assert.match(r.e, /bitmedi/);
     }),
+    t.test('giriş yapılmamışsa süre dolmadan yerel modele geçer, giriş adresini yazmaz', async () => {
+      const r = await calistir("console.error('https://ornek.test/auth?state=gizli\\nWaiting for authentication (timeout 60s)...');setInterval(()=>{},1000)");
+      assert.equal(r.o, 'yerel cevap'); assert.match(r.e, /giriş yapılmamış/); assert.doesNotMatch(r.e, /bitmedi|gizli/);
+    }),
     t.test('boş cevapta ve kurulu değilken yerel modele geçer', async () => {
       const [a, b] = await Promise.all([calistir(' '), calistir(null)]);
       assert.equal(a.o, 'yerel cevap'); assert.match(a.e, /boş cevap/); assert.equal(b.o, 'yerel cevap'); assert.match(b.e, /kurulu değil/);

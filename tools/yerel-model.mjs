@@ -68,6 +68,7 @@ const gecen = () => ((Date.now() - bas) / 1000).toFixed(0);
 
 // Antigravity: boş bir klasörde çalışır, depoyu görmez; yalnız görevde verilen dosyaları metin olarak alır
 const KOTA = /quota|rate.?limit|resource.?exhausted|too many requests|\b429\b/i, BEKLEME = join(tmpdir(), 'agy-kota-bitti'), BEKLEME_MS = 30 * 60e3;
+const GIRIS = /waiting for authentication|paste the authorization code/i;
 // agy hata çıktısına kendi günlüğünü de yazar ("I1229 12:23:04 ... quotaProject="); kota yalnız günlük dışındaki satırlarda aranır
 const gunluksuz = m => m.split('\n').filter(s => !/^(ERROR: logging before \S+ )?[IWEF]\d{4} \d\d:/.test(s)).join('\n').trim();
 function agyCalistir(soru) {
@@ -76,11 +77,16 @@ function agyCalistir(soru) {
     const c = spawn(process.env.AGY_YOLU || 'agy', ['-p', soru, ...(process.env.AGY_MODEL ? ['--model', process.env.AGY_MODEL] : [])], { cwd: klasor, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true });
     let metin = '', hata = '', son = false;
     const kapat = (neden) => { if (son) return; son = true; clearTimeout(z); try { rmSync(klasor, { recursive: true, force: true }); } catch { /* geçici klasör */ } bitir({ metin: metin.trim(), hata: gunluksuz(hata), neden }); };
-    const z = setTimeout(() => { // agy bazen cevap vermeden takılıyor: alt süreçleriyle kapatılır
+    const oldur = (neden) => { // agy bazen cevap vermeden takılıyor: alt süreçleriyle kapatılır
+      if (son) return;
       if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(c.pid), '/t', '/f']); else try { process.kill(-c.pid, 'SIGKILL'); } catch { /* bitmiş */ }
-      kapat(`${sure / 1000} saniyede bitmedi`);
-    }, sure);
-    c.stdout.setEncoding('utf8').on('data', d => { metin += d; }); c.stderr.setEncoding('utf8').on('data', d => { hata += d; });
+      kapat(neden);
+    };
+    const z = setTimeout(() => oldur(`${sure / 1000} saniyede bitmedi`), sure);
+    c.stdout.setEncoding('utf8').on('data', d => { metin += d; }); c.stderr.setEncoding('utf8').on('data', d => {
+      hata += d;
+      if (GIRIS.test(hata)) { hata = ''; oldur('giriş yapılmamış; terminalde bir kez agy açıp girin'); }   // giriş adresi ekrana yazılmaz
+    });
     c.on('error', e => kapat(e.code === 'ENOENT' ? 'agy kurulu değil veya bulunamadı' : e.message));
     c.on('close', kod => kapat(kod ? `hata kodu ${kod}` : ''));
   });

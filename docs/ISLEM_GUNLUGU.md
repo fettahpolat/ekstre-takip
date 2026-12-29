@@ -10,9 +10,10 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **İstek:** Gerçek hesapla denemede çıkan iki hata düzeltilsin.
 **Yapılanlar:**
 - **Kota:** `agy` hata çıktısına kendi günlüğünü de yazıyor; oradaki `quotaProject=` gibi sözler kota hatası sanılıyor, bağlantı hatasında bile Antigravity yarım saat denenmiyordu. Kota artık günlük satırları dışında aranır; öteki hataların gerçek metni gösterilir.
+- **Giriş:** `agy` giriş isterse süre dolması beklenmeden Ollama'ya geçilir; giriş adresi ekrana yazılmaz.
 - **Model:** `--model` veya `YEREL_MODEL` verilmezse kurulu modellerden seçilir (sıra: `qwen3-coder:30b`, `qwen3.8:27b-mlx`, `qwen3.5:4b`, sonra gömme modeli olmayan ilk model). Önceden kurulu olmayan `qwen3.5:4b` aranıp 404 alınıyordu.
 **Dosyalar:** `tools/yerel-model.mjs`, `tests/antigravity-koprusu.test.mjs`, `CLAUDE.md`.
-**Doğrulama:** `npm test` komutundaki testler 339/339 (Mac'te Node olmadığı için Antigravity uygulamasının içindeki Node 24 ile). Gerçek `agy` 1.6.5 ve Ollama ile denendi: başarılı cevap, bağlantı hatası ve gerçek kota hatası (`RESOURCE_EXHAUSTED (code 429)`) doğru ayrıldı.
+**Doğrulama:** `npm test` komutundaki testler 339/339 (Mac'te Node olmadığı için Antigravity uygulamasının içindeki Node 24 ile). Gerçek `agy` 1.6.5 ve Ollama ile denendi: başarılı cevap, bağlantı hatası ve gerçek kota hatası (`RESOURCE_EXHAUSTED (code 429)`) doğru ayrıldı. Giriş denetimi eklendikten sonra 340/340. Mac'e bağlı bulut oturumunda Ollama'ya geçiş gerçek modelle çalıştı; `agy` orada korumalı alan yüzünden girişe ve Google'a ulaşamıyor, Antigravity işi yerel oturumda yapılır.
 **Açık işler:** Mac'e Node kurulmalı. Kota bitince ücret çıkıp çıkmadığı doğrulanmadı.
 
 ## 2026-12-29 · Antigravity köprüsü
