@@ -6,6 +6,16 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-29 · Büyük posta yayını ve canlı kontrol
+**İstek:** Büyük posta değişikliği canlıya alınsın.
+**Yapılanlar:**
+- Site, `yedek` (sürüm 8) ve `posta` (sürüm 15) fonksiyonları yüklendi; canlı kopyalar depoyla karşılaştırıldı.
+- Yetkisiz istekte gövde okunmadan cevap verilince Supabase bağlantıyı asılı bırakıyordu; gövde artık okunup atılır (`govdeyiBosalt`, Antigravity yazdı).
+- Yükleme hatası: ilk denemede iki fonksiyon boş dosyayla yüklendi, yaklaşık 2-3 dakika çalışmadı (14:00 taraması kaçtı). Yüklemeden önce dosyanın boyutu ve içinde `Deno.serve` olduğu denetlenmeli; iki boş dosyayı karşılaştırmak "aynı" der.
+**Dosyalar:** `tools/posta-govde.ts`, `supabase/functions/posta/index.ts` (üretildi), `tools/posta-test/buyuk-fntest.mjs`.
+**Doğrulama:** `npm test` 386/386. Canlıda 14:10 taraması Gönderilmiş klasörünü 20 Aralık'tan beri ilk kez taradı. 47 MB'lık yetkisiz istek fonksiyona ulaştı (401). Gerçek büyük posta alma/gönderme, planlı gönderim ve posta ekinin Drive'a geçişi canlıda henüz görülmedi.
+**Açık işler:** 35 MB üstü dosya için Drive bağlantısı.
+
 ## 2026-12-29 · Büyük ekli postalar; posta ekleri Supabase'de durmaz
 **İstek:** Çok büyük postaların ekleri gelsin ve gönderilebilsin. Posta ekleri Supabase'de durmasın: posta sunucusundan tarayıcıya gelsin ya da Drive'a aktarılsın.
 **Yapılanlar:**
@@ -16,8 +26,8 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 - Taslak ve planlı posta ekleri posta sunucusundaki "Taslak Ekleri" klasöründe durur; gönderilince ya da silinince kalkar.
 - Zamanlanmış tarama: pg_net 5 saniyede bağlantıyı kestiği için çalışma yarıda kalıyordu (kayıtlarda EarlyDrop); Gönderilmiş klasörü 20 Aralık'tan beri taranmamıştı, planlı gönderim de aynı turdadır. Fonksiyon artık hemen 202 döner, iş arka planda biter.
 **Dosyalar:** `js/posta-parca.js` (yeni; paket ve parça listesini Antigravity yazdı), `js/posta-tarayici.js`, `js/posta-kutu.js`, `js/posta-ui.js`, `js/store.js`, `js/ui.js`, `tools/posta-govde.ts`, `tools/posta-uret.mjs`, `supabase/functions/posta/index.ts` (üretildi), `supabase/functions/yedek/index.ts`, `tests/posta-parca.test.mjs`, `tools/posta-test/buyuk-fntest.mjs` (yeni).
-**Doğrulama:** `npm test` 386/386; fonksiyonun tamamı sahte IMAP/SMTP ile (25 MB gelen, 34 MB giden); taslak ve gönderme penceresi deneme modunda 20 MB dosyayla. Canlıda denenmedi: Supabase'in istek boyutu, bellek (256 MB) ve işlemci (2 sn) sınırı ile zamanlayıcı düzeltmesi yüklemeden sonra görülecek.
-**Açık işler:** Yayın sırası: önce site, sonra `yedek` ve `posta` fonksiyonları ("Verify JWT" kapalı). 35 MB üstü dosya için Drive bağlantısı yapılmadı.
+**Doğrulama:** `npm test` 386/386; fonksiyonun tamamı sahte IMAP/SMTP ile (25 MB gelen, 34 MB giden); taslak ve gönderme penceresi deneme modunda 20 MB dosyayla. Canlı deneme sonucu üstteki kayıttadır.
+**Açık işler:** 35 MB üstü dosya için Drive bağlantısı yapılmadı.
 
 ## 2026-12-29 · Gelen posta özeti ve karantina düzeltmesi
 **İstek:** Gelen postalar yalnız okunup listelensin (fatura mı, borç mu), cariye yazılmasın; e-Fatura bildirimleri karantinaya düşmesin; fatura tutarının kaynağı bulunsun.
