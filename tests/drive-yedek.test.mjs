@@ -108,9 +108,9 @@ test('dosya siteden yalnız ayar açıksa, içeriği doğrulandıysa ve bir gün
   gunGecti(k); await k.g.yedekle(); assert.equal(depo.size, 2);   // ayar kapalı
   k.tablolar.ayarlar.push({ id: 'dy', user_id: KUL, anahtar: 'dosya_yeri', deger: { yalniz_drive: true } });
   k.tablolar.gelen_kutusu = [{ id: 'g1', user_id: KUL, belge_id: 'b2', durum: 'onay_bekliyor' }];
-  t.belgeler[0].drive_tarihi = new Date().toISOString(); await k.g.yedekle(); assert.equal(depo.size, 2);   // biri yeni doğrulandı, öbürü okunmayı bekliyor
+  t.belgeler[0].drive_tarihi = new Date().toISOString(); await k.g.yedekle(); assert.equal(depo.size, 2);   // biri yeni doğrulandı, öbürü okunmadı
   gunGecti(k); await k.g.yedekle(); assert.deepEqual([...depo.keys()], [t.belgeler[1].yol]); assert.ok(driveAdresi(t.belgeler[0])); assert.equal(driveAdresi(t.belgeler[1]), null);
-  k.tablolar.gelen_kutusu[0].durum = 'islendi'; await k.g.yedekle(); assert.equal(depo.size, 0);
+  k.tablolar.gelen_kutusu[0].taslak = { oneri: { tutar: 1 } }; await k.g.yedekle(); assert.equal(depo.size, 0);
   k.g.__bugun = '2026-12-29'; await k.g.yedekle(); assert.equal(alt(k.yedekKlasoru(), 'Silinenler').ic.length, 0);   // Drive'daki yerinde kalır
   assert.equal(k.tablolar.ayarlar.find(x => x.anahtar === 'drive_yedek_durum').deger.surum, SURUM);
   alt(k.yedekKlasoru(), 'Dosyalar', '2026', '12').ic[0].setTrashed(true); k.g.__bugun = '2026-12-30'; await assert.rejects(k.g.yedekle(), /yalnız Drive'daydı/);
