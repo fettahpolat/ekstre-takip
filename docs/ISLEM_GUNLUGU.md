@@ -6,6 +6,16 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-29 · Ekstre PDF'i iPhone'da açılmıyordu
+**İstek:** Kart ekstreleri sayfasında orijinal PDF iPhone'da "Google Hesabınıza erişilemiyor" diyordu.
+**Neden:** Yalnız Drive'da duran PDF, sayfanın içinde Drive önizleme çerçevesiyle (iframe) gösteriliyordu. iPhone ve iPad'deki bütün tarayıcılar (hepsi WebKit), Mac'te Safari ve Firefox, başka sitenin içindeki Google'a oturum çerezini göndermez; Drive kullanıcıyı tanımaz. "Drive'da aç" düğmesi 82vh yüksekliğindeki çerçevenin altında kaldığı için telefonda görünmüyordu.
+**Yapılanlar:**
+- `driveGomulebilir()` tarayıcıya bakar. iPhone, iPad, Safari ve Firefox'ta çerçeve hiç açılmaz; yerine açıklama ve Drive'ı yeni sekmede açan "PDF'i Drive'da aç" bağlantısı çıkar (üst düzey sekmede Google oturumu çalışır).
+- Chrome ve Edge'de çerçeve kalır; "Drive'da aç" artık çerçevenin üstünde ve gerçek bir bağlantıdır (açılır pencere engeline takılmaz).
+**Dosyalar:** `js/ekstre-pdf.js`, `css/style.css`, `tests/ekstre-pdf.test.mjs`.
+**Doğrulama:** `npm test` 398/398; çıktı sahte DOM ile denetlendi. Gerçek iPhone'da ve tarayıcıda denenmedi.
+**Açık işler:** PDF'i sayfanın içinde göstermek için dosyanın siteye gelmesi gerekir (Drive'daki Google betiğinin dosyayı vermesi ya da PDF'in sitede de tutulması); yapılmadı.
+
 ## 2026-12-29 · Aktarım sekmeleri, masaüstü görünümü, site denetçisi
 **İstek:** Aktarım'da ekstre dekont kısmına düşmesin, belgeler türüne göre ayrılsın, sayfadaki hatalar giderilsin; masaüstü teması; yerel asistan siteyi sürekli deneyip hata bulsun.
 **Yapılanlar** (parçaları Antigravity yazdı, okunup düzeltildi):
