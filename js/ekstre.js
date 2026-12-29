@@ -3,6 +3,7 @@
    Kişisel veri saklanmaz: ad, adres, müşteri numarası ve tam kart numarası sonuçta yoktur; yalnız kartın son 4 hanesi vardır. */
 import { trSayi, fromDay, toDay, yuvarla, num, uygulananOran, oranListesi, hareketOdemeleri, etkinLimit, ayEkle } from './engine.js';
 import { sadelestir as n } from './belge.js';
+import { maskele } from './ekstre-fark.js';
 
 const AY = { ocak: 1, subat: 2, mart: 3, nisan: 4, mayis: 5, haziran: 6, temmuz: 7, agustos: 8, eylul: 9, ekim: 10, kasim: 11, aralik: 12 };
 const PARA = /(?:^|\s)([+-]?\d{1,3}(?:\.\d{3})*,\d{2})(?!\d)/;   // 1.234,56 (başında + veya -)
@@ -101,7 +102,7 @@ export function ekstreAyikla(metin = '') {
     taninmayan.push(ham);
   }
   for (const s of satir) if (s.tur === 'harcama') s.aciklama = s.aciklama.replace(/\s+[A-Z]{2}$/, '');   // satır sonundaki ülke kodu (TR)
-  if (taninmayan.length) uyarilar.push(`Tabloda ${taninmayan.length} satır anlaşılamadı: ${taninmayan.slice(0, 3).join(' | ').slice(0, 160)}`);
+  if (taninmayan.length) uyarilar.push(`Tabloda ${taninmayan.length} satır anlaşılamadı: ${taninmayan.slice(0, 3).map(maskele).join(' | ').slice(0, 160)}`);
 
   const toplam = k => yuvarla(satir.filter(s => s.tur === k).reduce((t, s) => t + s.tutar, 0));
   const ozet = Object.fromEntries(['harcama', 'odeme', 'iade', 'faiz', 'kkdf', 'bsmv', 'ucret', 'nakit'].map(k => [k, toplam(k)]));
@@ -126,7 +127,7 @@ export function ekstreAyikla(metin = '') {
     puan: puanM ? { devreden: tam(puanM[1]), kazanilan: tam(puanM[2]), kullanilan: tam(puanM[3]), kalan: tam(puanM[4]), tl: paraOku(puanM[5]) } : null,
     limit, musteri_limiti: musteriLimiti, nakit_limiti: nakitLimiti,
     oranlar: { akdi: akdi[0] ?? null, nakit_akdi: akdi[2] ?? null, gecikme: gecikme[0] ?? null, nakit_gecikme: gecikme[2] ?? null },
-    satirlar: satir, ozet, tutuyor, uyarilar, eksik,
+    satirlar: satir, ozet, tutuyor, uyarilar, eksik, ...(taninmayan.length ? { taninmayan: taninmayan.slice(0, 10).map(maskele) } : {}),
   };
 }
 
@@ -182,8 +183,9 @@ export function ekstreOneri(a, ctx = {}) {
       const not = s.taksit ? `${s.taksit.no}/${s.taksit.adet}. taksit (toplam ${s.taksit.toplam.toFixed(2).replace('.', ',')} TL, işlem ${s.islem_tarihi.split('-').reverse().join('.')})` : (s.tur === 'nakit' ? 'Nakit çekim' : null);
       const var_ = hid && islemVar.some(x => x.tarih === tarih && yuvarla(num(x.tutar)) === s.tutar && n(x.alici) === n(s.aciklama));
       const benzer = hid && !var_ && s.taksit ? islemVar.find(x => yuvarla(num(x.tutar)) === s.tutar && n(x.alici) === n(s.aciklama)) : null;
+      const adi = hid && !var_ && !benzer ? islemVar.find(x => x.tarih === tarih && yuvarla(num(x.tutar)) === s.tutar) : null;   // kaydın adı sonradan düzeltilmiş olabilir
       islemler.push({ tarih, alici: s.aciklama, tutar: s.tutar, aciklama: not, sahip: gecmis.get(n(s.aciklama)) || null, mukerrer: !!var_,
-        uyari: benzer ? `Aynı satıcı ve tutarda ${benzer.tarih} tarihli kayıt var (önceki taksit olabilir)` : null });
+        uyari: benzer ? `Aynı satıcı ve tutarda ${benzer.tarih} tarihli kayıt var (önceki taksit olabilir)` : adi ? `Aynı gün ve tutarda "${adi.alici}" kaydı var; aynı harcamaysa işaretlemeyin` : null, ...(adi ? { benzer: true } : {}) });
     } else if (s.tur === 'odeme') {
       const var_ = hid && odemeVar.some(x => x.tarih === s.islem_tarihi && yuvarla(num(x.tutar)) === s.tutar);
       odemeler.push({ tarih: s.islem_tarihi, tutar: s.tutar, aciklama: s.aciklama, mukerrer: !!var_ });
