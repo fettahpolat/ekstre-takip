@@ -279,6 +279,7 @@ export async function dosyalariGeriKoy(belgeler, dosyalar, ilerleme = () => {}) 
   const s = { konan: 0, duran: 0, olmayan: [] };
   for (const [i, b] of belgeler.entries()) {
     ilerleme(i + 1, belgeler.length);
+    if (b.depodan_silindi) { s.duran++; continue; }   // yalnız Drive'da duruyor
     if (await dosyaOku(b.yol).then(() => true, () => false)) { s.duran++; continue; }
     const v = dosyalar.get(b.yol);
     if (!v) { s.olmayan.push(b.ad); continue; }

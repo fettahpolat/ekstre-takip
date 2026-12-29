@@ -589,7 +589,10 @@ function yedekBolumu() {
   const bitti = async (tam) => { await ayarYaz('son_yedek', { tarih: bugun, tam }); await yenile(); };
   const tamYedek = btn('Tam yedek indir (kayıtlar + dosyalar)', is(async () => {
     const json = await kayitlar(), dosyalar = [{ ad: 'kayitlar.json', veri: new TextEncoder().encode(json) }], eksik = [];
+    const drivedaki = hepsi.belgeler.filter(b => DY.driveAdresi(b)).length;
+    if (drivedaki && !confirm(`${drivedaki} dosya yalnız Google Drive'da duruyor ve bu yedeğe girmez. Devam?`)) return;
     for (const [i, b] of hepsi.belgeler.entries()) {
+      if (DY.driveAdresi(b)) continue;
       durum.textContent = `Dosyalar hazırlanıyor: ${i + 1} / ${hepsi.belgeler.length}`;
       try { dosyalar.push({ ad: 'dosyalar/' + b.yol, veri: new Uint8Array(await (await S.dosyaOku(b.yol)).arrayBuffer()) }); } catch { eksik.push(b.ad); }
     }
@@ -632,7 +635,7 @@ function driveBolumu() {
   const hazirla = () => calistir(async () => {
     if (ayar?.ozet && !confirm('Yeni kod eskisini geçersiz kılar; Google\'daki betiğe yeni kodu yapıştırana kadar Drive\'a bilgi gitmez. Devam?')) return;
     const anahtar = DY.anahtarUret(), kod = DY.driveKodu({ adres: `${SUPABASE_URL}/functions/v1/yedek`, anahtar });
-    await ayarYaz('drive_yedek', { ozet: await metinOzeti(anahtar), kuruldu: bugun }); veri = await S.hepsiniOku();
+    await ayarYaz('drive_yedek', { ozet: await metinOzeti(anahtar), kuruldu: bugun }); await yukle();
     const alan = el('textarea', { rows: 8, readonly: true, 'aria-label': 'Google betiği' }); alan.value = kod;
     const kopya = btn('Kodu kopyala', () => calistir(async () => { try { await navigator.clipboard.writeText(kod); kopya.textContent = 'Kopyalandı'; } catch { alan.select(); alert('Kod seçildi; Ctrl+C (Mac\'te Cmd+C) ile kopyalayın.'); } }), 'ana');
     yer.replaceChildren(el('ol', {},
@@ -642,11 +645,21 @@ function driveBolumu() {
       el('li', {}, 'Üstteki listeden "kur"u seçip Çalıştır\'a basın. Google izin ister: kendi betiğiniz olduğu için "Doğrulanmadı" uyarısında Gelişmiş > devam et deyin.'),
       el('li', {}, 'Bitince bu sayfayı yenileyin; burada son yedeğin tarihi görünür.')), alan);
   });
-  const kapat = () => calistir(async () => { if (!confirm('Drive\'a yeni bilgi gitmez; Drive\'daki dosyalar durur. Kapatılsın mı?')) return; await ayarYaz('drive_yedek', { ozet: null }); await yenile(); });
+  const yalniz = bul('dosya_yeri')?.yalniz_drive === true, durum = bul('drive_yedek_durum'), guncel = (durum?.surum || 0) >= DY.SURUM && d.tur === 'tamam', sitede = tam.belgeler.filter(b => !b.depodan_silindi).length;
+  const yerDegistir = () => calistir(async () => {
+    if (!confirm(yalniz ? 'Yeni dosyalar yine sitede de kalır. Daha önce siteden kaldırılanlar geri gelmez; Drive\'da durur. Devam?'
+      : 'PDF ve resimler, Drive\'daki kopyası doğrulandıktan bir gün sonra SİTEDEN SİLİNECEK ve yalnız Google Drive\'da duracak.\n\nDrive\'da silinen dosyanın başka kopyası olmaz. Cari, fatura ve ekstre kayıtları sitede kalır.\n\nOnaylıyor musunuz?')) return;
+    await ayarYaz('dosya_yeri', { yalniz_drive: !yalniz, tarih: bugun }); await yenile();
+  });
+  const yerBolumu = !ayar?.ozet ? null : [el('h3', {}, 'Dosyalar nerede dursun?'),
+    el('p', {}, yalniz ? `Yalnız Drive'da: doğrulanan dosyalar siteden kaldırılıyor. Sitede duran: ${sitede}.` : 'Hem sitede hem Drive\'da.'),
+    yalniz || guncel ? null : el('p', { class: 'soluk' }, (durum?.surum || 0) < DY.SURUM ? 'Yalnız Drive\'da saklamak için önce "Kodu yenile" deyip yeni kodu Google\'a yapıştırın ve "yedekle"yi çalıştırın.' : 'Son eşitleme eksiksiz bitince açılabilir.'),
+    yalniz || guncel ? btn(yalniz ? 'Sitede de sakla' : 'Yalnız Drive\'da sakla', yerDegistir, yalniz ? '' : 'tehlike') : null];
+  const kapat = () => calistir(async () => { if (yalniz) throw new Error('Dosyalar yalnız Drive\'da saklanırken kapatılamaz. Önce "Sitede de sakla" deyin.'); if (!confirm('Drive\'a yeni bilgi gitmez; Drive\'daki dosyalar durur. Kapatılsın mı?')) return; await ayarYaz('drive_yedek', { ozet: null }); await yenile(); });
   return [el('h2', {}, 'Google Drive eşitlemesi'), kutu(
     ['gecikti', 'eksik'].includes(d.tur) ? uyari('s_', d.yazi) : el('p', {}, d.yazi),
     el('p', { class: 'soluk' }, 'Saatte bir, sitedeki bütün kayıtlar ve dosyalar kendi Drive\'ınızdaki "Muhasebe Yedek" klasörüne gider. Sitede eklenen ve değişen Drive\'da da güncellenir; sitede silinen dosya Drive\'da "Silinenler" klasörüne taşınır. Drive\'da yaptığınız değişiklik siteye gelmez. Klasörü kimseyle paylaşmayın.'),
-    S.DENEME ? el('p', { class: 'soluk' }, 'Deneme modunda kurulamaz.') : el('div', { class: 'satir' }, btn(ayar?.ozet ? 'Kodu yenile' : 'Kurulum kodunu hazırla', hazirla, ayar?.ozet ? '' : 'ana'), ayar?.ozet ? btn('Kapat', kapat) : null), yer)];
+    S.DENEME ? el('p', { class: 'soluk' }, 'Deneme modunda kurulamaz.') : el('div', { class: 'satir' }, btn(ayar?.ozet ? 'Kodu yenile' : 'Kurulum kodunu hazırla', hazirla, ayar?.ozet ? '' : 'ana'), ayar?.ozet ? btn('Kapat', kapat) : null), yer, yerBolumu)];
 }
 
 function sirketBolumu() {
@@ -710,9 +723,16 @@ const doldur = (kap, ...c) => kap.replaceChildren(...c.flat().filter(x => x !== 
 let aktarimMesaji = null;   // işlem sonucu: sayfa yenilenince de bir kez gösterilir
 const zamanYazi = s => (s ? tr(String(s).slice(0, 10)) : '—');
 
+/* Dosyanın içeriği (okuma, ZIP). Yalnız Drive'da duran dosya siteden okunamaz. */
+async function belgeIcerigi(b) {
+  if (DY.driveAdresi(b)) throw new Error(`${b.ad} yalnız Google Drive'da duruyor. Drive'dan indirip yeniden yükleyin.`);
+  return (await S.dosyaOku(b.yol)).arrayBuffer();
+}
 async function belgeIndir(id) {
   const b = veri.belgeler.find(x => x.id === id);
   if (!b) throw new Error('Belge bulunamadı.');
+  const adres = DY.driveAdresi(b);
+  if (adres) { window.open(adres, '_blank', 'noopener'); return; }
   await X.indir(b.ad, await S.dosyaOku(b.yol), b.tur);
 }
 const belgeBtn = id => (id && veri.belgeler.some(b => b.id === id) ? btn('Dekontu indir', () => belgeIndir(id), 'kucuk') : null);
@@ -853,7 +873,7 @@ const okunacaklar = () => veri.gelen_kutusu.filter(k => k.tur === 'dosya' && k.d
 async function belgeOku(k) {
   const b = veri.belgeler.find(x => x.id === k.belge_id);
   if (!b) throw new Error('Belge bulunamadı.');
-  const r = await O.dosyadanMetin(await (await S.dosyaOku(b.yol)).arrayBuffer(), b.ad);
+  const r = await O.dosyadanMetin(await belgeIcerigi(b), b.ad);
   return { ...r, ad: b.ad };
 }
 async function okumaCalistir(liste = okunacaklar()) {
@@ -1721,7 +1741,7 @@ async function pdfFaturalariEkle(paket, ham) {
 }
 async function arsivdekiPdfleriOku(liste) {
   const ham = [];
-  const hata = await FI.ilerleyerek(liste, async f => { const b = veri.belgeler.find(x => x.id === f.pdf_belge_id); ham.push({ ad: `${f.fatura_no}/${b.ad}`, veri: new Uint8Array(await (await S.dosyaOku(b.yol)).arrayBuffer()), belgeId: b.id }); }, 'dosya');
+  const hata = await FI.ilerleyerek(liste, async f => { const b = veri.belgeler.find(x => x.id === f.pdf_belge_id); ham.push({ ad: `${f.fatura_no}/${b.ad}`, veri: new Uint8Array(await belgeIcerigi(b)), belgeId: b.id }); }, 'dosya');
   if (!ham.length) throw new Error('Arşivdeki PDF\'ler açılamadı: ' + hata[0]?.[1]);
   await faturaPaketiHazirla(ham, 'Arşivdeki PDF faturalar');
 }

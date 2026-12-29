@@ -1,6 +1,10 @@
 /* Google Drive yedeği: saf yardımcılar. Yedeği kullanıcının kendi Google hesabındaki Apps Script alır (driveKodu); Supabase'de Google anahtarı tutulmaz.
    Betik supabase/functions/yedek'e bağlanır; o fonksiyon kayıtları yalnız okur. Sitede anahtarın kendisi değil özeti saklanır. */
 
+export const SURUM = 2;   // betik değişince artar; site, Google'daki betiğin eski kaldığını bundan anlar
+/* Yalnız Drive'da duran dosyanın adresi; dosya sitedeyse null */
+export const driveAdresi = b => (b?.depodan_silindi && /^[\w-]{10,100}$/.test(b.drive_id || '') ? `https://drive.google.com/file/d/${b.drive_id}/view` : null);
+
 export const anahtarUret = (rastgele = crypto.getRandomValues(new Uint8Array(32))) => [...rastgele].map(x => x.toString(16).padStart(2, '0')).join('');
 
 /* Ayarlar sayfasındaki durum satırı. ayar: { ozet }, durum: { tarih, kayit, dosya, toplam, eksik, kalan } */
@@ -16,7 +20,7 @@ export function driveDurumu(ayar, durum, bugun) {
 
 export const driveKodu = ({ adres, anahtar }) => {
   if (!/^https:\/\/[\w.-]+\/functions\/v1\/yedek$/.test(adres) || !/^[0-9a-f]{64}$/.test(anahtar)) throw new Error('Yedek adresi veya anahtarı geçersiz.');
-  return BETIK.replace('__ADRES__', adres).replace('__ANAHTAR__', anahtar);
+  return BETIK.replace('__ADRES__', adres).replace('__ANAHTAR__', anahtar).replace('__SURUM__', SURUM);
 };
 
 const BETIK = String.raw`/* Muhasebe yedeği: siteden okur, bu Google hesabının Drive'ına yazar.
@@ -24,6 +28,7 @@ const BETIK = String.raw`/* Muhasebe yedeği: siteden okur, bu Google hesabını
    Ekleme, değişiklik ve silme siteden Drive'a gelir; Drive'da yapılan değişiklik siteye gitmez. Bu kodu kimseyle paylaşmayın. */
 var ADRES = '__ADRES__';
 var ANAHTAR = '__ANAHTAR__';
+var SURUM = __SURUM__;
 var KLASOR = 'Muhasebe Yedek';
 var SURE = 270000;      // Google en çok 6 dakika çalıştırır; 4,5 dakikada durup kalanı sonraya bırakır
 var SAKLA_GUN = 30;     // günlük kayıt dosyaları; her ayın ilk yedeği hep kalır
@@ -48,7 +53,7 @@ function calis_() {
   // Son yedekten beri değişen yoksa hiçbir şey indirilmez; günde bir kez yine de baştan sona denetlenir
   var genel = JSON.stringify(Object.keys(izler).sort().map(function (t) { return izler[t].iz; })), durum = bugun + ' ' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, genel));
   if (oz.getProperty('durum') === durum) {
-    iste_({ islem: 'bitti', kayit: sayi, dosya: 0, toplam: Number(oz.getProperty('toplam')) || 0, eksik: 0, kalan: 0 });
+    iste_({ islem: 'bitti', kayit: sayi, dosya: 0, toplam: Number(oz.getProperty('toplam')) || 0, eksik: 0, kalan: 0, surum: SURUM });
     Logger.log('Değişiklik yok.');
     return;
   }
@@ -66,8 +71,8 @@ function calis_() {
   try { tabloTamam = eTablo_(kok, Object.assign({}, kayitlar, ek), izler, bas, oz); } catch (e) { tabloHatasi = e; }   // tablo yazılamasa da asıl yedek tamamdır
   if (tabloTamam && !s.eksik.length && !s.kalan) { oz.setProperty('toplam', String(s.toplam)); oz.setProperty('durum', durum); }
 
-  iste_({ islem: 'bitti', kayit: sayi, dosya: s.yeni, toplam: s.toplam, eksik: s.eksik.length, kalan: s.kalan });
-  Logger.log('Bitti: ' + sayi + ' kayıt, ' + s.yeni + ' yeni dosya, ' + s.tasinan + ' dosya Silinenler\'e taşındı, Drive\'da ' + s.toplam + ' dosya' + (s.kalan ? ', ' + s.kalan + ' dosya sonraki çalışmaya kaldı' : '') + '.');
+  iste_({ islem: 'bitti', kayit: sayi, dosya: s.yeni, toplam: s.toplam, eksik: s.eksik.length, kalan: s.kalan, surum: SURUM });
+  Logger.log('Bitti: ' + sayi + ' kayıt, ' + s.yeni + ' yeni dosya, ' + s.tasinan + ' dosya Silinenler\'e taşındı, Drive\'da ' + s.toplam + ' dosya' + (s.kalan ? ', ' + s.kalan + ' dosya sonraki çalışmaya kaldı' : '') + (s.silinen ? ', ' + s.silinen + ' dosya siteden kaldırıldı' : '') + '.');
   if (s.eksik.length) throw new Error(s.eksik.length + ' dosya alınamadı: ' + s.eksik.slice(0, 5).join(', '));   // Google hatayı e-postayla bildirir
   if (tabloHatasi) throw tabloHatasi;
 }
@@ -149,7 +154,7 @@ function jsonYaz_(klasor, ad, veri) {
 
 /* Klasör: Dosyalar / yıl / ay. Sitede silinen dosya Drive'da Silinenler klasörüne taşınır, yok edilmez. */
 function dosyalar_(kok, silinenler, belgeler, bas) {
-  var aylar = {}, isler = [], toplam = 0, yeni = 0, eksik = [], kalan = 0, olmasi = {}, fazla = [], duran = 0, tasinan = 0;
+  var aylar = {}, isler = [], toplam = 0, yeni = 0, eksik = [], kalan = 0, olmasi = {}, fazla = [], dosya = {}, duran = 0, tasinan = 0;
   belgeler.forEach(function (b) { olmasi[b.yol.split('/').slice(-3).join('/')] = true; });
   var yl = kok.getFolders();
   while (yl.hasNext()) {
@@ -159,8 +164,9 @@ function dosyalar_(kok, silinenler, belgeler, bas) {
       while (l.hasNext()) {
         var d = l.next(), ad = d.getName();
         if (!/^[0-9a-f]{8,64}-/.test(ad)) continue;   // elle konan dosyaya dokunulmaz
+        if (d.isTrashed()) continue;
         duran++;
-        if (olmasi[ay + '/' + ad]) var_[ad] = d.getSize(); else fazla.push(d);
+        if (olmasi[ay + '/' + ad]) { var_[ad] = d.getSize(); dosya[ay + '/' + ad] = d; } else fazla.push(d);
       }
       aylar[ay] = { klasor: a, var_: var_ };
     }
@@ -173,6 +179,7 @@ function dosyalar_(kok, silinenler, belgeler, bas) {
     if (!aylar[ay]) aylar[ay] = { klasor: altKlasor_(altKlasor_(kok, p[0]), p[1]), var_: {} };
     var boy = aylar[ay].var_[p[2]];
     if (boy !== undefined && (!b.boyut || Number(b.boyut) === boy)) { toplam++; return; }
+    if (b.depodan_silindi) { eksik.push(p[2] + ' (yalnız Drive\'daydı ve orada bulunamadı; Drive çöp kutusundan geri alın)'); return; }
     aylar[ay].var_[p[2]] = Number(b.boyut) || 0;   // aynı dosya iki kayıtta geçerse bir kez iner
     isler.push({ yol: b.yol, ad: p[2], boyut: Number(b.boyut) || 0, klasor: aylar[ay].klasor });
   });
@@ -193,12 +200,33 @@ function dosyalar_(kok, silinenler, belgeler, bas) {
           var ikinci = boyutSorunu_(blob, x.boyut);
           if (ikinci) throw new Error(sorun + '; ikinci yol: ' + ikinci);
         }
-        x.klasor.createFile(blob.setName(x.ad)); yeni++; toplam++;
+        dosya[x.yol.split('/').slice(-3).join('/')] = x.klasor.createFile(blob.setName(x.ad)); yeni++; toplam++;
       } catch (e) { eksik.push(x.ad + ' (' + e.message + ')'); }
     });
   }
-  return { yeni: yeni, toplam: toplam, eksik: eksik, kalan: kalan, tasinan: tasinan };
+  var y = yerBildir_(belgeler, dosya, eksik, bas);
+  return { yeni: yeni, toplam: toplam, eksik: eksik, kalan: kalan + y.kalan, tasinan: tasinan, silinen: y.silinen };
 }
+
+/* Drive'daki kopyanın içeriği sitedeki özetle karşılaştırılıp yeri bildirilir. Sitede "yalnız Drive'da sakla" açıksa, doğrulanalı bir gün geçen dosya siteden kaldırılır. */
+function yerBildir_(belgeler, dosya, eksik, bas) {
+  var liste = [], gorulen = [], kalan = 0, silinen = 0, ad = {};
+  for (var i = 0; i < belgeler.length; i++) {
+    var b = belgeler[i], d = dosya[b.yol.split('/').slice(-3).join('/')];
+    if (!d) continue;
+    ad[b.yol] = d.getName();
+    if (b.drive_id === d.getId() && b.drive_tarihi) { gorulen.push(b.yol); continue; }
+    if (Date.now() - bas > SURE) { kalan++; continue; }
+    liste.push({ yol: b.yol, drive_id: d.getId(), ozet: ozet_(d.getBlob().getBytes()) });
+  }
+  for (var j = 0; j < liste.length; j += 20) {
+    var c = iste_({ islem: 'drivede', dosyalar: liste.slice(j, j + 20) });
+    c.uyusmayan.forEach(function (y) { eksik.push(ad[y] + ' (Drive\'daki kopyanın içeriği farklı)'); });
+  }
+  for (var n = 0; n < gorulen.length; n += 200) { var t = iste_({ islem: 'temizle', yollar: gorulen.slice(n, n + 200) }); silinen += t.silinen; }
+  return { kalan: kalan, silinen: silinen };
+}
+function ozet_(bayt) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bayt).map(function (x) { return ((x + 256) % 256).toString(16).padStart(2, '0'); }).join(''); }
 
 function boyutSorunu_(blob, boyut) {
   var n = blob.getBytes().length;
