@@ -18,7 +18,8 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Doğrulama:** `npm test` 329/329 (betik ve fonksiyon sahte Google ve sahte veritabanıyla uçtan uca); `rls_030_test.sql` yerel PostgreSQL 16'da geçti; Ayarlar ekranı 390 px'te denendi. Gerçek Google hesabında henüz çalıştırılmadı.
 **Canlı (2026-12-29):** 030 uygulandı, `yedek` yüklendi (JWT doğrulaması kapalı). Geçici anahtarla denendi, sonra anahtar silindi: anahtarsız ve yanlış anahtarlı istek 401 alıyor, kayıtlar ve dosya bağlantıları geliyor. Bu deneme bir hatayı yakaladı: adında yan yana iki nokta olan dosyalar reddediliyordu; düzeltildi, teste eklendi.
 **İlk çalışma (2026-12-29):** 1614 kayıt ve 51 dosyanın 50'si gitti. Adında boşluk ve parantez olan bir PDF'i sunucu tam gönderdiği hâlde Google eksik aldı (iki denemede de, sebebi bulunamadı). Betiğe ikinci yol eklendi: boyutu tutmayan dosya `yedek` fonksiyonundan base64 olarak alınır (`islem: 'dosya'`).
-**Açık işler:** Kullanıcı yeni kodu Google'a yapıştırmalı; ilk çalışmanın sonucu (`ayarlar.drive_yedek_durum`) denetlenmeli.
+**Tamamlandı (2026-12-29):** yeni kodla ikinci yol çalıştı; 1614 kayıt ve 51 dosyanın tamamı Drive'da, klasör yalnız sahibine açık.
+**Açık işler:** Saatlik çalışmanın kendiliğinden sürdüğü ertesi gün `ayarlar.drive_yedek_durum` tarihinden denetlenmeli. Betik değişirse kullanıcı kodu yeniden yapıştırır.
 
 ## 2026-12-28 · Banka düzeninde kart ekstresi ve dönem zinciri
 **İstek:** Bir Yapı Kredi kartının altı aylık ekstresi dönemlerine yerleşsin, dönemler birbirine bağlansın; kart ve dönem seçilince site bankanınki gibi ekstre üretsin; limit, asgari oran ve faiz gözden geçirilsin.
