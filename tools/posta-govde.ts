@@ -39,9 +39,12 @@ function vtBagdastir(db, kullanici) {
     planlilar: async (simdi) => { const r = await db.from('postalar').select('*').eq('user_id', kullanici).not('taslak', 'is', null).lte('planli', simdi).limit(10); return r.error ? [] : r.data; },
     dosyaOku: async (yol) => { const r = await db.storage.from('belgeler').download(yol); if (r.error) throw new Error('Taslak eki okunamadı: ' + r.error.message); return new Uint8Array(await r.data.arrayBuffer()); },
     dosyaSil: async (yollar) => { await db.storage.from('belgeler').remove(yollar); },
+    // Arşivdeki posta ekinin sunucudaki yerleri (aynı ek birden çok postada olabilir)
+    belgeYolla: async (yol) => (al(await db.from('belgeler').select('*').eq('user_id', kullanici).eq('yol', yol).limit(1)) || [])[0] || null,
+    belgePostalari: async (id) => al(await db.from('postalar').select('*').eq('user_id', kullanici).contains('ekler', JSON.stringify([{ belge_id: id }])).limit(10)) || [],
+    drivesizBelgeler: async (idler) => (al(await db.from('belgeler').select('*').eq('user_id', kullanici).in('id', idler)) || []).filter(b => postaYolu(b.yol) && !b.drive_tarihi),
     belgeBul: async (o) => (al(await db.from('belgeler').select('id').eq('user_id', kullanici).eq('ozet', o).limit(1)) || [])[0] || null,
     belgeEkle: async (s) => al(await db.from('belgeler').insert(s).select('id').single()),
-    dosyaYaz: async (yol, bayt, tur) => { const r = await db.storage.from('belgeler').upload(yol, bayt, { contentType: tur, upsert: false }); if (r.error && !/exists|Duplicate/i.test(r.error.message)) throw new Error(r.error.message); },
     kutuEkle: async (s) => { al(await db.from('gelen_kutusu').insert(s)); },
     ayarOku: async (k) => (al(await db.from('ayarlar').select('deger').eq('user_id', kullanici).eq('anahtar', k).limit(1)) || [])[0]?.deger,
     ayarYaz: async (k, v) => { al(await db.from('ayarlar').upsert({ user_id: kullanici, anahtar: k, deger: v }, { onConflict: 'user_id,anahtar' })); },
@@ -81,34 +84,72 @@ function smtpGonderici(hesap) {
     catch (e) { const m = String(e?.response || e?.message || e); throw new Error(/auth|535|credentials/i.test(m) ? 'Giden posta sunucusu (SMTP) giriş bilgilerini kabul etmedi.' : /ETIMEDOUT|ECONNREFUSED|timeout/i.test(m) ? `Giden posta sunucusuna bağlanılamadı (port ${port}). Gerekirse POSTA_SMTP_SUNUCU / POSTA_SMTP_PORT ayarlayın.` : `Posta gönderilemedi: ${m}`); }
   };
 }
+/* Taslak ekleri posta sunucusundadır; eski taslaklarınki depoda olabilir */
+function taslakEkleriniBagla(vt, imap) {
+  const oku = vt.dosyaOku, sil = vt.dosyaSil;
+  vt.dosyaOku = (yol) => taslakEkYolu(yol) ? taslakEkOku({ imap, yol }) : oku(yol);
+  vt.dosyaSil = async (yollar) => { const depo = []; for (const yol of yollar) { if (taslakEkYolu(yol)) await taslakEkSil({ imap, yol }).catch(() => {}); else depo.push(yol); } if (depo.length) await sil(depo); };
+}
+/* Arşivdeki posta ekini posta sunucusundan getirir; içerik kayıttaki özetle aynı değilse verilmez */
+async function belgeAl({ imap, ayristir, vt, yol }) {
+  const b = postaYolu(yol) ? await vt.belgeYolla(yol) : null;
+  if (!b) throw new Error('Belge bulunamadı.');
+  let hata = 'Belgenin geldiği posta bulunamadı.';
+  for (const s of await vt.belgePostalari(b.id)) for (const [no, e] of (s.ekler || []).entries()) {
+    if (e.belge_id !== b.id || !s.uid) continue;
+    try {
+      const r = await ekAl({ imap, ayristir, klasor: s.klasor, uid: s.uid, no });
+      if (r.icerik && await sha256(r.icerik) === b.ozet) return r;
+      r.kapat?.(); hata = r.neden || 'Posta sunucusundaki ek, kayıttaki belgeyle aynı değil.';
+    } catch (x) { hata = x.message; }
+  }
+  throw new Error(`"${b.ad}" posta sunucusundan alınamadı: ${hata}`);
+}
 const postaAyari = async (vt) => (await vt.ayarOku('posta_ayar')) || {};
 
-Deno.serve(async (istek) => {
+const zamanlanmis = (istek) => env('CRON_SECRET').length >= 20 && istek.headers.get('x-cron-secret') === env('CRON_SECRET');
+const isle = async (istek) => {
   const c = cors(istek);
   const cevap = (o, durum = 200) => new Response(JSON.stringify(o), { status: durum, headers: { ...c, 'content-type': 'application/json; charset=utf-8' } });
   if (istek.method === 'OPTIONS') return new Response(null, { status: 204, headers: c });
-  let imap = null;
+  let imap = null, akiyor = false;
   try {
     const db = createClient(env('SUPABASE_URL'), gizliAnahtar(), { auth: { persistSession: false } });
     const sahip = al(await db.from('sahip').select('user_id').single()).user_id;
-    const govde = await istek.json().catch(() => ({}));
-    const cron = env('CRON_SECRET').length >= 20 && istek.headers.get('x-cron-secret') === env('CRON_SECRET');
+    const cron = zamanlanmis(istek);
     if (!cron) {
       const jeton = (istek.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
       const u = jeton ? (await db.auth.getUser(jeton)).data?.user : null;
       if (!u || u.id !== sahip) return cevap({ hata: 'yetkisiz' }, 401);
     }
+    // Dosyalı istek ikili pakettir (js/posta-parca.js paketle): büyük ek base64'e çevrilmeden gelir. Gövde ancak yetkiden sonra okunur.
+    let govde, dosyalar = [];
+    if (/octet-stream/i.test(istek.headers.get('content-type') || '')) { const p = paketAc(new Uint8Array(await istek.arrayBuffer())); govde = p.bilgi || {}; dosyalar = p.dosyalar; }
+    else govde = (await istek.json().catch(() => null)) || {};
     const islem = String(govde.islem || 'tara');
     // Zamanlanmış görev (cron) yalnız tarama ve geçmiş taraması yapabilir; içerik getirme/taşıma panelden, giriş yapmış sahiple olur.
-    if (cron && !['tara', 'ara', 'gecmis'].includes(islem)) return cevap({ hata: 'yetkisiz' }, 401);
+    // 'belge': Drive yedeği (yedek fonksiyonu) arşive alınmış posta ekini ister; başka posta içeriği verilmez.
+    if (cron && !['tara', 'ara', 'gecmis', 'belge'].includes(islem)) return cevap({ hata: 'yetkisiz' }, 401);
     if (!env('POSTA_SIFRE') || !env('POSTA_SUNUCU') || !env('POSTA_KULLANICI')) return cevap({ hata: 'Posta ayarları girilmemiş: Supabase > Edge Functions > Secrets bölümüne POSTA_SUNUCU, POSTA_KULLANICI ve POSTA_SIFRE ekleyin.' }, 400);
     const hesap = env('POSTA_KULLANICI').toLowerCase();
     imap = new ImapFlow({ host: env('POSTA_SUNUCU'), port: Number(env('POSTA_PORT') || 993), secure: env('POSTA_TLS') !== 'kapali',   // kapali: yalnız yerel testte
       auth: { user: hesap, pass: env('POSTA_SIFRE') }, logger: false, socketTimeout: 90000 });
     await imap.connect();
     const vt = vtBagdastir(db, sahip);
+    taslakEkleriniBagla(vt, imap);
     const ayristir = (k) => PostalMime.parse(k);
     const satir = async () => { const r = al(await db.from('postalar').select('*').eq('user_id', sahip).eq('id', govde.id).single()); if (!r.uid) throw new Error('Postanın sunucudaki yeri bilinmiyor; "Şimdi tara" ile yenileyin.'); return r; };
+
+    // Dosyayı ikili döndürür; büyük ek parça parça akar ve bağlantı akış bitince kapanır
+    const dosyaCevabi = (r) => {
+      const b = { ...c, 'content-type': 'application/octet-stream', 'cache-control': 'no-store' };
+      if (r.icerik) return new Response(r.icerik, { headers: b });
+      const it = r.akis[Symbol.asyncIterator](), i = imap; let bitti = false; akiyor = true;
+      const son = async () => { if (bitti) return; bitti = true; r.kapat(); try { await i.logout(); } catch { /* kapanmış */ } };
+      return new Response(new ReadableStream({
+        async pull(k) { try { const x = await it.next(); if (x.done) { k.close(); await son(); } else k.enqueue(new Uint8Array(x.value)); } catch (e) { k.error(e); await son(); } },
+        async cancel() { await son(); } }), { headers: b });
+    };
 
     if (islem === 'test') return cevap({ tamam: true, hesap, klasorler: (await imap.list()).map(k => k.path) });
     if (islem === 'tara') {
@@ -145,6 +186,15 @@ Deno.serve(async (istek) => {
         await db.from('postalar').update({ yanit_kimligi: g.yanit_kimligi, referanslar: g.referanslar ? String(g.referanslar).slice(-2000) : null, cc: g.cc.map(adresYaz).join(', ').slice(0, 500) || null }).eq('id', s.id);
       return cevap(g);
     }
+    if (islem === 'ek' && govde.ikili) { const s = await satir(); const r = await ekAl({ imap, ayristir, klasor: s.klasor, uid: s.uid, no: govde.no, zorla: !!govde.zorla }); return r.engellendi ? cevap(r) : dosyaCevabi(r); }
+    if (islem === 'belge') return dosyaCevabi(await belgeAl({ imap, ayristir, vt, yol: govde.yol }));
+    if (islem === 'taslak_ek') {
+      if (dosyalar.length !== 1) return cevap({ hata: 'Dosya gelmedi.' }, 400);
+      if (dosyalar[0].length > ENCOK_GONDERIM) return cevap({ hata: 'Dosya 35 MB sınırından büyük.' }, 400);
+      return cevap(await taslakEkYaz({ imap, derle, hesap, ad: govde.ad, tur: govde.tur, icerik: dosyalar[0] }));
+    }
+    if (islem === 'taslak_ek_oku') return dosyaCevabi({ icerik: await taslakEkOku({ imap, yol: govde.yol }) });
+    if (islem === 'taslak_ek_sil') { await taslakEkSil({ imap, yol: govde.yol }); return cevap({ tamam: true }); }
     if (islem === 'ek') { const s = await satir(); return cevap(await ekGetir({ imap, ayristir, klasor: s.klasor, uid: s.uid, no: govde.no, zorla: !!govde.zorla })); }
     if (islem === 'kaynak') { const s = await satir(); return cevap(await kaynakGetir({ imap, klasor: s.klasor, uid: s.uid })); }
     if (islem === 'bayrak') {
@@ -158,8 +208,8 @@ Deno.serve(async (istek) => {
       return cevap({ tamam: n });
     }
     if (islem === 'gonder') {
-      // { kime, cc, bcc, konu, html, ekler:[{ad,tur,veri(base64)}], yanit_kimligi, referanslar, iletilen_id, ekleri_ilet, taslak_id }
-      const ekler = (govde.ekler || []).map(e => ({ ad: e.ad, tur: e.tur, icerik: base64Coz(e.veri) }));
+      // { kime, cc, bcc, konu, html, ekler:[{ad,tur}] (içerik pakette, aynı sırada; eski sayfada veri: base64), yanit_kimligi, referanslar, iletilen_id, ekleri_ilet, taslak_id }
+      const ekler = (govde.ekler || []).map((e, i) => { const icerik = dosyalar[i] || (typeof e.veri === 'string' ? base64Coz(e.veri) : null); if (!icerik) throw new Error(`"${e.ad}" eki gelmedi; posta gönderilmedi.`); return { ad: e.ad, tur: e.tur, icerik }; });
       if (govde.iletilen_id && govde.ekleri_ilet !== false) {
         const o = await vt.postaBul(govde.iletilen_id);
         if (o?.uid) ekler.push(...await iletilenEkler({ imap, ayristir, klasor: o.klasor, uid: o.uid }));
@@ -196,6 +246,10 @@ Deno.serve(async (istek) => {
             al(await db.from('postalar').update({ klasor: hedef, uid: yeniUid, cop: null }).eq('id', s.id));
           } else {
             if (!s.cop) throw new Error('Kalıcı silme yalnız çöp kutusundaki posta için yapılır');
+            // Arşivdeki ekin tek kopyası bu postada olabilir: Drive'a geçmeden posta silinmez
+            const idl = (s.ekler || []).map(e => e.belge_id).filter(Boolean), tek = [];
+            for (const b of idl.length ? await vt.drivesizBelgeler(idl) : []) if (!(await vt.belgePostalari(b.id)).some(x => x.id !== s.id && x.uid)) tek.push(b.ad);
+            if (tek.length) throw new Error(`"${tek[0]}" henüz Google Drive'a aktarılmadı; aktarılınca silebilirsiniz.`);
             if (s.uid) await kaliciSil({ imap, klasor: s.klasor, uid: s.uid });
             al(await db.from('postalar').delete().eq('id', s.id));
           }
@@ -208,5 +262,17 @@ Deno.serve(async (istek) => {
   } catch (e) {
     const m = String(e?.responseText || e?.message || e);
     return cevap({ hata: /auth|login|credentials|AUTHENTICATIONFAILED/i.test(m) ? 'Posta sunucusu giriş bilgilerini kabul etmedi (kullanıcı adı veya şifre).' : m }, 500);
-  } finally { try { await imap?.logout(); } catch { /* bağlantı zaten kapanmış */ } }
+  } finally { if (!akiyor) try { await imap?.logout(); } catch { /* bağlantı zaten kapanmış */ } }
+};
+
+/* Zamanlayıcı (pg_net) cevabı 5 saniye bekler, sonra bağlantıyı keser ve çalışma yarıda kalır: Gönderilmiş klasörü ve planlı postalar işlenmez.
+   Bu yüzden zamanlanmış taramaya hemen cevap verilir, iş arka planda biter. */
+Deno.serve(async (istek) => {
+  const arka = globalThis.EdgeRuntime;
+  if (!zamanlanmis(istek) || istek.method !== 'POST' || !arka?.waitUntil) return isle(istek);
+  const govde = await istek.text(), yeni = new Request(istek.url, { method: 'POST', headers: istek.headers, body: govde });
+  let islem = 'tara'; try { islem = JSON.parse(govde).islem || 'tara'; } catch { /* boş gövde: tarama */ }
+  if (islem !== 'tara') return isle(yeni);
+  arka.waitUntil(isle(yeni).then(async (r) => { const m = await r.text(); if (!r.ok || /"hata":\["/.test(m)) console.error('Posta taraması:', m.slice(0, 1000)); }));
+  return new Response(JSON.stringify({ basladi: true }), { status: 202, headers: { 'content-type': 'application/json' } });
 });

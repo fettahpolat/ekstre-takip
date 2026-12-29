@@ -42,6 +42,7 @@ import * as EU from './ekstre-ui.js';
 import { taksitTutari, taksitYaz } from './ekstre-uret.js';
 import * as KD from './kart-durum-ui.js';
 import * as DY from './drive-yedek.js';
+import { postaYolu } from './posta-parca.js';
 import { SUPABASE_URL } from './config.js';
 import { ozet as metinOzeti } from './belge.js';
 import { donemGorunumu, donemGunu, kayitYili, sayfaTuru, yilSecenekleri } from './donem.js';
@@ -731,6 +732,7 @@ const bellekDosya = new Map();   // belge id → içerik: yalnız Drive'da duran
 const bellegeAl = (id, buffer) => { bellekDosya.delete(id); bellekDosya.set(id, buffer); if (bellekDosya.size > 12) bellekDosya.delete(bellekDosya.keys().next().value); return buffer; };
 async function belgeIcerigi(b) {
   if (bellekDosya.has(b.id)) return bellekDosya.get(b.id);
+  if (postaYolu(b.yol) && DY.driveAdresi(b)) try { return bellegeAl(b.id, await (await S.dosyaOku(b.yol)).arrayBuffer()); } catch { /* posta silinmiş: yalnız Drive'da */ }
   if (DY.driveAdresi(b)) throw new Error(`${b.ad} yalnız Google Drive'da duruyor. Drive'dan indirip yeniden yükleyin.`);
   return (await S.dosyaOku(b.yol)).arrayBuffer();
 }

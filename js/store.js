@@ -3,6 +3,7 @@ import { sadelestir } from './belge.js';
 import { KORUNAN, kapaliMi } from './ay-kapanis.js';
 import { bellekOku } from './yerel-model.js';
 import { ORTAK_TABLO, ayarAnahtari, ayarlariSuz, sirketEsle } from './sirket.js';
+import { postaYolu } from './posta-parca.js';
 // Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir; cari_hareketleri, ona kendiliğinden yazan tablolardan önce gelir. 029'daki yedek_geri_yukle ile aynı sıra (tests/yedek.test.mjs denetler).
 export const TABLOLAR = ['sirketler', 'limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
 const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari']);
@@ -263,9 +264,13 @@ export async function dosyaYaz(yol, blob) {
   if (DENEME) return idbIs('readwrite', o => o.put(blob, yol));
   hata(await sb.storage.from('belgeler').upload(yol, blob, { upsert: false, contentType: blob.type || 'application/octet-stream' }));
 }
+/* Posta ekinin arşiv kaydı: dosya depoda değil posta sunucusundadır (yedekten geri konmuşsa depodadır). */
 export async function dosyaOku(yol) {
   if (DENEME) { const b = await idbIs('readonly', o => o.get(yol)); if (!b) throw new Error('Dosya bu tarayıcıda bulunamadı.'); return b; }
+  let postaHatasi = null;
+  if (postaYolu(yol)) try { const b = await fonksiyon('posta', { islem: 'belge', yol }); if (b instanceof Blob) return b; } catch (e) { postaHatasi = e; }
   const r = await sb.storage.from('belgeler').download(yol);
+  if (r.error && postaHatasi) throw postaHatasi;
   if (r.error) throw new Error('Dosya indirilemedi: ' + r.error.message);
   return r.data;
 }

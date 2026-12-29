@@ -5,6 +5,7 @@ function sorgu(t) {
   const f = []; let islem = 'select', veri = null, tek = false, sinir = null, secim = false, cakisma = null;
   const q = {
     select() { secim = true; return q; }, eq(k, v) { f.push(r => r[k] === v); return q; }, in(k, l) { f.push(r => l.includes(r[k])); return q; },
+    contains(k, v) { const l = JSON.parse(v); f.push(r => l.every(x => (r[k] || []).some(y => Object.keys(x).every(a => y[a] === x[a])))); return q; },
     not(k, op, v) { f.push(r => !(op === 'is' && v === null ? r[k] == null : r[k] === v)); return q; }, lte(k, v) { f.push(r => r[k] != null && r[k] <= v); return q; },
     limit(n) { sinir = n; return q; }, single() { tek = true; return q; }, order() { return q; },
     insert(v) { islem = 'insert'; veri = v; return q; }, update(v) { islem = 'update'; veri = v; return q; }, delete() { islem = 'delete'; return q; },
