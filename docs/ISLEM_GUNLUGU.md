@@ -6,6 +6,13 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-29 · Antigravity köprüsü
+**İstek:** Bilgisayardaki Antigravity hesabını Claude yönetsin; kotası bitince yerel modelle devam edilsin.
+**Yapılanlar:** `tools/yerel-model.mjs`'ye `--antigravity` eklendi. İş önce resmî `agy -p` komutuna verilir; kota biterse (yarım saat yeniden denenmez), takılırsa (varsayılan 300 sn), boş cevap verirse veya kurulu değilse Ollama ile sürer. Boş bir geçici klasörde çalışır, izin sorularını atlayan seçenek verilmez, cevabı depoya yazılmaz.
+**Dosyalar:** `tools/yerel-model.mjs`, `tests/antigravity-koprusu.test.mjs`, `CLAUDE.md`.
+**Doğrulama:** `npm test` 337/337; sahte `agy` ve sahte Ollama ile denendi. Gerçek hesapla denenmedi.
+**Açık işler:** Kullanıcının bilgisayarında `agy` kurulup denenmeli. `agy -p`'nin bazı sürümlerde cevap vermeden takıldığı bildirilmiş (antigravity-cli kayıt 318); gerçek kota hatasının metni görülmedi.
+
 ## 2026-12-29 · Dosyalar yalnız Google Drive'da (031)
 **İstek:** PDF ve resimler Supabase'de durmasın, yalnız Drive'da dursun. (OneDrive da konuşuldu; Drive kurulu olduğu için seçilmedi. Tek kopya kalacağı kullanıcıya söylendi, kararı yalnız Drive.)
 **Yapılanlar:**
