@@ -6,6 +6,16 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-29 · Aktarım sekmeleri, masaüstü görünümü, site denetçisi
+**İstek:** Aktarım'da ekstre dekont kısmına düşmesin, belgeler türüne göre ayrılsın, sayfadaki hatalar giderilsin; masaüstü teması; yerel asistan siteyi sürekli deneyip hata bulsun.
+**Yapılanlar** (parçaları Antigravity yazdı, okunup düzeltildi):
+- Aktarım sekmeleri: Yükle, Ekstreler, Dekontlar, Faturalar, Vergi / SGK, Diğer, Tüm kayıtlar. Tür kendiliğinden bulunur (`js/belge-sinif.js`), elle değiştirilebilir. Eski kayıtlar ad, konu ve okunan tutardan ayrılır; canlı kayıt toplu değiştirilmedi.
+- Giderilen hatalar: her dosyanın dekont sayılması, tek tip başlık arayan ekstre tanıma, okuma başlayınca kaybolan yükleme mesajı, okuma sürerken kaybolan düzeltmeler, geri alınamayan "İlgisiz", koyu renkte okunmayan asistan cevabı.
+- Görünüm seçimi (menünün altında): Standart / Masaüstü ve Otomatik / Açık / Koyu (`js/tema.js`). Seçim tarayıcıda saklanır.
+- `tools/site-denetci.mjs`: siteyi uydurma kayıtlarla gezer, hata raporu yazar (`docs/SITE_DENETCISI.md`). Canlıya bağlanmaz, kod değiştirmez.
+**Doğrulama:** `npm test` 394/394. Beş uydurma PDF doğru sekmelere düştü. Denetçi üç görünümde 0 hata buldu; kopyaya konan kasıtlı hataları yakaladı. Gerçek banka ekstresiyle ve canlıda denenmedi.
+**Açık işler:** Yayın; denetçinin düzenli çalışma kaydı (`--kur`) açılmadı; 34 sayfa bölümünde etiketsiz giriş alanı var.
+
 ## 2026-12-29 · Büyük posta yayını ve canlı kontrol
 **İstek:** Büyük posta değişikliği canlıya alınsın.
 **Yapılanlar:**

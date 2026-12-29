@@ -55,7 +55,7 @@ export function ekstreAyikla(metin = '') {
   const bul = re => { for (const s of ns) { const m = re.exec(s); if (m) return m; } return null; };
   const uyarilar = [], eksik = [];
 
-  const kesim = tarihOku(bul(/^hesap kesim tarihi\s*:?\s*(.+)$/)?.[1]);
+  const kesim = tarihOku(bul(/^(?:hesap kesim|kesim|hesap ozeti|ekstre)(?: kesim)? tarihi\s*:?\s*(.+)$/)?.[1]);
   const sonOdeme = tarihOku(bul(/^son odeme tarihi\s*:?\s*(.+)$/)?.[1]);
   const sonrakiKesim = tarihOku(bul(/^bir sonraki ay hesap kesim tarihi\s*:?\s*(.+)$/)?.[1]);
   const sonrakiSon = tarihOku(bul(/^bir sonraki ay son odeme tarihi\s*:?\s*(.+)$/)?.[1]);

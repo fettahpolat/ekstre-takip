@@ -4,6 +4,7 @@
 import * as E from './engine.js';
 import * as B from './belge.js';
 import { sadelestir } from './belge.js';
+import { SINIFLAR, BELGE_TURU } from './belge-sinif.js';
 
 const kucuk = s => String(s ?? '').trim().toLocaleLowerCase('tr');
 
@@ -44,7 +45,7 @@ export async function dosyalariAl(c, dosyalar, yontem) {
       else {
         const ozet = await B.ozet(d.buffer);
         const var_ = c.veri.belgeler.find(b => b.ozet === ozet);
-        const taslak = { ...(d.ek?.mesaj_ozeti ? { mesaj_ozeti: d.ek.mesaj_ozeti } : {}), ...(d.beklenen ? { beklenen: d.beklenen } : {}) };
+        const taslak = { ...(d.ek?.mesaj_ozeti ? { mesaj_ozeti: d.ek.mesaj_ozeti } : {}), ...(d.beklenen ? { beklenen: d.beklenen } : {}), ...(SINIFLAR[d.sinif] ? { sinif_elle: d.sinif } : {}) };
         if (var_) {
           const bekliyor = c.veri.gelen_kutusu.some(g => g.belge_id === var_.id && g.durum === 'onay_bekliyor' && g.taslak?.ekstre);
           if (!bekliyor) taslak.tekrar = true;
@@ -52,7 +53,7 @@ export async function dosyalariAl(c, dosyalar, yontem) {
           const neden = `Aynı dosya daha önce geldi (${var_.ad}, ${(var_.olusturma || '').slice(0, 10)})${bekliyor ? '; onayı aşağıda bekliyor' : ''}`;
           satir = { ...taban, ...ek, durum: 'mukerrer', neden, belge_id: var_.id, ozet };
         } else {
-          const { belge } = await belgeKaydet(c, d, { tarih: d.ek?.tarih_ipucu });
+          const { belge } = await belgeKaydet(c, d, { tarih: d.ek?.tarih_ipucu, belge_turu: BELGE_TURU[d.sinif || d.beklenen] || 'dekont' });
           const ek = Object.keys(taslak).length ? { taslak } : {};
           satir = { ...taban, ...ek, durum: 'onay_bekliyor', neden: d.ek?.neden || null, belge_id: belge.id, ozet };
         }
