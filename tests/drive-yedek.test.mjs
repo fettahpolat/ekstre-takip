@@ -58,7 +58,7 @@ async function kur(tablolar, depo, { anahtar = anahtarUret(), kayitliAnahtar = a
   return { g, kok, istekler, sayfalar, yazilan, tetik, iste, tablolar, yedekKlasoru: () => kok.ic[0] };
 }
 const alt = (k, ...yol) => yol.reduce((x, a) => x?.ic.find(y => y.ad === a && !y.cop), k), adlar = k => k.ic.filter(x => !x.cop).map(x => x.ad).sort();
-const belge = (n, ay = '12') => ({ id: 'b' + n, user_id: KUL, yol: `${KUL}/2026/${ay}/${String(n).padStart(16, '0')}-dekont.pdf`, boyut: 3, ad: 'dekont.pdf' });
+const belge = (n, ay = '12') => ({ id: 'b' + n, user_id: KUL, yol: `${KUL}/2026/${ay}/${String(n).padStart(16, '0')}-dekont..pdf`, boyut: 3, ad: 'dekont.pdf' });
 const ornek = () => { const b = [belge(1), belge(2, '11')]; return [{ belgeler: b, cariler: [{ id: 'c1', user_id: KUL, ad: 'Taşeron A' }], cari_hareketleri: [{ id: 'h1', user_id: KUL, cari_id: 'c1', tutar: 100.5, aciklama: '=IMPORTXML("x")' }] }, new Map(b.map(x => [x.yol, Buffer.from('abc')]))]; };
 
 test('tablo listesi store.js ile aynı', () => {
@@ -71,7 +71,7 @@ test('ilk çalışma kayıtları, dosyaları ve okunur tabloyu yazar', async () 
   const y = k.yedekKlasoru();
   assert.deepEqual(adlar(alt(y, 'Kayıtlar')), ['kayitlar-2026-12-28.json', 'sohbet-ve-gecmis-2026-12-28.json']);
   const j = JSON.parse(alt(y, 'Kayıtlar', 'kayitlar-2026-12-28.json').bayt.toString()); assert.equal(j.cari_hareketleri[0].tutar, 100.5); assert.ok(Array.isArray(j.hesaplar));
-  assert.deepEqual(adlar(alt(y, 'Dosyalar', '2026', '12')), ['0000000000000001-dekont.pdf']); assert.equal(alt(y, 'Dosyalar', '2026', '11').ic.length, 1);
+  assert.deepEqual(adlar(alt(y, 'Dosyalar', '2026', '12')), ['0000000000000001-dekont..pdf']); assert.equal(alt(y, 'Dosyalar', '2026', '11').ic.length, 1);
   assert.deepEqual([...k.sayfalar.cari_hareketleri.veri[1]], ['h1', 'Taşeron A', 100.5, '\'=IMPORTXML("x")']);   // ad yazılır, formül çalışmaz
   const d = k.tablolar.ayarlar.find(x => x.anahtar === 'drive_yedek_durum').deger; assert.equal(d.toplam, 2); assert.equal(d.eksik, 0);
   assert.equal(k.tablolar.ayarlar.find(x => x.anahtar === 'son_yedek').deger.yer, 'drive');
@@ -82,7 +82,7 @@ test('değişiklik ve silme yansır, değişmeyen yeniden yazılmaz', async () =
   k.tablolar.cari_hareketleri[0].tutar = 250; k.tablolar.belgeler.pop(); await k.g.yedekle();
   assert.equal(JSON.parse(alt(y, 'Kayıtlar', 'kayitlar-2026-12-28.json').bayt.toString()).cari_hareketleri[0].tutar, 250);
   assert.equal(k.sayfalar.cari_hareketleri.veri[1][2], 250);
-  assert.deepEqual(adlar(alt(y, 'Silinenler')), ['0000000000000002-dekont.pdf']); assert.equal(alt(y, 'Dosyalar', '2026', '11').ic.length, 0); assert.equal(alt(y, 'Dosyalar', '2026', '12').ic.length, 1);
+  assert.deepEqual(adlar(alt(y, 'Silinenler')), ['0000000000000002-dekont..pdf']); assert.equal(alt(y, 'Dosyalar', '2026', '11').ic.length, 0); assert.equal(alt(y, 'Dosyalar', '2026', '12').ic.length, 1);
 });
 test('liste boş gelirse Drive boşaltılmaz; elle konan dosyaya dokunulmaz', async () => {
   const b = Array.from({ length: 12 }, (_, i) => belge(i + 1)); const k = await kur({ belgeler: b }, new Map(b.map(x => [x.yol, Buffer.from('abc')])));

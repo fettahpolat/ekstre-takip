@@ -16,7 +16,8 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 - **Ekran:** Ayarlar > Google Drive eşitlemesi: kurulum kodu, son eşitleme, yenileme ve kapatma.
 **Dosyalar:** `js/drive-yedek.js`, `js/ui.js`, `js/sirket.js`, `supabase/functions/yedek/index.ts`, `supabase/migrations/030_drive_yedek.sql`, `tests/drive-yedek.test.mjs`, `tests/rls_030_test.sql`, `KURULUM.md`, `docs/MIMARI.md`.
 **Doğrulama:** `npm test` 328/328 (betik ve fonksiyon sahte Google ve sahte veritabanıyla uçtan uca); `rls_030_test.sql` yerel PostgreSQL 16'da geçti; Ayarlar ekranı 390 px'te denendi. Gerçek Google hesabında henüz çalıştırılmadı.
-**Açık işler:** 030 ve `yedek` canlıya yüklenmeli, site yayınlanmalı; sonra kullanıcı betiği bir kez kurmalı ve ilk çalışmanın sonucu denetlenmeli.
+**Canlı (2026-12-29):** 030 uygulandı, `yedek` yüklendi (JWT doğrulaması kapalı). Geçici anahtarla denendi, sonra anahtar silindi: anahtarsız ve yanlış anahtarlı istek 401 alıyor, kayıtlar ve dosya bağlantıları geliyor. Bu deneme bir hatayı yakaladı: adında yan yana iki nokta olan dosyalar reddediliyordu; düzeltildi, teste eklendi.
+**Açık işler:** Kullanıcı betiği Google hesabında bir kez kurmalı; ilk çalışmanın sonucu (`ayarlar.drive_yedek_durum`) denetlenmeli.
 
 ## 2026-12-28 · Banka düzeninde kart ekstresi ve dönem zinciri
 **İstek:** Bir Yapı Kredi kartının altı aylık ekstresi dönemlerine yerleşsin, dönemler birbirine bağlansın; kart ve dönem seçilince site bankanınki gibi ekstre üretsin; limit, asgari oran ve faiz gözden geçirilsin.

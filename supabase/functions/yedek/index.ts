@@ -38,7 +38,7 @@ Deno.serve(async (istek) => {
     }
     if (g.islem === 'baglanti') {
       const yollar = Array.isArray(g.yollar) ? g.yollar : [];
-      if (!yollar.length || yollar.length > 50 || yollar.some((y) => typeof y !== 'string' || !y.startsWith(sahip + '/') || y.includes('..'))) return cevap({ hata: 'geçersiz yol' }, 400);
+      if (!yollar.length || yollar.length > 50 || yollar.some((y) => typeof y !== 'string' || !y.startsWith(sahip + '/') || y.split('/').includes('..'))) return cevap({ hata: 'geçersiz yol' }, 400);
       const l = al(await db.storage.from('belgeler').createSignedUrls(yollar, 600));
       return cevap({ adresler: Object.fromEntries(l.filter((x) => x.signedUrl && !x.error).map((x) => [x.path, x.signedUrl])) });
     }
