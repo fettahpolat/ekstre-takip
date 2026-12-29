@@ -6,6 +6,16 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-29 · Gelen posta özeti ve karantina düzeltmesi
+**İstek:** Gelen postalar yalnız okunup listelensin (fatura mı, borç mu), cariye yazılmasın; e-Fatura bildirimleri karantinaya düşmesin; fatura tutarının kaynağı bulunsun.
+**Yapılanlar:**
+- "Gelen posta özeti" sayfası (Belge ve iletişim): postaları ihtar, tebligat, borç, vergi, fatura, banka, diğer diye ayırır; tutar ve son ödeme önizlemeden okunur. Aynı hatırlatma tek satırdır. Kayıt yazmaz.
+- `edmbilisim.com` EDM'nin gerçek adresi olarak tanındı; bildirimleri taklit sayılıp karantinaya alınıyordu.
+- Fatura tutarı: bildirim postasında yok. EDM'nin görüntüleme sayfası denendiğinde 503 verdi. Kaynak, EDM'den toplu indirilen dosyanın Faturalar sayfasına yüklenmesidir (hazır).
+**Dosyalar:** `js/posta-ozet.js`, `js/posta-ozet-ui.js`, `tests/posta-ozet.test.mjs` (yeni); `js/posta-analiz.js`, `js/ui.js`, `supabase/functions/posta/index.ts` (üretildi), `tests/posta.test.mjs`.
+**Doğrulama:** `npm test` 381/381; sayfa deneme modunda uydurma postalarla masaüstü ve 390 px'te denendi. Antigravity zaman aşımına uğradı, yerel model taslağı hatalı olduğu için kullanılmadı.
+**Açık işler:** Site yayınlanmadı, posta fonksiyonu canlıya yüklenmedi. Karantinadaki 5 bildirim elle geri alınmalı.
+
 ## 2026-12-29 · Önce Antigravity, sonra yerel model: otomatik
 **İstek:** İş önce Antigravity'ye yaptırılsın, limiti bitince yerel modelle sürsün; her seferinde ayrıca istemek gerekmesin.
 **Yapılanlar:** `tools/yerel-model.mjs` artık varsayılan olarak önce Antigravity'yi dener (`--antigravity` gerekmez, yazılırsa zararı yoktur); `--yerel` yalnız Ollama kullanır. `CLAUDE.md`'deki çalışma kuralı buna göre yazıldı.

@@ -119,3 +119,13 @@ test('kategori: fatura, banka, resmi, şantiye, bildirim, birincil', () => {
   assert.equal(k('noreply@magaza.com', 'Büyük kampanya'), 'bildirim');
   assert.equal(k('ahmet@firma.com', 'Toplantı'), 'birincil');
 });
+
+test('EDM bildirim adresi taklit sayılmaz, benzerleri sayılır', () => {
+  assert.equal(P.sahteAlan('f1.edmbilisim.com'), null);
+  assert.ok(P.sahteAlan('edmbilisim.net'));
+  assert.ok(P.sahteAlan('edmbillisim.com'));
+  assert.ok(P.sahteAlan('edmbilisim.com.ornek.xyz') || P.postaAnaliz({ gonderen: { adres: 'a@edmbilisim.com.ornek.xyz' } }).puan > 0);
+  const posta = (adres, spam) => P.postaAnaliz({ gonderen: { ad: 'EDM Bilişim', adres }, yanitla: 'teknik@edmbilisim.com.tr', konu: 'e-Faturanız var', metin: 'Faturanız ulaştı', basliklar: { 'X-Spam-Score': spam } });
+  assert.equal(P.karantinaMi(posta('bildirim@f1.edmbilisim.com', '4.9')), false);
+  assert.equal(P.karantinaMi(posta('bildirim@edmbilisim.net', '4.9')), true);
+});
