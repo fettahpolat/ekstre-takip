@@ -17,9 +17,10 @@ Germba İnşaat'ın ön muhasebe sitesi. Statik site (derleme yok) + Supabase. A
 - `js/denetim.js` veya `js/asistan.js` değişirse: `node tools/asistan-uret.mjs`.
 - `js/config.js` canlı Supabase adresini taşır; tarayıcı denemesi için config'i boş bir kopyada çalıştırın (deneme modu), asıl dosyayı değiştirmeyin.
 
-## Yerel modellerle çalışma (Ollama)
-Kullanıcının kuralı: Claude orkestratördür; geliştirme işlerini parçalara böler, parçaları kullanıcının bilgisayarındaki Ollama modellerine yazdırır, çıktıyı okuyup `npm test` ve yukarıdaki kurallarla denetler, sonra birleştirir.
-- Araç: `node tools/yerel-model.mjs --gorev gorev.md --dosya js/x.js --cikti cevap.md` (`--liste` kurulu modelleri gösterir; `OLLAMA_HOST`, `YEREL_MODEL`; model verilmezse kurulu olanlardan seçilir). Yerel modelin cevabı depoya doğrudan yazılmaz.
-- Antigravity: aynı komuta `--antigravity` eklenince iş önce kullanıcının Antigravity hesabına resmî `agy` komutuyla verilir; kota biterse, takılırsa veya kurulu değilse Ollama ile sürer. Yalnız kod ve belge gönderilir; canlı kayıt, ekstre, dekont gönderilmez. Mac'e bağlı bulut oturumunda `agy` çalışmaz (korumalı alan), yerel oturum gerekir. Antigravity'nin oturum bilgisi başka araca taşınmaz (Google yasaklıyor).
-- Yerel modele küçük ve sınırlı işler verilir (tek dosya, test, belge, çeviri); para hesabı, güvenlik, veritabanı ve RLS değişikliği Claude tarafından denetlenmeden birleştirilmez.
-- Ollama yalnız kullanıcının bilgisayarında çalışır: bulut oturumunda bilgisayar bağlı değilse (Remote Control) bu araç çalışmaz.
+## Antigravity ve yerel modellerle çalışma
+Kullanıcının kuralı: Claude orkestratördür. Geliştirme işini parçalara böler, parçaları **kendiliğinden** (kullanıcı ayrıca istemeden) önce Antigravity'ye yazdırır; kotası bitince aynı araç yerel modelle (Ollama) sürer. Claude çıktıyı okur, `npm test` ve yukarıdaki kurallarla denetler, sonra birleştirir.
+- Araç: `node tools/yerel-model.mjs --gorev gorev.md --dosya js/x.js --cikti cevap.md`. Önce resmî `agy` komutunu dener; kota biterse (yarım saat sonra yeniden dener), takılırsa veya kurulu değilse Ollama'ya geçer. `--yerel` Antigravity'yi atlar, `--liste` Ollama modellerini gösterir (`OLLAMA_HOST`, `YEREL_MODEL`, `AGY_MODEL`). Cevap depoya doğrudan yazılmaz.
+- Parçalar sırayla verilir. İş sonunda hangi parçayı kimin yazdığı (aracın son satırı) kullanıcıya söylenir. Birkaç satırlık düzeltmeyi Claude doğrudan yapar.
+- Yalnız kod ve belge gönderilir; canlı kayıt, ekstre, dekont, anahtar gönderilmez. Antigravity'nin oturum bilgisi başka araca taşınmaz (Google yasaklıyor).
+- Yerel modele küçük ve sınırlı işler verilir (tek dosya, test, belge, çeviri). Para hesabı, güvenlik, veritabanı ve RLS değişikliği kim yazarsa yazsın Claude denetlemeden birleştirilmez.
+- İkisi de yalnız kullanıcının bilgisayarında çalışır. Mac'e bağlı bulut oturumunda Ollama çalışır, `agy` çalışmaz (korumalı alan); bilgisayar bağlı değilse ikisi de çalışmaz ve işi Claude yapar.

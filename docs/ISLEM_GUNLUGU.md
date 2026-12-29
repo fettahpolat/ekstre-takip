@@ -6,6 +6,13 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2026-12-29 · Önce Antigravity, sonra yerel model: otomatik
+**İstek:** İş önce Antigravity'ye yaptırılsın, limiti bitince yerel modelle sürsün; her seferinde ayrıca istemek gerekmesin.
+**Yapılanlar:** `tools/yerel-model.mjs` artık varsayılan olarak önce Antigravity'yi dener (`--antigravity` gerekmez, yazılırsa zararı yoktur); `--yerel` yalnız Ollama kullanır. `CLAUDE.md`'deki çalışma kuralı buna göre yazıldı.
+**Dosyalar:** `tools/yerel-model.mjs`, `tests/antigravity-koprusu.test.mjs`, `CLAUDE.md`.
+**Doğrulama:** `npm test` 341/341 (sahte `agy` ve Ollama ile).
+**Açık işler:** Kota bitince ücret çıkıp çıkmadığı doğrulanmadı.
+
 ## 2026-12-29 · Antigravity köprüsü: yanlış kota uyarısı ve varsayılan model
 **İstek:** Gerçek hesapla denemede çıkan iki hata düzeltilsin.
 **Yapılanlar:**
