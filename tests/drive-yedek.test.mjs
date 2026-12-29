@@ -27,7 +27,7 @@ async function kur(tablolar, depo, { anahtar = anahtarUret(), kayitliAnahtar = a
     select: () => q, eq: (k, v) => { l = l.filter(x => x[k] === v); return q; }, gt: (k, v) => { l = l.filter(x => x[k] > v); return q; }, order: k => { l.sort((a, b) => (a[k] < b[k] ? -1 : 1)); return q; }, limit: n => { l = l.slice(0, n); return q; }, single: () => { tek = true; return q; },
     upsert: async s => { for (const x of s) { const e = tablolar[t].find(y => y.anahtar === x.anahtar); if (e) Object.assign(e, x); else tablolar[t].push({ id: 'y' + ++sayac, ...x }); } return { data: null, error: null }; },
     then: (ok, red) => Promise.resolve({ data: tek ? l[0] : l, error: null }).then(ok, red) }; return q; };
-  globalThis.__sahteYedek = () => ({ rpc: async (ad, { tablolar: l }) => { assert.equal(ad, 'yedek_izleri'); return { error: null, data: Object.fromEntries(l.map(t => [t, { adet: (tablolar[t] || []).length, iz: createHash('md5').update(JSON.stringify((tablolar[t] || []).filter(x => !/durum|son_yedek/.test(x.anahtar || '')))).digest('hex') }])) }; }, from: sorgu, storage: { from: () => ({ createSignedUrls: async y => ({ error: null, data: y.map(p => (depo.has(p) ? { path: p, signedUrl: 'https://depo.test/' + p } : { path: p, error: 'yok' })) }) }) } });
+  globalThis.__sahteYedek = () => ({ rpc: async (ad, { tablolar: l }) => { assert.equal(ad, 'yedek_izleri'); return { error: null, data: Object.fromEntries(l.map(t => [t, { adet: (tablolar[t] || []).length, iz: createHash('md5').update(JSON.stringify((tablolar[t] || []).filter(x => !/durum|son_yedek/.test(x.anahtar || '')))).digest('hex') }])) }; }, from: sorgu, storage: { from: () => ({ download: async p => (depo.has(p) ? { error: null, data: new Blob([depo.get(p)], { type: 'application/pdf' }) } : { data: null, error: { message: 'yok' } }), createSignedUrls: async y => ({ error: null, data: y.map(p => (depo.has(p) ? { path: p, signedUrl: 'https://depo.test/' + p } : { path: p, error: 'yok' })) }) }) } });
   let isleyici; globalThis.Deno = { env: { get: a => ({ SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k' })[a] }, serve: h => { isleyici = h; } };
   const yol = join(mkdtempSync(join(tmpdir(), 'yd-')), 'fn.mjs');
   writeFileSync(yol, readFileSync(new URL('../supabase/functions/yedek/index.ts', import.meta.url), 'utf8').replace(/^import .*createClient.*$/m, 'const createClient = globalThis.__sahteYedek;'));
@@ -40,11 +40,11 @@ async function kur(tablolar, depo, { anahtar = anahtarUret(), kayitliAnahtar = a
     Logger: { log() {} }, LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => ozellik[k] ?? null, setProperty: (k, v) => { ozellik[k] = v; } }) },
     ScriptApp: { getProjectTriggers: () => [...tetik], deleteTrigger: t => tetik.splice(tetik.indexOf(t), 1), newTrigger: f => ({ timeBased: () => ({ everyHours: () => ({ create: () => tetik.push({ getHandlerFunction: () => f }) }) }) }) },
-    Utilities: { sleep() {}, formatDate: () => g.__bugun, newBlob: (m, t, ad) => blob(Buffer.from(m), ad), base64Encode: x => x, computeDigest: (a, m) => createHash('sha256').update(m).digest('base64'), DigestAlgorithm: {}, Charset: {} },
+    Utilities: { sleep() {}, formatDate: () => g.__bugun, newBlob: (m, t, ad) => blob(Buffer.from(m), ad), base64Encode: x => x, base64Decode: x => Buffer.from(x, 'base64'), computeDigest: (a, m) => createHash('sha256').update(m).digest('base64'), DigestAlgorithm: {}, Charset: {} },
     DriveApp: { createFolder: a => kok.createFolder(a), getFolderById: id => kok.ic.find(x => x.id === id), getFileById: id => (id === 'et' ? tablo : null) },
     SpreadsheetApp: { create: () => tabloNesne, openById: () => tabloNesne },
     UrlFetchApp: { fetch: (u, o = {}) => (u === ADRES ? (istekler.push(JSON.parse(o.payload).islem), iste)(JSON.parse(o.payload), o.headers['x-yedek-anahtar']).then(async r => { const m = await r.text(); return { getResponseCode: () => r.status, getContentText: () => m }; })
-      : Promise.resolve({ getResponseCode: () => 200, getBlob: () => blob(depo.get(u.slice(18))) })) } };
+      : Promise.resolve({ getResponseCode: () => 200, getBlob: () => blob(u.includes('(') ? Buffer.from('a') : depo.get(u.slice(18))) })) } };
   tablo.isTrashed = () => false; tablo.moveTo = () => {};
   const tabloNesne = { getId: () => 'et', getSheetByName: a => sayfalar[a] || null, insertSheet: a => (sayfalar[a] = { veri: [], clearContents() { this.veri = []; }, getMaxRows: () => 1000, getMaxColumns: () => 5, insertColumnsAfter() {}, insertRowsAfter() {}, setFrozenRows() {}, getRange(a1, b1, s, k) { return { setValues: v => { assert.equal(v.length, s); for (const x of v) assert.equal(x.length, k); this.veri = v; yazilan.n++; } }; } }) };
   g.__bugun = '2026-12-28';
@@ -94,6 +94,12 @@ test('eksik dosya bildirilir, tam yedek sayılmaz', async () => {
   await assert.rejects(k.g.yedekle(), /1 dosya alınamadı/);
   assert.equal(k.tablolar.ayarlar.find(x => x.anahtar === 'drive_yedek_durum').deger.eksik, 1); assert.ok(!k.tablolar.ayarlar.some(x => x.anahtar === 'son_yedek'));
 });
+test('bağlantıyla yarım inen dosya ikinci yoldan eksiksiz gelir', async () => {
+  const icerik = Buffer.from(Array.from({ length: 60001 }, (_, i) => (i * 7) % 256)), b = { ...belge(1), yol: `${KUL}/2026/12/0000000000000001-ad (10).pdf`, boyut: icerik.length };
+  const k = await kur({ belgeler: [b] }, new Map([[b.yol, icerik]])); await k.g.yedekle();
+  assert.ok(alt(k.yedekKlasoru(), 'Dosyalar', '2026', '12').ic[0].bayt.equals(icerik)); assert.ok(k.istekler.includes('dosya'));
+  assert.equal(k.tablolar.ayarlar.find(x => x.anahtar === 'son_yedek').deger.yer, 'drive');
+});
 test('eski günlük kayıtlar atılır, ayın ilki kalır', async () => {
   const k = await kur(...ornek()); for (const g of ['2026-10-01', '2026-10-15', '2026-12-20', '2026-12-28']) { k.g.__bugun = g; await k.g.yedekle(); }
   assert.deepEqual(adlar(alt(k.yedekKlasoru(), 'Kayıtlar')).filter(x => x.startsWith('kayitlar')), ['kayitlar-2026-10-01.json', 'kayitlar-2026-12-20.json', 'kayitlar-2026-12-28.json']);
@@ -101,7 +107,7 @@ test('eski günlük kayıtlar atılır, ayın ilki kalır', async () => {
 test('fonksiyon: yanlış anahtar, başka tablo ve başka kullanıcının yolu reddedilir; 1000 satırdan sonrası gelir', async () => {
   const k = await kur({ islem_gunlugu: Array.from({ length: 1500 }, (_, i) => ({ id: i + 1, user_id: KUL })) }, new Map());
   assert.equal((await k.iste({ islem: 'plan' }, anahtarUret())).status, 401); assert.equal((await k.iste({ islem: 'plan' }, '')).status, 401);
-  for (const g of [{ islem: 'tablo', ad: 'sahip' }, { islem: 'baglanti', yollar: ['X/2026/1/a'] }, { islem: 'baglanti', yollar: [`${KUL}/../X/a`] }, {}]) assert.equal((await k.iste(g)).status, 400);
+  for (const g of [{ islem: 'tablo', ad: 'sahip' }, { islem: 'baglanti', yollar: ['X/2026/1/a'] }, { islem: 'dosya', yol: 'X/2026/1/a' }, { islem: 'baglanti', yollar: [`${KUL}/../X/a`] }, {}]) assert.equal((await k.iste(g)).status, 400);
   const a = await (await k.iste({ islem: 'tablo', ad: 'islem_gunlugu' })).json(), b = await (await k.iste({ islem: 'tablo', ad: 'islem_gunlugu', sonra: a.devam })).json();
   assert.equal(a.satirlar.length + b.satirlar.length, 1500); assert.equal(b.devam, null);
 });

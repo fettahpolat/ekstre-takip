@@ -181,16 +181,28 @@ function dosyalar_(kok, silinenler, belgeler, bas) {
     var grup = isler.slice(i, i + 20), adresler = iste_({ islem: 'baglanti', yollar: grup.map(function (x) { return x.yol; }) }).adresler;
     grup.forEach(function (x) {
       try {
-        if (!adresler[x.yol]) throw new Error('bağlantı yok');
-        var r = UrlFetchApp.fetch(adresler[x.yol], { muteHttpExceptions: true });
-        if (r.getResponseCode() !== 200) throw new Error('kod ' + r.getResponseCode());
-        var blob = r.getBlob();
-        if (x.boyut && blob.getBytes().length !== x.boyut) throw new Error('dosya yarım indi');
+        var blob = null, sorun = 'bağlantı yok';
+        if (adresler[x.yol]) {
+          var r = UrlFetchApp.fetch(adresler[x.yol], { muteHttpExceptions: true });
+          if (r.getResponseCode() !== 200) sorun = 'kod ' + r.getResponseCode();
+          else { blob = r.getBlob(); sorun = boyutSorunu_(blob, x.boyut); }
+        }
+        if (sorun) {   // ikinci yol: dosya bağlantıyla değil, metne çevrilmiş olarak gelir
+          var d = iste_({ islem: 'dosya', yol: x.yol });
+          blob = Utilities.newBlob(Utilities.base64Decode(d.icerik), d.tur, x.ad);
+          var ikinci = boyutSorunu_(blob, x.boyut);
+          if (ikinci) throw new Error(sorun + '; ikinci yol: ' + ikinci);
+        }
         x.klasor.createFile(blob.setName(x.ad)); yeni++; toplam++;
       } catch (e) { eksik.push(x.ad + ' (' + e.message + ')'); }
     });
   }
   return { yeni: yeni, toplam: toplam, eksik: eksik, kalan: kalan, tasinan: tasinan };
+}
+
+function boyutSorunu_(blob, boyut) {
+  var n = blob.getBytes().length;
+  return boyut && n !== boyut ? boyut + ' yerine ' + n + ' bayt geldi' : '';
 }
 
 function eskileriAt_(klasor, bugun) {

@@ -36,9 +36,17 @@ Deno.serve(async (istek) => {
       const satirlar = al(await q.order('id').limit(SAYFA));
       return cevap({ satirlar, devam: satirlar.length < SAYFA ? null : satirlar.at(-1).id });
     }
+    const kotuYol = (y) => typeof y !== 'string' || !y.startsWith(sahip + '/') || y.split('/').includes('..');
+    if (g.islem === 'dosya') {   // bağlantıyla inmeyen dosya için ikinci yol
+      if (kotuYol(g.yol)) return cevap({ hata: 'geçersiz yol' }, 400);
+      const b = al(await db.storage.from('belgeler').download(g.yol)), v = new Uint8Array(await b.arrayBuffer());
+      let icerik = '';
+      for (let i = 0; i < v.length; i += 24576) icerik += btoa(String.fromCharCode(...v.subarray(i, i + 24576)));   // 3'ün katı: parçalar uç uca eklenebilir
+      return cevap({ icerik, tur: b.type || 'application/octet-stream' });
+    }
     if (g.islem === 'baglanti') {
       const yollar = Array.isArray(g.yollar) ? g.yollar : [];
-      if (!yollar.length || yollar.length > 50 || yollar.some((y) => typeof y !== 'string' || !y.startsWith(sahip + '/') || y.split('/').includes('..'))) return cevap({ hata: 'geçersiz yol' }, 400);
+      if (!yollar.length || yollar.length > 50 || yollar.some(kotuYol)) return cevap({ hata: 'geçersiz yol' }, 400);
       const l = al(await db.storage.from('belgeler').createSignedUrls(yollar, 600));
       return cevap({ adresler: Object.fromEntries(l.filter((x) => x.signedUrl && !x.error).map((x) => [x.path, x.signedUrl])) });
     }
