@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ekstreBelgesi, driveOnizleme } from '../js/ekstre-pdf.js';
+import { ekstreBelgesi, driveOnizleme, driveGomulebilir } from '../js/ekstre-pdf.js';
 
 const sahteDrive = b => (
   b?.drive_kimlik ? `https://drive.google.com/file/d/${b.drive_kimlik}/view` : null
@@ -74,5 +74,39 @@ describe('ekstreBelgesi', () => {
       { id: 'b-d2', belge_turu: 'ekstre', hesap_id: 'kart-1', donem: '2026-03', olusturma: '2026-04-04', drive_kimlik: 'ORNEK_4' },
     ];
     assert.equal(ekstreBelgesi(belgeler, 'kart-1', '2026-03', sahteDrive)?.id, 'b-d2');
+  });
+});
+
+describe('driveGomulebilir', () => {
+  const ua = {
+    iphoneSafari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+    iphoneChrome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1',
+    ipadMasaustu: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
+    macSafari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
+    macChrome: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    windowsEdge: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+    androidChrome: 'Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    firefox: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0',
+  };
+
+  it("iPhone ve iPad'de (her tarayıcıda) çerçeve açılmaz", () => {
+    assert.equal(driveGomulebilir(ua.iphoneSafari, 5), false);
+    assert.equal(driveGomulebilir(ua.iphoneChrome, 5), false);
+    assert.equal(driveGomulebilir(ua.ipadMasaustu, 5), false);
+  });
+
+  it('Safari ve Firefox Google çerezini engellediği için çerçeve açılmaz', () => {
+    assert.equal(driveGomulebilir(ua.macSafari, 0), false);
+    assert.equal(driveGomulebilir(ua.firefox, 0), false);
+  });
+
+  it('Chrome ve Edge çerçeveyi açar', () => {
+    assert.equal(driveGomulebilir(ua.macChrome, 0), true);
+    assert.equal(driveGomulebilir(ua.windowsEdge, 0), true);
+    assert.equal(driveGomulebilir(ua.androidChrome, 5), true);
+  });
+
+  it('tarayıcı bilgisi yoksa çerçeve açılmaz', () => {
+    assert.equal(driveGomulebilir('', 0), false);
   });
 });

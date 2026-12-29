@@ -30,23 +30,48 @@ function resimTipi(ad) {
   return m[1].toLowerCase() === 'png' ? 'image/png' : 'image/jpeg';
 }
 
-export function orijinal(b, { oku, ciz, ac, genislik, bellekte } = {}) {
+/* Drive önizlemesi başka sitenin içinde (iframe) ancak tarayıcı Google çerezini oraya da gönderirse açılır.
+   iPhone ve iPad'deki bütün tarayıcılar (hepsi WebKit), Mac'te Safari ve Firefox bu çerezi engeller ya da ayırır;
+   önizleme "Google Hesabınıza erişilemiyor" der. Bu tarayıcılarda çerçeve hiç açılmaz, Drive kendi sekmesinde açılır. */
+export function driveGomulebilir(ua = globalThis.navigator?.userAgent || '', dokunma = globalThis.navigator?.maxTouchPoints || 0) {
+  if (!ua) return false;
+  if (/iPhone|iPad|iPod/.test(ua)) return false;
+  if (/Macintosh/.test(ua) && dokunma > 1) return false;   // iPadOS kendini Mac diye tanıtır
+  if (/Firefox\/|FxiOS/.test(ua)) return false;
+  if (/Chrome\/|Chromium\/|CriOS|Edg\//.test(ua)) return true;
+  return !/Safari\//.test(ua);
+}
+
+function driveBaglantisi(adres, yazi) {
+  return el('a', { class: 'dugme ana', href: adres, target: '_blank', rel: 'noopener noreferrer' }, yazi);
+}
+
+export function orijinal(b, { oku, ciz, ac, genislik, bellekte, gomulebilir = driveGomulebilir() } = {}) {
   const onizleme = driveOnizleme(b);
   const yerelde = typeof bellekte === 'function' && Boolean(bellekte(b));
 
   if (onizleme && !yerelde) {
+    const adres = driveAdresi(b);
+    if (!gomulebilir) {
+      return el('section', { class: 'ekstre-pdf' },
+        el('div', { class: 'ekstre-pdf-not ekstre-pdf-drive' },
+          el('p', {}, "Bu ekstrenin PDF'i Google Drive'ınızda duruyor. Bu tarayıcı Drive'ı sayfanın içinde göstermiyor; PDF Drive'da açılır."),
+          driveBaglantisi(adres, "PDF'i Drive'da aç")
+        )
+      );
+    }
     return el('section', { class: 'ekstre-pdf' },
+      el('div', { class: 'ekstre-pdf-not' },
+        el('p', {}, "Dosya Google Drive'ınızda duruyor. Aşağıda görünmüyorsa Drive'da açın."),
+        driveBaglantisi(adres, "Drive'da aç")
+      ),
       el('iframe', {
         class: 'ekstre-pdf-cerceve',
         src: onizleme,
         title: 'Orijinal ekstre',
         referrerpolicy: 'no-referrer',
         loading: 'lazy',
-      }),
-      el('div', { class: 'ekstre-pdf-not' },
-        el('p', {}, "Dosya Google Drive'ınızda duruyor. Görünmüyorsa bu tarayıcıda Drive'ı açtığınız Google hesabıyla giriş yapın."),
-        el('button', { type: 'button', onclick: () => ac?.(b.id) }, "Drive'da aç")
-      )
+      })
     );
   }
 
