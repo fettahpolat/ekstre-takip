@@ -67,6 +67,8 @@ assert.ok(giden.at(-1).length < 52428800, 'sunucunun 50 MB sınırı'); assert.e
 const n = giden.length; [st, r] = await iste(paket({ islem: 'gonder', kime: 'a@ornek.com', konu: 'x', ekler: [{ ad: 'a.pdf' }] }, [dosya(36, '%PDF')])); assert.match(r.hata, /35 MB/); [st, r] = await iste({ islem: 'gonder', kime: 'a@ornek.com', konu: 'x', ekler: [{ ad: 'a.pdf' }] }); assert.match(r.hata, /eki gelmedi/); assert.equal(giden.length, n);
 for (let i = 0; i < 3; i++) [st, r] = await iste({}, CRON); assert.deepEqual(r.hata, []); assert.equal(VT.postalar.filter(p => p.konu === 'Dev').length, 1); assert.equal(VT.postalar.filter(p => p.konu === 'Planlı').length, 1);
 
+{ const y = new Request('https://x/functions/v1/posta', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: paket({ islem: 'gonder' }, [pdf]) }); assert.equal((await isleyici(y)).status, 401); assert.equal(y.bodyUsed, true); console.log('✓ yetkisiz büyük istek okunup reddedilir'); }
+
 // 7) Drive'a geçmemiş tek kopya kalıcı silinmez; geçince silinir
 await iste({ islem: 'cop', ids: [by.id] }); [st, r] = await iste({ islem: 'kalici_sil', ids: [by.id] }); assert.match(r.hatalar[0], /Drive'a aktarılmadı/); assert.equal(oz(await ikili({ islem: 'belge', yol: belge.yol })), belge.ozet);
 belge.drive_tarihi = '2026-12-29'; [st, r] = await iste({ islem: 'kalici_sil', ids: [by.id] }); assert.deepEqual([r.tamam, r.hatalar], [1, []]);

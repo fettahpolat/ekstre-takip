@@ -107,6 +107,64 @@ async function belgeAl({ imap, ayristir, vt, yol }) {
 }
 const postaAyari = async (vt) => (await vt.ayarOku('posta_ayar')) || {};
 
+/* Gövde okunmadan cevap verilirse Supabase bağlantıyı asılı bırakır ve tarayıcı hatayı göremez; okunup atılır */
+async function govdeyiBosalt(istek) {
+  const AZAMI_BAYT = 60 * 1024 * 1024;
+  const AZAMI_SURE_MS = 60_000;
+
+  let reader;
+  let zamanlayici;
+  let sureDoldu = false;
+
+  try {
+    if (!istek?.body || istek.bodyUsed) return;
+
+    reader = istek.body.getReader();
+
+    // Veri hiç gelmese de süre dolunca akışı iptal et
+    const sureAsimi = new Promise((resolve) => {
+      zamanlayici = setTimeout(() => {
+        sureDoldu = true;
+        try {
+          Promise.resolve(reader.cancel()).catch(() => {});
+        } catch {
+          // İptal hatası yok sayılır
+        }
+        resolve();
+      }, AZAMI_SURE_MS);
+    });
+
+    // Parçaları biriktirmeden okuyup at
+    const oku = (async () => {
+      let toplamBayt = 0;
+
+      while (!sureDoldu) {
+        const { done, value } = await reader.read();
+        if (done || sureDoldu) break;
+
+        toplamBayt += value?.byteLength ?? 0;
+        if (toplamBayt > AZAMI_BAYT) {
+          await reader.cancel();
+          break;
+        }
+      }
+    })();
+
+    // Süre aşımı sonrası gecikmeli reddedilmeleri yut
+    oku.catch(() => {});
+
+    await Promise.race([oku, sureAsimi]);
+  } catch {
+    // Akış veya bağlantı hatalarını dışarı fırlatma
+  } finally {
+    if (zamanlayici !== undefined) clearTimeout(zamanlayici);
+    try {
+      reader?.releaseLock();
+    } catch {
+      // Kilit zaten bırakılmış olabilir
+    }
+  }
+}
 const zamanlanmis = (istek) => env('CRON_SECRET').length >= 20 && istek.headers.get('x-cron-secret') === env('CRON_SECRET');
 const isle = async (istek) => {
   const c = cors(istek);
@@ -120,7 +178,7 @@ const isle = async (istek) => {
     if (!cron) {
       const jeton = (istek.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
       const u = jeton ? (await db.auth.getUser(jeton)).data?.user : null;
-      if (!u || u.id !== sahip) return cevap({ hata: 'yetkisiz' }, 401);
+      if (!u || u.id !== sahip) { await govdeyiBosalt(istek); return cevap({ hata: 'yetkisiz' }, 401); }
     }
     // Dosyalı istek ikili pakettir (js/posta-parca.js paketle): büyük ek base64'e çevrilmeden gelir. Gövde ancak yetkiden sonra okunur.
     let govde, dosyalar = [];
@@ -260,6 +318,7 @@ const isle = async (istek) => {
     }
     return cevap({ hata: 'bilinmeyen işlem' }, 400);
   } catch (e) {
+    await govdeyiBosalt(istek);
     const m = String(e?.responseText || e?.message || e);
     return cevap({ hata: /auth|login|credentials|AUTHENTICATIONFAILED/i.test(m) ? 'Posta sunucusu giriş bilgilerini kabul etmedi (kullanıcı adı veya şifre).' : m }, 500);
   } finally { if (!akiyor) try { await imap?.logout(); } catch { /* bağlantı zaten kapanmış */ } }
