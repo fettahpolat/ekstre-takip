@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const ARAC = resolve('tools/yerel-model.mjs');
-async function calistir(agy, sonra, kurulu = ['nomic-embed-text', 'baska:1b', 'qwen3.5:4b'], ortam = {}) {
+async function calistir(agy, sonra, kurulu = ['nomic-embed-text', 'baska:1b', 'qwen3.5:4b'], ortam = {}, ek = []) {
   const k = mkdtempSync(join(tmpdir(), 'kopru-')); let ollama = 0, model = null;
   const s = createServer((q, r) => { ollama++; let g = ''; q.on('data', d => g += d).on('end', () => {
     if (q.url === '/api/tags') return r.end(JSON.stringify({ models: kurulu.map(name => ({ name })) }));
@@ -18,7 +18,7 @@ async function calistir(agy, sonra, kurulu = ['nomic-embed-text', 'baska:1b', 'q
   writeFileSync(join(k, 'gorev.md'), 'Uydurma görev');
   if (agy) writeFileSync(join(k, 'agy'), '#!/usr/bin/env node\n' + agy, { mode: 0o755 });
   const bir = () => new Promise(b => {
-    const c = spawn(process.execPath, [ARAC, '--antigravity', '--gorev', join(k, 'gorev.md')], { env: { ...process.env, TMPDIR: k, AGY_YOLU: join(k, 'agy'), AGY_MODEL: '', AGY_SURE: '3', YEREL_MODEL: '', OLLAMA_HOST: `http://127.0.0.1:${s.address().port}`, ...ortam } });
+    const c = spawn(process.execPath, [ARAC, ...ek, '--gorev', join(k, 'gorev.md')], { env: { ...process.env, TMPDIR: k, AGY_YOLU: join(k, 'agy'), AGY_MODEL: '', AGY_SURE: '3', YEREL_MODEL: '', OLLAMA_HOST: `http://127.0.0.1:${s.address().port}`, ...ortam } });
     let o = '', e = ''; c.stdout.on('data', d => o += d); c.stderr.on('data', d => e += d); c.on('close', kod => b({ kod, o: o.trim(), e }));
   });
   try { const r = await bir(); if (sonra) await sonra(bir, k); return { ...r, ollama, model }; } finally { s.close(); rmSync(k, { recursive: true, force: true }); }
@@ -58,6 +58,9 @@ test('Antigravity köprüsü', secenek, async (t) => {
         calistir(gunluk + "console.log('agy cevabı')", bak('iyi'))]);
       assert.match(kota.e, /kotası bitti/); assert.doesNotMatch(ag.e, /kotası/); assert.match(ag.e, /hata kodu 1: [^]*error: Eligibility/);
       assert.deepEqual([iyi.o, iyi.ollama], ['agy cevabı', 0]); assert.deepEqual(isaret, { kota: true, ag: false, iyi: false });
+    }),
+    t.test('--yerel verilirse Antigravity çağrılmaz', async () => {
+      const r = await calistir("console.log('agy cevabı')", null, undefined, {}, ['--yerel']); assert.equal(r.o, 'yerel cevap'); assert.doesNotMatch(r.e, /Antigravity/);
     }),
     t.test('model verilmezse kurulu olan seçilir', async () => {
       const [a, b, c, d] = await Promise.all([calistir(null), calistir(null, null, ['nomic-embed-text', 'baska:1b']), calistir(null, null, ['nomic-embed-text']), calistir(null, null, undefined, { YEREL_MODEL: 'ozel:7b' })]);

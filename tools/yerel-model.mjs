@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-/* Yerel model (Ollama) ile görev çalıştırma. Claude orkestratördür: işi parçalara böler, her parçayı bu araçla yerel modele
+/* Antigravity ve yerel model (Ollama) ile görev çalıştırma. Claude orkestratördür: işi parçalara böler, her parçayı bu araçla yerel modele
    yazdırır, çıktıyı okur, testten geçirir ve birleştirir. Yerel modelin çıktısı doğrudan depoya yazılmaz; önerisi bir dosyaya düşer.
 
    Kullanım (Ollama açıkken, kullanıcının bilgisayarında):
      node tools/yerel-model.mjs --gorev gorev.md [--dosya js/a.js --dosya tests/a.test.mjs] [--model qwen3-coder:30b] [--cikti cevap.md]
-     node tools/yerel-model.mjs --antigravity --gorev gorev.md ...   # önce Antigravity (agy), kotası biterse veya cevap vermezse Ollama
+       Önce Antigravity (agy) denenir; kotası biterse veya cevap vermezse kendiliğinden Ollama ile sürer.
+     node tools/yerel-model.mjs --yerel --gorev gorev.md ...   # Antigravity'yi atlar, yalnız Ollama
      node tools/yerel-model.mjs --liste            # kurulu modelleri gösterir
    Ortam: OLLAMA_HOST (varsayılan http://127.0.0.1:11434), YEREL_MODEL (verilmezse kurulu modellerden seçilir); AGY_YOLU (agy bulunamazsa tam yolu), AGY_MODEL, AGY_SURE (saniye, varsayılan 300).
    Antigravity yalnız kendi resmî komutuyla (agy -p) çağrılır; oturum bilgisi okunmaz, izin sorularını atlayan seçenek verilmez. */
@@ -91,7 +92,7 @@ function agyCalistir(soru) {
     c.on('close', kod => kapat(kod ? `hata kodu ${kod}` : ''));
   });
 }
-if (arg.includes('--antigravity')) {
+if (!arg.includes('--yerel')) {
   const soru = KURALLAR + '\n- Dosya yazma, komut çalıştırma; cevabı yalnız metin olarak ver.\n\n' + kullanici, sinir = process.platform === 'win32' ? 28000 : 120000;
   let neden;
   if (existsSync(BEKLEME) && Date.now() - statSync(BEKLEME).mtimeMs < BEKLEME_MS) neden = 'kotası az önce bitmişti';
