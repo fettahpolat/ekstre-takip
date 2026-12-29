@@ -67,8 +67,8 @@ Deno.serve(async (istek) => {
       if (!goren.size || !(await yalnizDrive())) return cevap({ silinen: 0 });
       const once = new Date(Date.now() - 20 * 3600e3).toISOString();
       const adaylar = al(await db.from('belgeler').select('id, yol').eq('user_id', sahip).lt('drive_tarihi', once).is('depodan_silindi', null).limit(500)).filter((b) => goren.has(b.yol)).slice(0, 100);
-      // Aktarım'da bekleyen dosya sitede okunacağı için kalır
-      const bekleyen = new Set(adaylar.length ? al(await db.from('gelen_kutusu').select('belge_id').eq('user_id', sahip).eq('durum', 'onay_bekliyor').in('belge_id', adaylar.map((b) => b.id))).map((k) => k.belge_id) : []);
+      // Aktarım'da bekleyen ve henüz okunmamış dosya sitede okunacağı için kalır; okunmuşsa önerisi kayıtlıdır, kalkabilir
+      const bekleyen = new Set(adaylar.length ? al(await db.from('gelen_kutusu').select('belge_id, taslak').eq('user_id', sahip).eq('durum', 'onay_bekliyor').in('belge_id', adaylar.map((b) => b.id))).filter((k) => !(k.taslak?.oneri || k.taslak?.ekstre || k.taslak?.durum_listesi)).map((k) => k.belge_id) : []);
       let silinen = 0;
       for (const b of adaylar.filter((x) => !bekleyen.has(x.id))) {   // önce satır işaretlenir: yarıda kalırsa dosya fazladan durur, kaybolmaz
         al(await db.from('belgeler').update({ depodan_silindi: new Date().toISOString() }).eq('user_id', sahip).eq('id', b.id));

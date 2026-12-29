@@ -15,8 +15,8 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 - **Hata düzeltmesi:** kurulum kodu hazırlandıktan sonra Ayarlar'a dönülünce sayfa açılmıyordu.
 **Dosyalar:** `js/drive-yedek.js`, `js/ui.js`, `js/store.js`, `js/sirket.js`, `supabase/functions/yedek/index.ts`, `supabase/migrations/031_yalniz_drive.sql`, `tests/drive-yedek.test.mjs`, `tests/rls_031_test.sql`, `KURULUM.md`, `docs/MIMARI.md`.
 **Doğrulama:** `npm test` 331/331; `rls_031_test.sql` yerel PostgreSQL 16'da geçti; Ayarlar ekranı 390 px'te denendi. Gerçek Drive ile denenmedi.
-**Canlı (2026-12-29):** 031 uygulandı (51 belge yerinde), `yedek` yüklendi, site yayınlandı. Ayar kapalıdır; dosya silinmedi.
-**Açık işler:** Kullanıcı yeni kodu yapıştırıp ayarı açmalı; ertesi gün silinen ve duran dosya sayısı denetlenmeli.
+**Canlı (2026-12-29):** 031 uygulandı (51 belge yerinde), `yedek` yüklendi, site yayınlandı. Ayar kapalıdır; dosya silinmedi. Yeni betik 51 dosyanın 51'ini içeriğiyle doğruladı. Kullanıcının kararıyla kural gevşetildi: Aktarım'da onay bekleyen ama okunmuş dosya (46) da siteden kalkar, okunmamış olan (3) kalır.
+**Açık işler:** Kullanıcı ayarı açmalı; ertesi gün silinen ve duran dosya sayısı denetlenmeli.
 
 ## 2026-12-28 · Google Drive eşitlemesi (030)
 **İstek:** Siteye eklenen her şey ve yedekler Google Drive'da da olsun; ekleme, değişiklik ve silme oraya yansısın. Google E-Tablo'lu bir sistem de olabilir, hangisi iyiyse o yapılsın.
