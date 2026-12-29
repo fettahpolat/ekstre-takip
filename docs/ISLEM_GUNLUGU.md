@@ -13,6 +13,28 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Doğrulama:** `npm test` 341/341 (sahte `agy` ve Ollama ile).
 **Açık işler:** Kota bitince ücret çıkıp çıkmadığı doğrulanmadı.
 
+## 2026-12-29 · Kart ekstrelerinde orijinal PDF
+**İstek:** Ekstreler kart hareketlerinde bankanın orijinal PDF'iyle görüntülensin.
+**Yapılanlar:**
+- Kart ekstreleri sayfası PDF varsa onu gösterir; "Sistemdeki kayıt" düğmesi eski görünümü açar. PDF yoksa yükleme uyarısı çıkar. Dönem sayfasına "Görüntüle" eklendi.
+- Dosya sitedeyse sayfada çizilir; yalnız Drive'daysa Drive önizlemesi sayfanın içinde açılır (`index.html` `frame-src` yalnız drive.google.com'a izin verir; kullanıcının Google oturumu gerekir).
+- Yalnız Drive'da duran ekstre yeniden yüklenince, yüklenen dosyadan okunur. "Fark yok" diye kapanan ekstrenin PDF'i de karta ve döneme bağlanır.
+**Dosyalar:** `js/ekstre-pdf.js` (yeni, Antigravity yazdı), `js/ekstre-ui.js`, `js/ui.js`, `index.html`, `css`, `tests/ekstre-pdf.test.mjs` (yeni).
+**Doğrulama:** `npm test` 369/369; deneme modunda uydurma PDF ile masaüstü ve 390 px'te denendi. Drive önizlemesi gerçek dosyayla denenmedi.
+**Açık işler:** Site yayınlanmadı. Canlıdaki 6 ekstrenin 5'inin PDF'i sistemde yok; yeniden yüklenmeli.
+
+## 2026-12-29 · Ekstre yeniden yüklenince karşılaştırma ve okuma logu
+**İstek:** Önceden yüklenmiş kart ekstresi yeniden yüklenince eskisiyle karşılaştırılsın; aynıysa ikinci kez yazılmasın ama yine hatasız okunsun, bilgiler yerine gitsin, yeri olmayan bilgi loga yazılsın. Muhasebe sorumlusuna iki şantiyede cari açılsın.
+**Yapılanlar:**
+- **Karşılaştırma:** aynı dosya artık okunmadan bırakılmaz. Aynıysa "karşılaştırıldı, fark yok" diye kapanır; içeriği aynı, baytı farklı ikinci dosya saklanmaz. Farklıysa eski ve yeni değer yan yana gösterilir, yalnız eksik kayıtlar işaretli gelir. Okunamayan alan eldeki bilgiyi silmez. Kayıt yine onayla yapılır.
+- **Log:** bulunamayan alan, anlaşılamayan satır, sistemde yeri olmayan başlık ve tanınmayan ekstre dosyası Asistan > Geliştirme istekleri'ne yazılır; aynı açık kayıt tekrarlanmaz.
+- **Düğme:** eskiden "mükerrer" kalan ekstreler için "Ekstreyi yeniden oku".
+- **Hata düzeltmesi:** aynı dosyayı kullanan ikinci satır silinince asıl ekstrenin dosyası da siliniyordu. Adı sonradan düzeltilmiş harcama yeni sanılmaz; uyarılır, işaretsiz gelir.
+- **Cari (canlı):** muhasebe sorumlusunun carisi (personel, ön muhasebe) açıldı, iki şantiyenin listesine eklendi. Hareket yazılmadı.
+**Dosyalar:** `js/ekstre-fark.js` (yeni), `js/ekstre.js`, `js/aktarim.js`, `js/ui.js`, `tests/ekstre-fark.test.mjs` (yeni), `tests/ekstre.test.mjs`, `tests/aktarim.test.mjs`, `CLAUDE.md`, `docs/MIMARI.md`. Parçaları Antigravity yazdı, Claude denetleyip düzeltti.
+**Doğrulama:** `npm test` 361/361. Deneme modunda uydurma PDF ile tarayıcıda: ilk yükleme, aynı dosya, aynı içerik farklı dosya, farklı ekstre, güncelleme ve silme denendi. Gerçek banka PDF'iyle denenmedi.
+**Açık işler:** Site yayınlanmadı. Yayından sonra canlıda "mükerrer" bekleyen 2 ekstre "Ekstreyi yeniden oku" ile denenmeli.
+
 ## 2026-12-29 · Antigravity köprüsü: yanlış kota uyarısı ve varsayılan model
 **İstek:** Gerçek hesapla denemede çıkan iki hata düzeltilsin.
 **Yapılanlar:**

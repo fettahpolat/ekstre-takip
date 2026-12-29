@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as K from '../js/ekstre.js';
+import * as F from '../js/ekstre-fark.js';
 import { oranListesi } from '../js/engine.js';
 
 // UYDURMA ekstre (kişi, adres ve tutarlar gerçek değildir). Düzen, Yapı Kredi PDF'inden okunan satırlara benzer.
@@ -105,4 +106,23 @@ test('ortak limit grubundaki kartta ekstre limiti grubun limitiyle karşılaşt�
   o = K.ekstreOneri(a, ctx({ hesaplar: [grupKart], limit_gecmisi: [{ grup_id: 'G', baslangic: '2020-01-01', limit_tutari: 10000 }] }));
   assert.deepEqual(o.limitFarki, { kayitli: 10000, ekstrede: a.limit, grup_id: 'G', tarih: a.kesim_tarihi });
   assert.equal(K.ekstreOneri(a, ctx({ hesaplar: [grupKart] })).limitFarki, null);   // grup geçmişi verilmezse kartın boş limitiyle kıyaslanmaz
+});
+
+test('aynı ekstre yeniden okununca fark ve eksik çıkmaz; tekrar yazılacak bir şey kalmaz', () => {
+  const a = K.ekstreAyikla(METIN), ilk = K.ekstreOneri(a, ctx({ hesaplar: [{ ...kart, limit_tutari: a.limit }] }));
+  const yaz = l => l.map(x => ({ hesap_id: 'H1', tarih: x.tarih, alici: x.alici, tutar: String(x.tutar), aciklama: x.aciklama }));
+  const kayitli = { hesaplar: [{ ...kart, limit_tutari: a.limit }], ekstreler: [{ id: 'E1', hesap_id: 'H1', ...JSON.parse(JSON.stringify(ilk.ekstre)), donem_borcu: '10400.00' }], islemler: [...yaz(ilk.islemler), ...yaz(ilk.iadeler)], odemeler: yaz(ilk.odemeler) };
+  assert.deepEqual(F.taninmayanAlanlar(METIN), []);
+  let s = F.tekrarSonucu(K.ekstreOneri(a, ctx(kayitli)));
+  assert.equal(s.tamam, true); assert.equal(s.metin, 'Ekstre zaten kayıtlı (2027-03): karşılaştırıldı, fark yok');
+  s = F.tekrarSonucu(K.ekstreOneri(a, ctx({ ...kayitli, odemeler: [], ekstreler: [{ ...kayitli.ekstreler[0], asgari_tutar: '1.00' }] })));
+  assert.equal(s.metin, 'Ekstre zaten kayıtlı (2027-03): 1 alan farklı, 1 kayıt eksik');
+  // Adı sonradan düzeltilmiş harcama yeni sanılmaz: uyarılır
+  const o = K.ekstreOneri(a, ctx({ ...kayitli, islemler: kayitli.islemler.map(x => ({ ...x, alici: x.alici.replace('DENEME MARKET ANKARA', 'Market') })) }));
+  assert.equal(o.islemler[1].benzer, true); assert.match(o.islemler[1].uyari, /Aynı gün ve tutarda "Market"/);
+});
+test('ekstreAyikla: anlaşılamayan satır maskelenerek loga gider', () => {
+  const a = K.ekstreAyikla(METIN.replace('TOPLAM 10.400,00 0', 'BİLİNMEYEN SATIR 5555 1200 0000 0042\nTOPLAM 10.400,00 0'));
+  assert.deepEqual(a.taninmayan, ['BİLİNMEYEN SATIR ####']); assert.doesNotMatch(JSON.stringify(a), /5555/);
+  assert.deepEqual(F.ekstreLoglari(a).map(l => l.baslik), ['Ekstre okuma (Yapı Kredi): anlaşılamayan satırlar']);
 });

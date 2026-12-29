@@ -160,3 +160,49 @@ test('sohbet: aynı dakikada gönderilen aynı metin iki ayrı mesaj olarak sakl
   const r = await A.mesajlariAl(x.c, A.sohbetOnizle(SOHBET2), 'sohbet', undefined, 'Alim Bey');
   assert.equal(r.sohbetEklenen, 0); assert.equal(x.t.sohbet.filter(m => m.metin === 'tamam').length, 2);
 });
+test('dosya: tekrar gelen dosyada taslak.tekrar konur, mesaj_ozeti korunur ve sonuçta tekrar döner', async () => {
+  const x = bagla(sahte());
+  const r1 = await A.dosyalariAl(x.c, [dosya('dekont.pdf', 'PDF-T1', 'application/pdf'), dosya('bozuk.exe', 'x')], 'bilgisayar');
+  assert.deepEqual(r1.map(a => a.tekrar), [false, false]);
+  assert.equal(x.t.gelen_kutusu[0].taslak, undefined);
+  const r2 = await A.dosyalariAl(x.c, [{ ...dosya('kopya.pdf', 'PDF-T1', 'application/pdf'), ek: { mesaj_ozeti: 'moz-1' } }], 'sohbet');
+  assert.equal(r2[0].durum, 'mukerrer');
+  assert.equal(r2[0].tekrar, true);
+  assert.deepEqual(x.t.gelen_kutusu[2].taslak, { mesaj_ozeti: 'moz-1', tekrar: true });
+});
+
+test('dosya: aynı belge için onay bekleyen ekstre varsa tekrar konmaz ve nedene eklenir', async () => {
+  const x = bagla(sahte());
+  await A.dosyalariAl(x.c, [dosya('ekstre.pdf', 'EK-1', 'application/pdf')], 'bilgisayar');
+  x.c.veri.gelen_kutusu[0].taslak = { ekstre: { satirlar: [] } };
+  const r1 = await A.dosyalariAl(x.c, [dosya('ekstre-tekrar.pdf', 'EK-1', 'application/pdf')], 'bilgisayar');
+  assert.equal(r1[0].durum, 'mukerrer');
+  assert.equal(r1[0].tekrar, false);
+  assert.match(r1[0].neden, /; onayı aşağıda bekliyor$/);
+  assert.equal(x.t.gelen_kutusu[1].taslak, undefined);
+  // Onaylandıktan (islendi) sonra tekrar gelirse yeniden okuma için tekrar: true konur
+  x.c.veri.gelen_kutusu[0].durum = 'islendi';
+  const r2 = await A.dosyalariAl(x.c, [dosya('ekstre-tekrar2.pdf', 'EK-1', 'application/pdf')], 'bilgisayar');
+  assert.equal(r2[0].durum, 'mukerrer');
+  assert.equal(r2[0].tekrar, true);
+  assert.doesNotMatch(r2[0].neden, /onayı aşağıda bekliyor/);
+  assert.deepEqual(x.t.gelen_kutusu[2].taslak, { tekrar: true });
+});
+
+test('dosya: beklenen alanı yeni ve tekrar dosyanın taslağına yazılır', async () => {
+  const x = bagla(sahte());
+  const r = await A.dosyalariAl(x.c, [
+    { ...dosya('ekstre.pdf', 'EK-2', 'application/pdf'), beklenen: 'ekstre' },
+    { ...dosya('ekstre-kopya.pdf', 'EK-2', 'application/pdf'), beklenen: 'ekstre' },
+  ], 'bilgisayar');
+  assert.deepEqual(r.map(a => [a.durum, a.tekrar]), [['onay_bekliyor', false], ['mukerrer', true]]);
+  assert.deepEqual(x.t.gelen_kutusu[0].taslak, { beklenen: 'ekstre' });
+  assert.deepEqual(x.t.gelen_kutusu[1].taslak, { beklenen: 'ekstre', tekrar: true });
+});
+
+test('hareketOnDegeri: taslakta tekrar veya beklenen varsa hareket taslağı olarak yayılmaz', () => {
+  const on1 = A.hareketOnDegeri({ tarih_ipucu: '2026-11-10', tutar_ipucu: 1500, belge_id: 'b2', yontem: 'bilgisayar', taslak: { tekrar: true } }, '2026-12-07');
+  assert.deepEqual([on1.tarih, on1.tutar, on1.belge_id, on1.tekrar], ['2026-11-10', 1500, 'b2', undefined]);
+  const on2 = A.hareketOnDegeri({ tarih_ipucu: '2026-11-10', tutar_ipucu: null, belge_id: 'b3', yontem: 'bilgisayar', taslak: { beklenen: 'ekstre' } }, '2026-12-07');
+  assert.deepEqual([on2.tarih, on2.tutar, on2.belge_id, on2.beklenen], ['2026-11-10', null, 'b3', undefined]);
+});
