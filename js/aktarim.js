@@ -1,6 +1,7 @@
 // Gelen kutusu: dosya, metin, sohbet dışa aktarması ve Excel satırlarını tek bir kapıdan alır.
 // Her gelen şey bir satır olur ve tam bir durumda görünür (onay_bekliyor, islendi, islenemedi, mukerrer, ilgisiz).
 // c = { S: depo (store.js), veri: yüklü veri, bugun: 'YYYY-AA-GG' }; testlerde depo yerine sahte depo verilir.
+import { tekTutar } from './sohbet.js';
 import * as E from './engine.js';
 import * as B from './belge.js';
 import { sadelestir } from './belge.js';
@@ -94,7 +95,7 @@ export async function mesajlariAl(c, mesajlar, yontem, ekDeposu = async () => ne
     const tutarlar = E.tutarBul(m.metin), ekler = m.ekler || [];
     let satir = null;
     if (sohbetAdi) {
-      satir = { sohbet: sohbetAdi, tarih: m.tarih, saat: m.saat || null, gonderen: m.gonderen || '—', metin: m.metin, ek_adi: ekler[0] || null, tutar: tutarlar.length === 1 ? tutarlar[0] : null, ara: sadelestir(`${m.gonderen} ${m.metin}`), ozet: oz, belge_id: null };
+      satir = { sohbet: sohbetAdi, tarih: m.tarih, saat: m.saat || null, gonderen: m.gonderen || '—', metin: m.metin, ek_adi: ekler[0] || null, tutar: tekTutar(tutarlar), ara: sadelestir(`${m.gonderen} ${m.metin}`), ozet: oz, belge_id: null };
       sohbetSatirlari.push(satir);
     }
     if (!m.secili) { if (!sohbetAdi) await kutuyaYaz(c, { yontem, tur: 'metin', durum: 'ilgisiz', ozet: oz }); ilgisiz++; continue; }   // içerik gelen kutusuna alınmaz

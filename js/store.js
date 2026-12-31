@@ -4,6 +4,7 @@ import { KORUNAN, kapaliMi } from './ay-kapanis.js';
 import { bellekOku } from './yerel-model.js';
 import { ORTAK_TABLO, ayarAnahtari, ayarlariSuz, sirketEsle } from './sirket.js';
 import { postaYolu } from './posta-parca.js';
+import { satirlar as sohbetSatirlari, onizleme as sohbetOnizleme, metinSatirlari } from './sohbet.js';
 // Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir; cari_hareketleri, ona kendiliğinden yazan tablolardan önce gelir. 029'daki yedek_geri_yukle ile aynı sıra (tests/yedek.test.mjs denetler).
 export const TABLOLAR = ['sirketler', 'limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
 const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari']);
@@ -317,8 +318,15 @@ const sohbetHepsi = async () => (await idbIs('readonly', o => o.getAll(), 's')).
 const kacis = s => String(s).replace(/[\\%_]/g, c => '\\' + c);
 export async function sohbetEkle(satirlar) {
   if (!satirlar.length) return 0;
-  satirlar = satirlar.map(x => damgala('sohbet_mesajlari', x));
-  if (DENEME) { await idbIs('readwrite', o => { for (const s of satirlar) o.put({ id: crypto.randomUUID(), olusturma: new Date().toISOString(), ...s }); }, 's'); return satirlar.length; }
+  satirlar = metinSatirlari(satirlar).map(x => damgala('sohbet_mesajlari', x));
+  if (DENEME) {
+    for (const ad of new Set(satirlar.map(x => x.sohbet))) {   // canlıda 032 tetikleyicisi açar
+      const l = yerelSohbetler(), sid = satirlar.find(x => x.sohbet === ad).sirket_id; let s = l.find(x => x.ad === ad && x.sirket_id === sid);
+      if (!s) { s = damgala('sohbetler', { id: crypto.randomUUID(), ad, kimlik: 'metin:' + ad, tur: 'kisi', kaynak: 'metin', adet: 0, sabit: false }); l.push(s); yerelSohbetYaz(l); }
+      satirlar = satirlar.map(x => (x.sohbet === ad ? { ...x, sohbet_id: s.id } : x));
+    }
+    akisBellek = null;
+    await idbIs('readwrite', o => { for (const s of satirlar) o.put({ id: crypto.randomUUID(), olusturma: new Date().toISOString(), ...s }); }, 's'); return satirlar.length; }
   for (let i = 0; i < satirlar.length; i += 500) hata(await sb.from('sohbet_mesajlari').insert(satirlar.slice(i, i + 500)));
   return satirlar.length;
 }
@@ -331,38 +339,126 @@ export async function sohbetOzetleri(sohbet) {
     if (p.length < 1000) return out;
   }
 }
-/* f: { sohbet, kelime, gonderen, bas, bit, tutarli, ekli, eskiOnce, sayfa, boyut } → { satirlar, toplam } */
-export async function sohbetSorgu(f) {
-  const boyut = f.boyut || 50, a = (f.sayfa || 0) * boyut, sade = sadelestir(f.kelime).split(' ').filter(Boolean);
+/* ---------- Sohbetler (032): WhatsApp görünümü. Mesajlar sira'ya göre parça parça okunur; bütün sohbet bir kerede inmez. ---------- */
+const SOHBET_YOK = 'Bu sayfa için Supabase SQL Editor\'de supabase/migrations/032_sohbetler.sql bir kez çalıştırılmalı.';
+const sohbetHata = r => { if (r.error && /PGRST20[45]|42P01|42703|does not exist|schema cache/.test(`${r.error.code} ${r.error.message}`)) throw new Error(SOHBET_YOK); return hata(r); };
+const LS_SOHBET = 'ekstre-takip-sohbetler';
+const yerelSohbetler = () => { try { return JSON.parse(localStorage.getItem(LS_SOHBET)) || []; } catch { return []; } };
+const yerelSohbetYaz = l => localStorage.setItem(LS_SOHBET, JSON.stringify(l));
+let akisBellek = null;   // deneme modu: { id, l } sohbetin sıralı mesajları
+async function yerelAkis(id) {
+  if (akisBellek?.id !== id) akisBellek = { id, l: (await idbIs('readonly', o => o.getAll(), 's')).filter(x => x.sohbet_id === id).sort((a, b) => a.sira - b.sira) };
+  return akisBellek.l;
+}
+export async function sohbetListe() {
+  if (DENEME) return suzDizi(yerelSohbetler(), 'sohbetler').sort((a, b) => Number(!!b.sabit) - Number(!!a.sabit) || String(b.son_zaman).localeCompare(String(a.son_zaman)));
+  return sohbetHata(await suz(sb.from('sohbetler').select('id,ad,kimlik,tur,kaynak,adet,son_zaman,son_metin,sabit'), 'sohbetler').order('sabit', { ascending: false }).order('son_zaman', { ascending: false, nullsFirst: false }));
+}
+/* once: sira'sı küçük olan son `adet` satır · sonra: sira'sı en az bu olan ilk `adet` satır · ikisi de yoksa en yeniler. Dönüş hep eskiden yeniye. */
+export async function sohbetAkis({ sohbet_id, once = null, sonra = null, adet = 60, kelime = '', ekli = false, islemsiz = false }) {
+  const sade = sadelestir(kelime).split(' ').filter(Boolean);
   if (DENEME) {
-    let l = (await sohbetHepsi()).filter(x => x.sohbet === f.sohbet);
-    if (f.gonderen) l = l.filter(x => x.gonderen === f.gonderen);
-    if (f.bas) l = l.filter(x => x.tarih >= f.bas);
-    if (f.bit) l = l.filter(x => x.tarih <= f.bit);
-    if (f.tutarli) l = l.filter(x => x.tutar !== null && x.tutar !== undefined);
-    if (f.ekli) l = l.filter(x => x.ek_adi);
-    for (const k of sade) l = l.filter(x => (x.ara || '').includes(k));
-    const yon = f.eskiOnce ? 1 : -1;
-    l.sort((x, y) => yon * ((x.tarih + (x.saat || '')).localeCompare(y.tarih + (y.saat || '')) || String(x.id).localeCompare(String(y.id))));
-    return { satirlar: l.slice(a, a + boyut), toplam: l.length };
+    const l = (await yerelAkis(sohbet_id)).filter(x => (once === null || x.sira < once) && (sonra === null || x.sira >= sonra) && (!ekli || x.ek) && (!islemsiz || !x.islem) && sade.every(k => (x.ara || '').includes(k)));
+    return sonra !== null ? l.slice(0, adet) : l.slice(-adet);
   }
-  let q = suz(sb.from('sohbet_mesajlari').select('*', { count: 'exact' }), 'sohbet_mesajlari').eq('sohbet', f.sohbet);
-  if (f.gonderen) q = q.eq('gonderen', f.gonderen);
-  if (f.bas) q = q.gte('tarih', f.bas);
-  if (f.bit) q = q.lte('tarih', f.bit);
-  if (f.tutarli) q = q.not('tutar', 'is', null);
-  if (f.ekli) q = q.not('ek_adi', 'is', null);
+  let q = sb.from('sohbet_mesajlari').select('*').eq('sohbet_id', sohbet_id);
+  if (once !== null) q = q.lt('sira', once);
+  if (sonra !== null) q = q.gte('sira', sonra);
+  if (ekli) q = q.not('ek', 'is', null);
+  if (islemsiz) q = q.is('islem', null);
   for (const k of sade) q = q.ilike('ara', `%${kacis(k)}%`);
-  const r = await q.order('tarih', { ascending: !!f.eskiOnce }).order('saat', { ascending: !!f.eskiOnce }).order('id').range(a, a + boyut - 1);
-  return { satirlar: hata(r) || [], toplam: r.count ?? 0 };
+  const ileri = sonra !== null, l = sohbetHata(await q.order('sira', { ascending: ileri }).order('id', { ascending: ileri }).limit(adet)) || [];
+  return ileri ? l : l.reverse();
 }
-export async function sohbetSil(sohbet) {
-  if (DENEME) { const l = (await sohbetHepsi()).filter(x => x.sohbet === sohbet); await idbIs('readwrite', o => { for (const x of l) o.delete(x.id); }, 's'); return; }
-  hata(await suz(sb.from('sohbet_mesajlari').delete(), 'sohbet_mesajlari').eq('sohbet', sohbet));
+export async function sohbetKimlikle(sohbet_id, oz) {
+  if (DENEME) return (await yerelAkis(sohbet_id)).find(x => x.ozet === oz) || null;
+  return sohbetHata(await sb.from('sohbet_mesajlari').select('*').eq('sohbet_id', sohbet_id).eq('ozet', oz).limit(1))[0] || null;
 }
-export async function sohbetMesajSil(id) {
-  if (DENEME) return idbIs('readwrite', o => o.delete(id), 's');
-  hata(await sb.from('sohbet_mesajlari').delete().eq('id', id));
+export async function sohbetTarih(sohbet_id, tarih) {
+  if (DENEME) return (await yerelAkis(sohbet_id)).find(x => x.tarih >= tarih) || null;
+  return sohbetHata(await sb.from('sohbet_mesajlari').select('*').eq('sohbet_id', sohbet_id).gte('tarih', tarih).order('sira').limit(1))[0] || null;
+}
+export async function sohbetIslem(id, islem) {
+  if (DENEME) { const x = akisBellek?.l.find(m => m.id === id) || await idbIs('readonly', o => o.get(id), 's'); if (x) { x.islem = islem; await idbIs('readwrite', o => o.put(x), 's'); } return; }
+  if (!sohbetHata(await sb.from('sohbet_mesajlari').update({ islem }).eq('id', id).select('id')).length) throw new Error('Mesaj bulunamadı; sayfayı yenileyin.');
+}
+/* Küçük resimler özel kovadadır; adı dosyanın SHA-256 özetidir, aynı dosya bir kez durur. */
+const kucukYol = async oz => `${await dosyaKoku()}/sohbet/${oz}.jpg`;
+const kucukAdres = new Map();   // özet → { url, son }
+export async function sohbetKucukler(ozetler) {
+  const out = new Map(), iste = [], simdi = Date.now();
+  for (const o of new Set(ozetler)) if (/^[0-9a-f]{64}$/.test(o || '')) { const v = kucukAdres.get(o); if (v && v.son > simdi) { if (v.url) out.set(o, v.url); } else iste.push(o); }
+  if (!iste.length) return out;
+  const yaz = (o, url) => { kucukAdres.set(o, { url, son: simdi + 50 * 60000 }); if (url) out.set(o, url); };
+  const kok = await dosyaKoku();
+  if (DENEME) { for (const o of iste) { const b = await idbIs('readonly', d => d.get(`${kok}/sohbet/${o}.jpg`)); yaz(o, b ? URL.createObjectURL(b) : null); } return out; }
+  const r = hata(await sb.storage.from('belgeler').createSignedUrls(iste.map(o => `${kok}/sohbet/${o}.jpg`), 3600));
+  r.forEach((x, i) => yaz(iste[i], x.error ? null : x.signedUrl));
+  return out;
+}
+/* Paket yükleme: var olan mesaj atlanır, yarıda kalan yükleme aynı paketle sürer. kucukler: Map(özet → File) */
+export async function sohbetPaketYukle(paket, kucukler = new Map(), ilerleme = () => {}) {
+  const bas = damgala('sohbetler', { ad: paket.sohbet.ad, kimlik: paket.sohbet.kimlik, tur: paket.sohbet.tur, kaynak: paket.kaynak }); let s;
+  if (DENEME) {
+    const l = yerelSohbetler(); s = l.find(x => x.kimlik === bas.kimlik && x.sirket_id === bas.sirket_id);
+    if (!s) { s = { id: crypto.randomUUID(), adet: 0, sabit: false, ...bas }; l.push(s); yerelSohbetYaz(l); }
+  } else {
+    s = sohbetHata(await suz(sb.from('sohbetler').select('*'), 'sohbetler').eq('kimlik', bas.kimlik).limit(1))[0];
+    s ||= sohbetHata(await sb.from('sohbetler').insert(bas).select().single());
+  }
+  const bilinen = new Map();   // özet → { id, ek }: sonradan gelen dosyanın bilgisi güncellenir
+  if (DENEME) for (const x of await yerelAkis(s.id)) bilinen.set(x.ozet, x);
+  else for (let i = 0; ; i += 1000) {
+    const p = sohbetHata(await sb.from('sohbet_mesajlari').select('id,ozet,ek').eq('sohbet_id', s.id).order('id').range(i, i + 999));
+    for (const x of p) bilinen.set(x.ozet, x);
+    if (p.length < 1000) break;
+  }
+  const tum = sohbetSatirlari(paket, s.id).map(x => ({ ...x, sohbet: s.ad })), yeni = tum.filter(x => !bilinen.has(x.ozet)).map(x => damgala('sohbet_mesajlari', x));
+  for (let i = 0; i < yeni.length; i += 500) {
+    const p = yeni.slice(i, i + 500);
+    if (DENEME) await idbIs('readwrite', o => { for (const x of p) o.put({ id: crypto.randomUUID(), ...x }); }, 's');
+    else sohbetHata(await sb.from('sohbet_mesajlari').insert(p));
+    ilerleme(Math.min(i + 500, yeni.length), yeni.length, 'mesaj');
+  }
+  akisBellek = null;
+  // Sonradan bulunan dosya: yalnız eksikken tamamlanan ekler yazılır, tersi yazılmaz
+  const tamam = tum.filter(x => { const b = bilinen.get(x.ozet); return b && x.ek && ((x.ek.drive_id && x.ek.drive_id !== b.ek?.drive_id) || (x.ek.var && !b.ek?.var)); });
+  for (let i = 0; i < tamam.length; i += 10) {
+    await Promise.all(tamam.slice(i, i + 10).map(async x => {
+      const b = bilinen.get(x.ozet), ek = { ...x.ek, drive_id: x.ek.drive_id || b.ek?.drive_id || null };
+      if (DENEME) await idbIs('readwrite', o => o.put({ ...b, ek }), 's'); else sohbetHata(await sb.from('sohbet_mesajlari').update({ ek }).eq('id', b.id));
+    }));
+    ilerleme(Math.min(i + 10, tamam.length), tamam.length, 'dosya bilgisi');
+  }
+  let resim = 0, bitti = 0; const l = [...kucukler].filter(([o]) => /^[0-9a-f]{64}$/.test(o)), kok = await dosyaKoku(), duran = new Set();
+  if (!DENEME) for (let i = 0; ; i += 1000) {
+    const p = hata(await sb.storage.from('belgeler').list(`${kok}/sohbet`, { limit: 1000, offset: i, sortBy: { column: 'name', order: 'asc' } }));
+    for (const x of p) duran.add(x.name.slice(0, 64));
+    if (p.length < 1000) break;
+  }
+  for (let i = 0; i < l.length; i += 6) {
+    await Promise.all(l.slice(i, i + 6).map(async ([o, d]) => { if (!duran.has(o)) { await dosyaYaz(await kucukYol(o), new Blob([await d.arrayBuffer()], { type: 'image/jpeg' })); resim++; } kucukAdres.delete(o); }));
+    bitti = Math.min(i + 6, l.length); ilerleme(bitti, l.length, 'küçük resim');
+  }
+  const son = tum.at(-1), ozetle = { adet: bilinen.size + yeni.length };
+  if (son && !(s.son_zaman && Date.parse(s.son_zaman) > son.sira / 1000)) Object.assign(ozetle, { son_zaman: new Date(son.sira / 1000).toISOString(), son_metin: sohbetOnizleme(son) });
+  if (DENEME) { akisBellek = null; yerelSohbetYaz(yerelSohbetler().map(x => (x.id === s.id ? { ...x, ...ozetle } : x))); } else sohbetHata(await sb.from('sohbetler').update(ozetle).eq('id', s.id));
+  return { id: s.id, eklenen: yeni.length, atlanan: tum.length - yeni.length, guncellenen: tamam.length, resim };
+}
+/* Metin dosyasından gelen sohbetin listedeki sayısını ve son mesajını tazeler */
+export async function sohbetOzetle(ad) {
+  const s = (await sohbetListe()).find(x => x.ad === ad); if (!s) return;
+  const [son] = await sohbetAkis({ sohbet_id: s.id, adet: 1 }); if (!son) return;
+  let adet;
+  if (DENEME) adet = (await yerelAkis(s.id)).length;
+  else { const r = await sb.from('sohbet_mesajlari').select('id', { count: 'exact', head: true }).eq('sohbet_id', s.id); sohbetHata(r); adet = r.count ?? 0; }
+  const o = { adet, son_zaman: new Date(son.sira / 1000).toISOString(), son_metin: sohbetOnizleme(son) };
+  if (DENEME) yerelSohbetYaz(yerelSohbetler().map(x => (x.id === s.id ? { ...x, ...o } : x))); else sohbetHata(await sb.from('sohbetler').update(o).eq('id', s.id));
+}
+/* Sohbeti mesajlarıyla kaldırır. Küçük resimler başka sohbette de kullanılıyor olabileceği için durur. */
+export async function sohbetKaldir(id) {
+  if (DENEME) { const l = await yerelAkis(id); await idbIs('readwrite', o => { for (const x of l) o.delete(x.id); }, 's'); akisBellek = null; yerelSohbetYaz(yerelSohbetler().filter(x => x.id !== id)); return; }
+  sohbetHata(await sb.from('sohbetler').delete().eq('id', id));
 }
 
 /* Supabase fonksiyonu çağırır (oturum anahtarı otomatik eklenir). Hata metni fonksiyonun döndürdüğü Türkçe açıklamadır. */

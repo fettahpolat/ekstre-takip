@@ -72,6 +72,9 @@ Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkı�
 ## Ödeme listesi
 `js/odeme-listesi.js` (saf): `dagit`, `listeDurumu`. Listeler `ayarlar` içinde `odeme_listeleri` (en yeni başta, 52 liste). Ödeme kaydı üretmez; ödenen, cari hareketlerinden okunur.
 
+## Sohbetler (032)
+`js/sohbet.js` (saf) paketi denetler, satıra çevirir ve ekran akışını hazırlar; `js/sohbet-ui.js` WhatsApp görünümünü çizer ve kendi kabını günceller (`ciz` çağırmaz). Mesajlar `hepsiniOku`'ya girmez, `sira` ile parça parça okunur. Kaynağa özel iş yalnız paketi üreten araçtadır (`tools/whatsapp-paket.mjs`). Ayrıntı: `docs/SOHBET_MIMARISI.md`.
+
 ## Silinenler (025)
 Her silme `islem_gunlugu`'na düşer. `js/silinenler.js` (saf) listeyi, `js/silinenler-ui.js` sayfayı verir; `silineni_getir(no)` aynı anda silinenleri tek işlemde geri yazar (023'teki yükleyiciyi kullanır). Yeni kayıt tablosu eklenirse 025'teki dizi, `js/store.js` `SIL_GUNLUK` ve `TABLO_ADI` birlikte güncellenir.
 

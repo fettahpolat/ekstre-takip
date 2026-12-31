@@ -10,7 +10,7 @@ const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').defau
 const SAYFA = 1000;
 // js/store.js TABLOLAR ile aynı (tests/drive-yedek.test.mjs denetler): "Yedekten geri yükle" bu tabloları bekler
 const TABLOLAR = ['sirketler', 'limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
-const EK = ['sohbet_mesajlari', 'islem_gunlugu'];   // geri yüklenmez, yalnız saklanır
+const EK = ['sohbetler', 'sohbet_mesajlari', 'islem_gunlugu'];   // geri yüklenmez, yalnız saklanır
 
 const ozet = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const cevap = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -37,9 +37,11 @@ async function bilet(istek, db, al) {
   const sahip = al(await db.from('sahip').select('user_id').single()).user_id;
   if (!kul || kul.id !== sahip) return yaz({ hata: 'Oturum açın.' }, 401);
   const g = await istek.json().catch(() => ({}));
-  if (g.islem !== 'bilet' || typeof g.belge_id !== 'string') return yaz({ hata: 'bilinmeyen işlem' }, 400);
+  const mesaj = typeof g.mesaj_id === 'string';   // sohbetteki dosya: kimlik yalnız sahibin kendi mesajından okunur
+  if (g.islem !== 'bilet' || (!mesaj && typeof g.belge_id !== 'string')) return yaz({ hata: 'bilinmeyen işlem' }, 400);
   const anahtar = al(await db.from('ayarlar').select('deger').eq('user_id', sahip).eq('anahtar', 'drive_yedek').limit(1))[0]?.deger?.ozet;
-  const b = al(await db.from('belgeler').select('id, drive_id').eq('user_id', sahip).eq('id', g.belge_id).limit(1))[0];
+  const b = mesaj ? al(await db.from('sohbet_mesajlari').select('id, ek').eq('user_id', sahip).eq('id', g.mesaj_id).limit(1))[0]?.ek
+    : al(await db.from('belgeler').select('id, drive_id').eq('user_id', sahip).eq('id', g.belge_id).limit(1))[0];
   if (!anahtar) return yaz({ hata: 'Drive eşitlemesi kurulu değil.' }, 400);
   if (!b || !/^[\w-]{10,100}$/.test(b.drive_id || '')) return yaz({ hata: 'Bu dosyanın Drive\'daki yeri bilinmiyor.' }, 404);
   const son = Date.now() + 5 * 60e3;

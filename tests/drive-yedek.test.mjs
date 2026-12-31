@@ -146,6 +146,11 @@ test('görüntüleme: site imzalı bilet alır, betik yalnız yedek klasöründe
   assert.equal((await bilet('baska')).status, 401); assert.equal((await bilet('gecersiz')).status, 401);
   assert.equal((await bilet('sahip-oturumu', { islem: 'tablo', ad: 'belgeler' })).status, 400);   // site kayıt okuyamaz
   assert.equal((await bilet('sahip-oturumu', { islem: 'bilet', belge_id: 'yok' })).status, 404);
+  // sohbetteki dosya: yalnız sahibin mesajı, yalnız Drive kimliği olan ek
+  t.sohbet_mesajlari = [{ id: 'm1', user_id: KUL, ek: { drive_id: b.drive_id } }, { id: 'm2', user_id: 'X', ek: { drive_id: b.drive_id } }, { id: 'm3', user_id: KUL, ek: { drive_id: null } }, { id: 'm4', user_id: KUL, ek: null }];
+  const mb = await bilet('sahip-oturumu', { islem: 'bilet', mesaj_id: 'm1' }); assert.equal(mb.status, 200); assert.equal((await mb.json()).id, b.drive_id);
+  for (const id of ['m2', 'm3', 'm4', 'yok']) assert.equal((await bilet('sahip-oturumu', { islem: 'bilet', mesaj_id: id })).status, 404);
+  assert.equal((await bilet('baska', { islem: 'bilet', mesaj_id: 'm1' })).status, 401);
   const on = await k.isleyici(new Request(ADRES, { method: 'OPTIONS', headers: { origin: 'https://muhasebe.fettahpolat.dev' } }));
   assert.equal(on.status, 204); assert.equal(on.headers.get('access-control-allow-origin'), 'https://muhasebe.fettahpolat.dev');
   const r = await bilet('sahip-oturumu'); assert.equal(r.status, 200); const bl = await r.json();

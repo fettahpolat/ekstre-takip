@@ -6,6 +6,23 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Sohbetler: WhatsApp görünümü ve paket aktarımı (032)
+**İstek:** Bir WhatsApp sohbeti baştan sona, WhatsApp'taki görünümüyle siteye aktarılsın; diğer sohbetler de aynı yolla eklenebilsin.
+**Yapılanlar:**
+- `tools/whatsapp-paket.mjs`: çözülmüş `msgstore.db`'den kaynaktan bağımsız paket üretir (`paket.json` + `kucuk/`). Kişi adresleri pakete girmez (mesaj metninde yazılmış numara metinde kalır).
+- `js/sohbet.js` (saf) paketi denetler ve akışı hazırlar; `js/sohbet-ui.js` ekranı çizer: baloncuk, yanıta gitme, tepki, önizleme, arama, tarihe gitme, işlenmemiş belgeler, paket yükleme, sohbet kaldırma.
+- Göç 032: `sohbetler` tablosu, `sohbet_mesajlari` için yeni sütunlar ve tetikleyici. `yedek` fonksiyonu yeni tabloyu da yedekler.
+- Paket yeniden yüklenince yalnız yeni mesajlar eklenir. Drive'daki dosya sayfanın içindeki belge penceresinde açılır (iPhone dahil; Ayarlar'daki "Belgeler sayfanın içinde açılsın" kurulu olmalı).
+- Belge penceresi: İndir (gerçek indirme), Paylaş (destekleyen cihazda), video ve ses. Yalnız Drive'daki eski belgelerde de geçerli. `yedek` fonksiyonunun bileti `mesaj_id` de kabul eder (yalnız sahibin kendi mesajı).
+- "Hareket yap" dekontu okuyup formu doldurur; kaydedince dekont arşive bağlanır, mesaj "İşlendi" olur.
+- Dekont okuma: Enpara, Yapı Kredi, Kuveyt Türk, Garanti düzenleri ve "15,000.00" yazımı. 620 gerçek dekontluk örnekte tutarı okunan 298'den 616'ya çıktı. `js/okuma.js` okuduğu PDF'i bellekten bırakır.
+- `tools/drive-koy.mjs`: paketteki dosyaları Drive Desktop'taki "Muhasebe Yedek" altına kopyalar, Drive kimliklerini `--dosya-listesi` için yazar.
+**Kim yazdı:** `js/sohbet.js`, `js/sohbet-ui.js`, CSS, paket aracı, `js/belge-goster.js` ve testleri Antigravity; dekont okuma, bilet, Drive'a koyma aracı, göç, `js/store.js`, birleştirme ve düzeltmeler Claude.
+**Dosyalar:** yukarıdakiler, `js/store.js`, `js/ui.js`, `css/style.css`, `supabase/migrations/032_sohbetler.sql`, `tests/sohbet.test.mjs`, `tests/whatsapp-paket.test.mjs`, `tests/rls_032_test.sql`, `docs/SOHBET_MIMARISI.md`, `README.md`, `KURULUM.md`, `docs/MIMARI.md`.
+**Doğrulama:** `npm test` 438/438. Deneme modunda 24.152 mesajlık gerçek bir paketle: hepsi yüklendi, ikinci yüklemede hiçbiri çoğalmadı, sayfa sayfa okumada eksik/tekrar yok; masaüstü, telefon genişliği, açık/koyu tema bakıldı. Gerçek dekontla açma, indirme (özeti aslıyla aynı), okuma, kaydetme ve arşive bağlama denendi (dosya Drive yerine yerelden verildi). `tests/rls_032_test.sql` PGlite ile geçti; aynı veritabanına gerçek paketin bütün satırları yazıldı. **Denenmedi:** gerçek Drive dosyası açma, gerçek iPhone.
+**Canlı:** göç 032 ve `yedek` fonksiyonu (sürüm 10) yüklendi. Dosyalar Drive klasörüne kopyalandı.
+**Açık işler:** Drive yüklemesi bitince `drive-koy.mjs` yeniden (kimlikler), paketi `--dosya-listesi` ile üretip sitede yükleme, kullanıcının betiği web uygulaması olarak dağıtması.
+
 ## 2026-12-29 · Dekont ve ekstreler sayfanın içinde açılır
 **İstek:** Dekont ve ekstreler, indir dışında tıklanınca sayfanın içinde açılsın (iPhone'da da).
 **Neden yeni yol:** Bütün dosyalar kullanıcının kararıyla yalnız Drive'da duruyor (031); site dosyayı Drive'dan kendisi alamıyor, iPhone Drive önizlemesine Google oturumunu vermiyor. Dosyaları siteye geri koymak kullanıcının kararına aykırı olduğu için Drive'daki betik dosyayı siteye verir.

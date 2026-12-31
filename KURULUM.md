@@ -125,6 +125,11 @@ Bu sürümde WhatsApp sohbetinin **tamamı** saklanıp aranabilir ve PDF/resim d
 3. **Dekont okuma:** Aktarım sayfasında dekont PDF'i veya resmi yükleyin; sistem tutarı, tarihi, gönderen/alıcıyı ve IBAN/kart son 4 hanesini okuyup bir **öneri** çıkarır. Resimler OCR ile okunur, bu yüzden hatalı olabilir; hepsi toplu tabloda sizin onayınızla hareket olur. Okuma tamamen tarayıcıda yapılır, dosya içeriği hiçbir yere gönderilmez; yalnız çıkarılan alanlar saklanır (tam IBAN saklanmaz).
 4. Okumanın "kim ödedi / kime" kararı verebilmesi için **Aktarım** sayfasındaki **"Dekont okuma: kimin adı hangisi?"** bölümüne kendi adınızı, Alim Bey'i ve Germba'yı yazın (en az iki kelime; aynı kişi için birden çok adı virgülle ayırın).
 5. İlk dekont okumada tarayıcı yaklaşık 17 MB'lık okuma bileşenlerini (OCR dil dosyası dahil) siteden indirir; sonraki seferlerde önbellekten gelir. `vendor/` klasörünü GitHub'a yüklemeyi unutmayın.
+   **WhatsApp görünümü (032):** Supabase > SQL Editor'de `supabase/migrations/032_sohbetler.sql` dosyasını bir kez çalıştırın (031'den sonra), sonra `yedek` fonksiyonunu yeniden yükleyin. Paket üretmek için şifresi çözülmüş `msgstore.db` gerekir:
+   `node tools/whatsapp-paket.mjs --db msgstore.db --sohbet-no <no> --ad "<ad>" --cikti <klasör> --medya <medya klasörü>`
+   Dosyalar tıklanınca açılsın diye önce Drive'a konur, sonra paket kimliklerle yeniden üretilir (Ayarlar'da "Belgeler sayfanın içinde açılsın" kurulu olmalı):
+   `node tools/drive-koy.mjs --paket <klasör> --hedef "<Drive>/Muhasebe Yedek/Sohbet dosyaları/<ad>" --liste liste.json --uygula`, ardından ilk komut `--dosya-listesi liste.json` ile.
+   Çıkan klasörü Sohbetler sayfasındaki **Paket yükle** ile seçin. Paket kişisel yazışma içerir; depoya konmaz.
 6. Sohbet geçmişi de dosyalar gibi **JSON yedeğine girmez**; WhatsApp dışa aktarma dosyalarınızı ayrıca saklayın.
 
 Güvenlik başlığı (CSP) bu sürümde `'wasm-unsafe-eval'` ve aynı siteden çalışan işçi (worker) komutlarına izin verir; dış siteden hiçbir şey yüklenmez.

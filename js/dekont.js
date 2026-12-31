@@ -17,15 +17,45 @@ function tarihOku(s = '') {
   if (m && AYLAR[norm(m[2])]) { const t = `${String(m[1]).padStart(2, '0')}.${String(AYLAR[norm(m[2])]).padStart(2, '0')}.${m[3]}`; return E.tarihBul(t); }
   return null;
 }
+/* "15.000,00", "15,000.00", "44209.34", "985" → sayı. Sondaki 1-2 hane kuruş, üçlü gruplar binliktir. */
+export function tutarSayi(x) {
+  const t = String(x ?? '').replace(/[^\d.,]/g, '').replace(/[.,]+$/, ''), m = /^(.*?)(?:[.,](\d{1,2}))?$/.exec(t);
+  if (!m || !m[1] || !/^(\d+|\d{1,3}(\.\d{3})+|\d{1,3}(,\d{3})+)$/.test(m[1])) return null;
+  const n = Number(m[1].replace(/[.,]/g, '') + '.' + (m[2] || '0')); return n > 0 ? n : null;
+}
 function tutarOku(s = '') {
-  const m = /(?:TL|TRY|₺)?\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+,\d{1,2}|\d{1,3}(?:,\d{3})+\.\d{1,2})\s*(?:TL|TRY|₺)?/i.exec(s);
-  if (m) { let x = m[1]; if (/,\d{3}/.test(x) && /\.\d{1,2}$/.test(x)) x = x.replace(/,/g, '').replace('.', ','); const n = E.trSayi(x); if (n) return n; }
+  for (const m of s.matchAll(/(?<![\d.,/])\d[\d.,]*[.,]\d+(?![\d/])/g)) { const n = tutarSayi(m[0]); if (n) return n; }
   const k = /(?:TL|TRY|₺)\s*(\d+)|(\d+)\s*(?:TL|TRY|₺)/i.exec(s);   // tam sayı: yalnız para birimi işaretliyse
   return k ? Number(k[1] || k[2]) : null;
 }
 
+/* Etiketi satır başında olmayan banka düzenleri. Bulunmayan alan boş kalır, genel kurallar tamamlar. */
+function bankaDuzeni(metin, satirlar) {
+  const al = re => { const v = re.exec(metin)?.[1]?.replace(/\s+/g, ' ').trim(); return v && isimMi(v) ? v : null; };
+  const bas = satirlar.findIndex(x => /B\/A\s+Para Cinsi\s+Tutar$/i.test(x));
+  if (bas >= 0 && /enpara/i.test(metin)) {   // tablo: … B TL 31,000.00
+    const t = satirlar.slice(bas + 1, bas + 5).map(x => /\bTL\s+-?(\d[\d.,]*)$/.exec(x)?.[1]).find(Boolean);
+    return { tutar: tutarSayi(t),
+      gonderen: al(/HAVALEY[İI] G[ÖO]NDEREN HESAP [ÜU]NVANI\s*:(.+)/i) || al(/^G[ÖO]NDEREN\s*:(.+?)(?=\s+A[ÇC]IKLAMA\s*:|$)/im) || al(/^M[ÜU][ŞS]TER[İI] [ÜU]NVANI\s*:(.+?)(?=\s+IBAN|$)/im) || al(/\bSayın\s+(.+)/),
+      alici: al(/HAVALEY[İI] ALAN M[ÜU][ŞS]TER[İI] [ÜU]NVANI\s*:(.+)/i) || al(/^ALICI [ÜU]NVANI\s*:(.+?)(?=\s+ALICI (?:HESAP|IBAN)|$)/im) || al(/^(.+?)\s+FATURA TAHS[İI]LATI/im),
+      aciklama: al(/(?:^|\s)A[ÇC]IKLAMA\s*:(.+?)(?=\s*YETK[İI] T[İI]P[İI]|$)/im) };
+  }
+  const yk = /G[İI]DEN|GELEN/.test(metin) && /(?:G[İI]DEN|GELEN) (?:FAST|EFT|HAVALE) TUTARI\s*:\s*-?(\d[\d.,]*)/i.exec(metin);
+  if (yk) return { tutar: tutarSayi(yk[1]), gonderen: al(/^G[ÖO]NDEREN ADI(?: SOYADI?)?\s*:(.+?)(?=\s*ÖDEMEN[İI]N KAYNAĞI|$)/im), alici: al(/^ALICI ADI(?: SOYADI?)?\s*:(.+)/im), aciklama: al(/^A[ÇC]IKLAMA\s*:(?:ELEKTRON[İI]K FON TRANSFER[İI] \(EFT\) ÜCRET[İI]\s*-\s*(?:FAST\/)?)?(.+)/im) };
+  if (/Ticari [UÜ]nvan: Yap[ıi] ve Kredi/i.test(metin) && !/^GELEN/m.test(metin)) return {   // fatura, havale: tutar başka alanlarla aynı satırda
+    tutar: tutarSayi(/^(?:ÖDENEN TUTAR|[İI][ŞS]LEM TUTARI)\s*:\s*-?(\d[\d.,]*)/im.exec(metin)?.[1]), gonderen: al(/^(.+?)\s{2,}Ticari [UÜ]nvan: Yap/im),
+    alici: al(/^(?:ALACAKLI ADI|KURUM ADI|[İI][ŞS]LETME ADI|ALICI ADI)\s*:(.+)/im) };
+  if (/kuveyt t[üu]rk/i.test(satirlar[0] || '')) {
+    const alt = re => { const k = satirlar.findIndex(x => re.test(x)); const v = k >= 0 ? satirlar[k + 1] : null; return v && isimMi(v) ? v : null; };
+    const sutun = () => { const k = satirlar.findIndex(x => /\s{2,}Müşteri Adı$/.test(x)); const v = k >= 0 ? satirlar[k + 1].split(/\s{2,}/)[1] : null; return v && isimMi(v) ? v.trim() : null; };
+    return { gonderen: alt(/^Gönderen Kişi$/) || (/^Gelen/m.test(metin) ? null : sutun()), alici: alt(/^(?:Gönderilen Kişi|Alıcı Kişi|Alıcı)$/) || alt(/^Kurum Adı$/) };
+  }
+  const g = /\bTUTAR\s*:\s*-?\s*(\d[\d.,]*)\s*TL\b/.exec(metin);   // "SIRA NO : …  TUTAR : - 300.000,00 TL"
+  return g ? { tutar: tutarSayi(g[1]), gonderen: /garanti/i.test(metin) ? al(/\sSAYIN\n[^\n]*?:[^\n]*?\s{2,}(.+)/) : null } : {};
+}
+
 /* Etiket: değer satırları. Değer aynı satırda (iki nokta, tab veya sütun boşluğuyla) ya da sonraki satırdadır. */
-function etiketDegeri(satirlar, etiketler, { atla = /^$/, dolu = () => true, bas = 0, son = satirlar.length } = {}) {
+function etiketDegeri(satirlar, etiketler, { atla = /^$/, dolu = () => true, bas = 0, son = satirlar.length, bak = son } = {}) {
   const sirali = [...etiketler].sort((a, b) => b.length - a.length);
   for (let i = bas; i < son; i++) {
     const nl = norm(satirlar[i]);
@@ -36,7 +66,7 @@ function etiketDegeri(satirlar, etiketler, { atla = /^$/, dolu = () => true, bas
       if (/^(banka|sube|iban|hesap|no\b|numara)/.test(kalan) && !/^hesap adi/.test(kalan)) continue;   // "Gönderen IBAN", "Alıcı Banka" gibi başka alanlar
       const orijinal = satirlar[i].slice(satirlar[i].length - kalan.length);   // norm uzunluk korur (harf değişimleri 1'e 1)
       let v = kalan ? orijinal.replace(/^[\s:\-]+/, '').trim() : '';
-      if (!v && i + 1 < son) v = satirlar[i + 1].trim();
+      if (!v && i + 1 < bak) v = satirlar[i + 1].trim();
       if (v && !atla.test(v) && dolu(v)) return { deger: v, satir: i };
     }
   }
@@ -55,14 +85,14 @@ function bolumler(satirlar) {
 export function dekontAyikla(metin = '', kaynak = 'pdf') {
   const satirlar = String(metin).split('\n').map(s => s.trim()).filter(Boolean);
   const uyar = [], o = { kaynak, tutar: null, tarih: null, saat: null, gonderen: null, alici: null, aciklama: null, referans_no: null, nasil: null, ibanlar: [], kartSon4: [], kartBorcuIpucu: false, uyarilar: uyar };
-  const hepsi = norm(metin), bl = bolumler(satirlar);
+  const hepsi = norm(metin), bl = bolumler(satirlar), dz_ = bankaDuzeni(metin, satirlar);
 
   // tutar
   const tutarEt = ['islem tutari', 'gonderilen tutar', 'odenen tutar', 'havale tutari', 'eft tutari', 'fast tutari', 'toplam tutar', 'islem bedeli', 'tutar'];
-  let t = null;
+  let t = dz_.tutar || null;
   for (let i = 0; i < satirlar.length && !t; i++) {
     if (/komisyon|masraf|bsmv|vergi|ucret|kesinti/.test(norm(satirlar[i]))) continue;
-    const r = etiketDegeri(satirlar, tutarEt, { bas: i, son: i + 1 }); const v = r && tutarOku(r.deger);
+    const r = etiketDegeri(satirlar, tutarEt, { bas: i, son: i + 1, bak: Math.min(i + 2, satirlar.length) }); const v = r && tutarOku(r.deger);
     if (v) t = v;
   }
   if (t) o.tutar = t;
@@ -88,8 +118,11 @@ export function dekontAyikla(metin = '', kaynak = 'pdf') {
     if (b) { const r = etiketDegeri(satirlar, adEt, { bas: b.i + 1, son: b.son, dolu: isimMi }); if (r) return r.deger; }
     const duz = etiketDegeri(satirlar, onEk, { dolu: isimMi }); return duz ? duz.deger : null;
   };
-  o.gonderen = isimBul(['gonderen', 'gonderici', 'odeyen', 'borclu'], 'g');
-  o.alici = isimBul(['alici', 'alacakli', 'lehdar'], 'a');
+  o.gonderen = dz_.gonderen || isimBul(['gonderen', 'gonderici', 'odeyen', 'borclu'], 'g');
+  o.alici = dz_.alici || isimBul(['alici', 'alacakli', 'lehdar'], 'a');
+
+  const temizAd = v => { const x = String(v || '').replace(/^ki[şs]i\s*:\s*/i, '').trim(); return !x || /^(soyad|bilgi|unvan)/.test(norm(x)) ? null : x; };
+  o.gonderen = temizAd(o.gonderen); o.alici = temizAd(o.alici) || temizAd(/^Kurum Adı\s*:(.+)/m.exec(metin)?.[1]);
 
   // IBAN son 4: yalnız eksiksiz (26 karakter) IBAN'larda güvenilir; OCR bir rakam kaçırmış olabilir
   const gorulen = new Set();
@@ -108,9 +141,9 @@ export function dekontAyikla(metin = '', kaynak = 'pdf') {
   const rf = etiketDegeri(satirlar, ['sorgu numarasi', 'sorgu no', 'referans numarasi', 'referans no', 'islem referansi', 'dekont numarasi', 'dekont no', 'islem numarasi', 'islem no', 'sira no', 'fis no'], { dolu: v => /[A-Za-z0-9]{6,}/.test(v) });
   if (rf) o.referans_no = (/[A-Za-z0-9][A-Za-z0-9\-/.]{5,}/.exec(rf.deger) || [rf.deger])[0];
   const ac = etiketDegeri(satirlar, ['islem aciklamasi', 'gonderim amaci', 'aciklama', 'mesaj']);
-  if (ac) o.aciklama = ac.deger.slice(0, 200);
+  if (dz_.aciklama || ac) o.aciklama = (dz_.aciklama || ac.deger).slice(0, 200);
   o.nasil = /\bfast\b/.test(hepsi) ? 'fast' : /\beft\b/.test(hepsi) ? 'eft' : /\bhavale\b/.test(hepsi) ? 'havale' : null;
-  o.kartBorcuIpucu = /kredi karti|kart borc|kart odeme|kk odeme|kk borc/.test(norm(o.aciklama || '') + ' ' + hepsi);
+  o.kartBorcuIpucu = /kredi karti|kart borc|kart odeme|kk odeme|kk borc/.test((norm(o.aciklama || '') + ' ' + hepsi).replace(/kredi kartinizdan|kredi kart(i|im|imla|iyla)?\s*(ile|yla|la)\b/g, ' '));
   if (kaynak === 'ocr') uyar.push('Resimden okundu (OCR); tutar, tarih ve adları kontrol edin.');
   return o;
 }

@@ -106,3 +106,29 @@ test('öneri: hiçbir şey bilinmiyorsa uydurmaz', () => {
   assert.deepEqual([r.oneri.kim, r.oneri.kime, r.oneri.ne_icin, r.oneri.taraf], [null, null, null, null]);
   assert.ok(r.eksik.includes('kim') && r.eksik.includes('tarih'));
 });
+
+/* Banka düzenleri (uydurma veri): etiket satır başında değil, tutar yabancı yazımla */
+const ENPARA = (satir, alt) => `DEKONT\nŞube adı  : Enpara Şubesi  Sayın DENEME KİŞİ\nİşlem tarihi ve saati : 10.07.2026  20:44\nAşağıda hesabınızdan/kredi kartınızdan gerçekleştirilen işlemin detayları yer almaktadır.\nHesap/Kart IBAN/Kart no Açıklama B/A Para Cinsi Tutar\n${satir}\n${alt}\nSıra No 1-2-3  Fiş No 4`;
+test('tutar yazımları: Türkçe ve yabancı binlik, tek ayraç, tam sayı', () => {
+  for (const [y, n] of [['15.000,00', 15000], ['15,000.00', 15000], ['1,250,020.71', 1250020.71], ['44209.34', 44209.34], ['14222.1', 14222.1], ['985', 985], ['4,910', 4910], ['0,30', 0.3]]) assert.equal(D.tutarSayi(y), n, y);
+  for (const y of ['', '1.2.3', '12,34,56', null, '0,00']) assert.equal(D.tutarSayi(y), null);
+});
+test('Enpara FAST: tutar, taraflar ve açıklama; ücret tutar sanılmaz', () => {
+  const o = D.dekontAyikla(ENPARA('Vadesiz TL TR#  Örnek Alıcı, Bireysel Ödeme, EFT  B TL  15,000.00', '(FAST) sorgu no: 1\nGIDEN FAST EFT\nALICI ÜNVANI: Örnek Alıcı ALICI IBAN: TR#\nEFT TUTARI : 15,000.0 TL 3.3.1 EFT ÜCRETİ(BSMV DAHİL) : 5 TL SORGU NO: 1\nMÜŞTERİ ÜNVANI: DENEME KİŞİ IBAN : TR#\nGÖNDEREN: Deneme Kişi AÇIKLAMA:Bireysel Ödeme'));
+  assert.deepEqual([o.tutar, o.gonderen, o.alici, o.aciklama, o.tarih, o.saat], [15000, 'Deneme Kişi', 'Örnek Alıcı', 'Bireysel Ödeme', '2026-07-10', '20:44']);
+  assert.equal(o.kartBorcuIpucu, false);   // "kredi kartınızdan" her Enpara dekontunda yazar
+});
+test('Enpara havale ve fatura', () => {
+  const h = D.dekontAyikla(ENPARA('Vadesiz TL TR#  Örnek Alıcı, kredi kartı ile aldığı malzeme iadesi TL 99,542.52', 'HESAPTAN HESABA HAVALE\nHAVALEYİ GÖNDEREN HESAP UNVANI:DENEME KİŞİ\nHAVALEYİ ALAN MUSTERİ UNVANI:ÖRNEK ALICI\nACIKLAMA: kredi kartı ile aldığı malzeme iadesi YETKİ TİPİ:'));
+  assert.deepEqual([h.tutar, h.gonderen, h.alici, h.aciklama, h.kartBorcuIpucu], [99542.52, 'DENEME KİŞİ', 'ÖRNEK ALICI', 'kredi kartı ile aldığı malzeme iadesi', false]);
+  const f = D.dekontAyikla(ENPARA('Kredi kartı 1 - OD B TL  4,910.00', 'Örnek Elektrik A.Ş. FATURA TAHSİLATI\nFATURA TUTARI : 4,910 KOMİSYON TUTARI:0'));
+  assert.deepEqual([f.tutar, f.alici, f.gonderen], [4910, 'Örnek Elektrik A.Ş.', 'DENEME KİŞİ']);
+});
+test('Yapı Kredi FAST: komisyonlu toplam değil gönderilen tutar', () => {
+  const o = D.dekontAyikla('FAST GÖNDERİMİ\nİŞLEM TARİHİ : 08.08.2026 21:13:08\nGİDEN FAST TUTARI :-44209.34 VERGİ :-0.61\nDÖVİZ CİNSİ :TL KOMİSYON :-12.19\nGÖNDEREN HESAP NO :1/IBAN:TR# TOPLAM TAHSILAT TUTARI :-44222.14\nGÖNDEREN ADI :ÖRNEK LTDÖDEMENİN KAYNAĞI :İnternet\nALICI BANKA :Örnek Bank\nALICI ADI :deneme alıcı\nAÇIKLAMA:ELEKTRONİK FON TRANSFERİ (EFT) ÜCRETİ - FAST/Malzeme bedeli');
+  assert.deepEqual([o.tutar, o.gonderen, o.alici, o.aciklama], [44209.34, 'ÖRNEK LTD', 'deneme alıcı', 'Malzeme bedeli']);
+});
+test('Kuveyt Türk: "Tutar" alt satırda, kişi adları ayrı satırda; komisyonlu toplam alınır', () => {
+  const o = D.dekontAyikla('KUVEYT TÜRK KATILIM BANKASI\nİşlem Tarihi\n01.04.2026 02:24\nGönderen Kişi\nDENEME KİŞİ\nGönderilen Kişi\nÖRNEK ALICI\nKomisyon Tutarı\n7.14 TL\nBSMV\n0,36 TL\nTutar\n372,50 TL');
+  assert.deepEqual([o.tutar, o.gonderen, o.alici], [372.5, 'DENEME KİŞİ', 'ÖRNEK ALICI']);
+});
