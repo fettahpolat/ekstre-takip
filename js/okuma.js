@@ -4,6 +4,7 @@ import { uzanti } from './belge.js';
 
 const yol = p => new URL('../vendor/' + p, import.meta.url).href;
 let pdfModul = null, ocrIsci = null;
+const kapat = pdf => pdf.loadingTask.destroy().catch(() => {});   // okunan PDF bellekte birikmesin
 
 async function pdfjs() {
   if (!pdfModul) {
@@ -27,7 +28,8 @@ export async function pdfCiz(buffer, kap, { enCok = 30, genislik = 900 } = {}) {
     kap.append(tuval);
     await p.render({ canvasContext: tuval.getContext('2d'), canvas: tuval, viewport: vp }).promise;
   }
-  return { sayfa: n, toplam: pdf.numPages };
+  const toplam = pdf.numPages; await kapat(pdf);
+  return { sayfa: n, toplam };
 }
 
 /* Tablo yapısını koruyarak PDF metin parçalarını (x, y, genişlik, yükseklik) döndürür. */
@@ -50,6 +52,7 @@ export async function pdfParcalari(buffer, { enCok = 10 } = {}) {
       })),
     });
   }
+  await kapat(pdf);
   return sayfalar;
 }
 
@@ -113,7 +116,7 @@ export async function dosyadanMetin(buffer, ad) {
     const sayfa = Math.min(pdf.numPages, 5);   // dekont birkaç sayfayı geçmez
     let metin = '';
     for (let i = 1; i <= sayfa; i++) metin += (satirlaBirlestir((await (await pdf.getPage(i)).getTextContent()).items).join('\n')) + '\n';
-    if (metin.replace(/\s/g, '').length >= 40) return { metin: metin.trim(), kaynak: 'pdf', sayfa };
+    if (metin.replace(/\s/g, '').length >= 40) { await kapat(pdf); return { metin: metin.trim(), kaynak: 'pdf', sayfa }; }
     // metin yok: taranmış PDF; sayfayı resme çevirip OCR yap
     let ocrMetin = '';
     for (let i = 1; i <= Math.min(sayfa, 2); i++) {
@@ -122,6 +125,7 @@ export async function dosyadanMetin(buffer, ad) {
       await p.render({ canvasContext: tuval.getContext('2d'), canvas: tuval, viewport: vp }).promise;
       ocrMetin += (await tuvaldenMetin(await tuvalYap(tuval, 1800))) + '\n';
     }
+    await kapat(pdf);
     return { metin: ocrMetin.trim(), kaynak: 'ocr', sayfa };
   }
   if (['jpg', 'jpeg', 'png'].includes(u)) {

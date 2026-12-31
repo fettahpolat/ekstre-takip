@@ -35,6 +35,7 @@ import * as PE from './personel-ui.js';
 import { AY_GUNLERI, ekipAsgari } from './personel.js';
 import { faturaPdfOku, bilinenleTamamla, edmBaglantisi } from './fatura-pdf.js';
 import * as PZ from './posta-ozet-ui.js';
+import * as SB from './sohbet-ui.js';
 import { TABLO_ADI } from './silinenler.js';
 import * as MU from './musavir-ui.js';
 import { yasalTakvim } from './kdv.js';
@@ -43,10 +44,10 @@ import * as EU from './ekstre-ui.js';
 import { taksitTutari, taksitYaz } from './ekstre-uret.js';
 import * as KD from './kart-durum-ui.js';
 import * as DY from './drive-yedek.js';
-import { belgePenceresi } from './belge-goster.js';
+import { belgePenceresi, dosyaTuru } from './belge-goster.js';
 import { postaYolu } from './posta-parca.js';
 import { SUPABASE_URL } from './config.js';
-import { ozet as metinOzeti } from './belge.js';
+import { ozet as metinOzeti, turBul } from './belge.js';
 import { donemGorunumu, donemGunu, kayitYili, sayfaTuru, yilSecenekleri } from './donem.js';
 import { durumListesiMi, kartDurumTablosu, durumNakitKalemleri } from './kart-durum.js';
 
@@ -144,7 +145,7 @@ async function yukle() {
   rapor = R.hesapla(veri, bugun);
 }
 async function yenile() { await yukle(); ciz(); }
-function git(...s) { if (s[0] === 'sohbetler' && sayfa[0] !== 'sohbetler') sohbetSonuc = { satirlar: [], toplam: 0, hazir: false, hata: null }; butunYillar = butunYillarIste; butunYillarIste = false; if (!['aktarim', 'gelen'].includes(s[0])) aktarimMesaji = null; kaydirmaSifirla = true; sayfa = kilit && SEKME_ANAHTARLARI.has(s[0]) ? ['santiye', kilit, ...s] : s; ciz(); window.scrollTo(0, 0); }
+function git(...s) { butunYillar = butunYillarIste; butunYillarIste = false; if (!['aktarim', 'gelen'].includes(s[0])) aktarimMesaji = null; kaydirmaSifirla = true; sayfa = kilit && SEKME_ANAHTARLARI.has(s[0]) ? ['santiye', kilit, ...s] : s; ciz(); window.scrollTo(0, 0); }
 const menudenGit = (...s) => { kilit = null; if (s[0] === 'silinenler') SI.sifirla(); git(...s); };   // menüden seçilen sayfa şantiyeden çıkar, bütün şantiyeleri gösterir
 async function ayarYaz(anahtar, deger) {
   const a = veri.ayarlar.find(x => x.anahtar === anahtar);
@@ -750,32 +751,40 @@ const bellegeAl = (id, buffer) => { bellekDosya.delete(id); bellekDosya.set(id, 
 async function belgeIcerigi(b) {
   if (bellekDosya.has(b.id)) return bellekDosya.get(b.id);
   if (postaYolu(b.yol) && DY.driveAdresi(b)) try { return bellegeAl(b.id, await (await S.dosyaOku(b.yol)).arrayBuffer()); } catch { /* posta silinmiş: yalnız Drive'da */ }
-  if (DY.driveAdresi(b) && goruntuAdresi()) return bellegeAl(b.id, await driveden(b));
+  if (DY.driveAdresi(b) && goruntuAdresi()) return bellegeAl(b.id, await driveden({ belge_id: b.id }));
   if (DY.driveAdresi(b)) throw new Error(`${b.ad} yalnız Google Drive'da duruyor. Drive'dan indirip yeniden yükleyin.`);
   return (await S.dosyaOku(b.yol)).arrayBuffer();
 }
 /* Yalnız Drive'da duran dosya: yedek fonksiyonundan imzalı bilet alınır, Drive'daki betik (web uygulaması) dosyayı verir */
 const goruntuAdresi = () => DY.goruntuAdresi(veri.ayarlar.find(x => x.anahtar === 'drive_yedek')?.deger?.goruntu);
-async function driveden(b) {
-  const adres = DY.biletAdresi(goruntuAdresi(), await S.fonksiyon('yedek', { islem: 'bilet', belge_id: b.id }));
+async function driveden(istek) {
+  const adres = DY.biletAdresi(goruntuAdresi(), await S.fonksiyon('yedek', { islem: 'bilet', ...istek }));
   if (!adres) throw new Error('Drive bileti alınamadı.');
   let j;
   try { j = await (await fetch(adres, { redirect: 'follow', credentials: 'omit' })).json(); }
   catch { throw new Error("Drive'daki betik cevap vermedi; Ayarlar > Google Drive eşitlemesi'ndeki görüntüleme adresini denetleyin"); }
   return DY.betikCevabi(j).buffer;
 }
+const GORUNTU_KUR = "dosya yalnız Drive'da; sayfada açmak için Ayarlar > Google Drive eşitlemesi'nde 'Belgeler sayfanın içinde açılsın'ı kurun";
+/* Belge penceresi: görüntüle, indir, telefonda paylaş */
+function pencereAc(b, oku, drive) {
+  const dosya = buffer => new File([buffer], b.ad, { type: b.tur || turBul(b.ad) || 'application/octet-stream' });
+  let paylasilir = false; try { paylasilir = !!navigator.canShare?.({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }); } catch { /* desteklenmiyor */ }
+  belgePenceresi(b, { oku, ciz: O.pdfCiz, drive, genislik: Math.min(900, window.innerWidth - 60),
+    kaydet: (x, buffer) => X.indir(b.ad, buffer, b.tur || 'application/octet-stream'), paylas: paylasilir ? (x, buffer) => navigator.share({ files: [dosya(buffer)] }) : null });
+}
 function belgeGoster(id) {
   const b = veri.belgeler.find(x => x.id === id);
   if (!b) throw new Error('Belge bulunamadı.');
   const drive = DY.driveAdresi(b);
-  const oku = async x => { if (drive && !goruntuAdresi()) throw new Error("dosya yalnız Drive'da; sayfada açmak için Ayarlar > Google Drive eşitlemesi'nde 'Belgeler sayfanın içinde açılsın'ı kurun"); return belgeIcerigi(x); };
-  belgePenceresi(b, { oku, ciz: O.pdfCiz, indir: x => calistir(() => belgeIndir(x)), drive, genislik: Math.min(900, window.innerWidth - 60) });
+  pencereAc(b, async () => { if (drive && !goruntuAdresi() && !bellekDosya.has(b.id)) throw new Error(GORUNTU_KUR); return belgeIcerigi(b); }, drive);
 }
 async function belgeIndir(id) {
   const b = veri.belgeler.find(x => x.id === id);
   if (!b) throw new Error('Belge bulunamadı.');
   const adres = DY.driveAdresi(b);
-  if (adres) { window.open(adres, '_blank', 'noopener'); return; }
+  if (adres && !goruntuAdresi() && !bellekDosya.has(b.id)) { window.open(adres, '_blank', 'noopener'); return; }
+  if (adres) { await X.indir(b.ad, await belgeIcerigi(b), b.tur); return; }
   await X.indir(b.ad, await S.dosyaOku(b.yol), b.tur);
 }
 const belgeBtn = id => (id && veri.belgeler.some(b => b.id === id) ? el('span', { class: 'satir-ici' }, btn('Görüntüle', () => calistir(() => belgeGoster(id)), 'kucuk ana'), ' ', btn('İndir', () => belgeIndir(id), 'kucuk')) : null);
@@ -810,10 +819,12 @@ function hareketFormu(on = {}, gelen = null) {
     if (supheler.some(s => s.sert)) throw new Error(supheler.filter(s => s.sert).map(s => s.neden).join('\n'));
     if (supheler.length && !confirm('Mükerrer olabilir:\n- ' + supheler.map(s => s.neden).join('\n- ') + '\n\nYine de kaydedilsin mi?')) return;
     const dosya = dosyaGir.files[0];
+    if (!dosya && on.dosya) h.belge_id = (await A.belgeKaydet(ctx(), on.dosya, { tarih: h.tarih })).belge.id;
     if (dosya) h.belge_id = (await A.belgeKaydet(ctx(), { ad: dosya.name, mime: dosya.type, buffer: await dosya.arrayBuffer() }, { tarih: h.tarih })).belge.id;
     const [y] = await S.ekle('para_hareketleri', h);
     if (gelen) await S.guncelle('gelen_kutusu', gelen.id, { durum: 'islendi', neden: null, hareket_id: y.id });
-    await yukle(); git(gelen ? 'aktarim' : 'hareketler');
+    if (on.mesaj) await S.sohbetIslem(on.mesaj.id, 'islendi');
+    await yukle(); git(gelen ? 'aktarim' : on.mesaj ? 'sohbetler' : 'hareketler');
   });
   const guncelle = () => {
     try {
@@ -825,7 +836,7 @@ function hareketFormu(on = {}, gelen = null) {
   for (const k of ['tutar', 'kim', 'nasil', 'kime', 'ne_icin']) f.gir[k].addEventListener('input', guncelle);
   guncelle();
   const mevcut = on.belge_id && veri.belgeler.find(b => b.id === on.belge_id);
-  return kutu(f, el('div', { class: 'satir' }, el('label', {}, mevcut ? `Dekont (kayıtlı: ${mevcut.ad}; değiştirmek için seçin)` : 'Dekont dosyası (PDF, JPG, PNG; isteğe bağlı)', dosyaGir), mevcut ? belgeBtn(mevcut.id) : null),
+  return kutu(f, el('div', { class: 'satir' }, el('label', {}, mevcut || on.dosya ? `Dekont (${mevcut ? 'kayıtlı' : 'mesajdaki dosya eklenecek'}: ${(mevcut || on.dosya).ad}; değiştirmek için seçin)` : 'Dekont dosyası (PDF, JPG, PNG; isteğe bağlı)', dosyaGir), mevcut ? belgeBtn(mevcut.id) : null),
     el('p', {}, el('b', {}, 'Cariye etkisi: '), onizle));
 }
 
@@ -1427,12 +1438,7 @@ function aktarimYukleSekmesi() {
         let r;
         try { r = await A.mesajlariAl(ctx(), m, 'sohbet', ekDeposu, ad); }
         catch (e) { throw new Error(/PGRST205|42P01|does not exist|schema cache/.test(e.message) ? 'Sohbet geçmişi için 003_sohbet.sql güncellemesi yapılmamış (KURULUM.md).' : e.message); }
-        if (r.sohbetEklenen) {
-          const kayitlar = sohbetKayitlari(), eski = kayitlar.find(x => x.ad === ad);
-          const yeni = eski ? { ad, adet: eski.adet + r.sohbetEklenen, ilk: [eski.ilk, r.ilk].filter(Boolean).sort()[0], son: [eski.son, r.son].filter(Boolean).sort().at(-1), gonderenler: [...new Set([...(eski.gonderenler || []), ...r.gonderenler])] }
-            : { ad, adet: r.sohbetEklenen, ilk: r.ilk, son: r.son, gonderenler: r.gonderenler };
-          await ayarYaz('sohbetler', [...kayitlar.filter(x => x.ad !== ad), yeni]);
-        }
+        if (r.sohbetEklenen) await S.sohbetOzetle(ad);
         return `"${ad}" sohbetine ${r.sohbetEklenen} yeni mesaj eklendi (Sohbetler sayfasında aranır); ${r.eklenen} kayıt onay için gelen kutusuna düştü; ${r.atlanan} mesaj daha önce alındığı için atlandı.`;
       }, [el('label', {}, 'Sohbetin adı (Sohbetler sayfasında bu adla görünür)', adGir)]);
       sohbetGir.value = '';
@@ -1621,62 +1627,53 @@ function gelenIsle(id) {
 }
 
 
-/* --- Sohbetler: saklanan WhatsApp geçmişinde arama ve gezinme --- */
-const sohbetKayitlari = () => veri.ayarlar.find(a => a.anahtar === 'sohbetler')?.deger || [];
-let sohbetFiltre = { sohbet: '', kelime: '', gonderen: '', bas: '', bit: '', tutarli: false, ekli: false, eskiOnce: false, sayfa: 0 };
-let sohbetSonuc = { satirlar: [], toplam: 0, hazir: false, hata: null };
-const SOHBET_BOYUT = 50;
-
-async function sohbetAra() {
-  const kayit = sohbetKayitlari();
-  if (!kayit.length) { sohbetSonuc = { satirlar: [], toplam: 0, hazir: true, hata: null }; return ciz(); }
-  if (!kayit.some(x => x.ad === sohbetFiltre.sohbet)) sohbetFiltre.sohbet = kayit[0].ad;
-  try { sohbetSonuc = { ...(await S.sohbetSorgu({ ...sohbetFiltre, boyut: SOHBET_BOYUT })), hazir: true, hata: null }; }
-  catch (e) { sohbetSonuc = { satirlar: [], toplam: 0, hazir: true, hata: /PGRST205|42P01|does not exist|schema cache/.test(e.message) ? 'guncelleme' : e.message }; }
-  ciz();
+/* --- Sohbetler: WhatsApp görünümü (js/sohbet-ui.js) --- */
+let seciliMesaj = null;   // "Hareket yap" denen mesaj
+const belgeOzetle = oz => (oz && veri.belgeler.find(b => b.ozet === oz)) || null;
+const sohbetler = () => SB.sayfa({ veri, S, bugun, btn, kutu, uyari, git, calistir, belgeVar: belgeOzetle, dosyaAc: sohbetDosyaAc, hareketYap: m => { seciliMesaj = m; git('mesajHareket', m.id); } });
+/* Sohbetteki dosyanın içeriği: arşivdeyse oradan, değilse Drive'daki betikten (bilet mesajın kimliğiyle alınır) */
+async function sohbetDosyasi(m) {
+  const b = belgeOzetle(m.ek?.ozet), k = 'sohbet:' + (m.ek?.ozet || m.id);
+  if (b) return belgeIcerigi(b);
+  if (bellekDosya.has(k)) return bellekDosya.get(k);
+  if (!m.ek?.drive_id) throw new Error('bu dosya elde yok; WhatsApp yedeğinde bulunamadı');
+  if (!goruntuAdresi()) throw new Error(GORUNTU_KUR);
+  return bellegeAl(k, await driveden({ mesaj_id: m.id }));
 }
-
-function sohbetler() {
-  if (veri.v2Yok) return [el('h1', {}, 'Sohbetler'), guncellemeUyarisi()];
-  const kayit = sohbetKayitlari(), f = sohbetFiltre;
-  if (!sohbetSonuc.hazir) { sohbetSonuc.hazir = true; sohbetAra(); }
-  if (!kayit.length) return [el('h1', {}, 'Sohbetler'), kutu(el('p', {}, 'Henüz kaydedilmiş sohbet yok. WhatsApp\'ta sohbeti dışa aktarıp Aktarım sayfasındaki "4) WhatsApp sohbet dışa aktarması" bölümünden yükleyin; sohbetin tamamı burada aranabilir ve gezilebilir olur.'), btn('Aktarım sayfasına git', () => git('aktarim'), 'ana'))];
-  const aktif = kayit.find(x => x.ad === f.sohbet) || kayit[0], toplamSayfa = Math.max(1, Math.ceil(sohbetSonuc.toplam / SOHBET_BOYUT));
-  const a = adlariAl();
-  const filtre = form([
-    { ad: 'kelime', etiket: 'Kelime (aksan ve büyük/küçük harf fark etmez)', deger: f.kelime },
-    { ad: 'gonderen', etiket: 'Gönderen', tip: 'secim', secenek: [['', 'Hepsi'], ...(aktif.gonderenler || []).map(g => [g, g])], deger: f.gonderen },
-    { ad: 'bas', etiket: 'Başlangıç tarihi', tip: 'tarih', deger: f.bas }, { ad: 'bit', etiket: 'Bitiş tarihi', tip: 'tarih', deger: f.bit },
-    { ad: 'tutarli', etiket: 'Yalnız tutar geçenler', tip: 'onay', deger: f.tutarli }, { ad: 'ekli', etiket: 'Yalnız ek dosyalı', tip: 'onay', deger: f.ekli }, { ad: 'eskiOnce', etiket: 'Eskiden yeniye sırala', tip: 'onay', deger: f.eskiOnce },
-  ], 'Ara', async o => { sohbetFiltre = { ...f, ...o, bas: o.bas || '', bit: o.bit || '', kelime: o.kelime || '', gonderen: o.gonderen || '', sayfa: 0 }; await sohbetAra(); });
-  const sec = el('select', { onchange: e => { sohbetFiltre = { ...f, sohbet: e.target.value, gonderen: '', sayfa: 0 }; calistir(sohbetAra); } }, kayit.map(x => el('option', { value: x.ad, selected: x.ad === aktif.ad }, `${x.ad} (${x.adet.toLocaleString('tr-TR')} mesaj)`)));
-  const git2 = n => { sohbetFiltre = { ...f, sayfa: n }; calistir(sohbetAra); };
-  return [el('h1', {}, 'Sohbetler'),
-    el('div', { class: 'satir' }, el('label', {}, 'Sohbet', sec), btn('Bu sohbeti sil', async () => {
-      if (!confirm(`"${aktif.ad}" sohbetinin tüm mesajları silinecek (arşivlenmiş dekont dosyaları silinmez). Geri alınamaz. Devam?`)) return;
-      await S.sohbetSil(aktif.ad); await ayarYaz('sohbetler', kayit.filter(x => x.ad !== aktif.ad)); sohbetSonuc = { satirlar: [], toplam: 0, hazir: false, hata: null }; await yenile();
-    }, 'tehlike')),
-    el('p', { class: 'soluk' }, `${aktif.adet.toLocaleString('tr-TR')} mesaj · ${tr(aktif.ilk)} – ${tr(aktif.son)}. Yeni mesajlar için WhatsApp'tan sohbeti yeniden dışa aktarıp Aktarım sayfasından yükleyin; yalnız yeniler eklenir. Sohbet geçmişi JSON yedeğine girmez.`),
-    kutu(filtre),
-    sohbetSonuc.hata === 'guncelleme' ? uyari('k', el('b', {}, 'Sohbet geçmişi için veritabanı güncellemesi yapılmamış. '), 'supabase/migrations/003_sohbet.sql dosyasını SQL Editor\'de bir kez çalıştırın (KURULUM.md).')
-      : sohbetSonuc.hata ? uyari('k', sohbetSonuc.hata) : null,
-    el('p', {}, el('b', {}, `${sohbetSonuc.toplam.toLocaleString('tr-TR')} mesaj`), toplamSayfa > 1 ? ` · sayfa ${f.sayfa + 1}/${toplamSayfa}` : ''),
-    tablo(['Zaman', 'Gönderen', 'Mesaj', 'Tutar', 'Ek', ''], sohbetSonuc.satirlar.map(m => [`${tr(m.tarih)}${m.saat ? ' ' + m.saat : ''}`, m.gonderen, el('div', { class: 'ham' }, m.metin), m.tutar ? tl(m.tutar) : '—',
-      el('div', {}, m.ek_adi ? el('div', { class: 'soluk' }, m.ek_adi) : null, belgeBtn(m.belge_id)),
-      el('div', { class: 'satir' }, btn('Hareket yap', () => git('mesajHareket', m.id), 'kucuk'),
-        btn('O günü göster', () => { sohbetFiltre = { ...f, kelime: '', gonderen: '', tutarli: false, ekli: false, bas: m.tarih, bit: m.tarih, eskiOnce: true, sayfa: 0 }; return sohbetAra(); }, 'kucuk'),
-        btn('Sil', async () => { if (!confirm('Bu mesaj silinsin mi? Geri alınamaz.')) return; await S.sohbetMesajSil(m.id); sohbetSonuc.toplam--; const k = sohbetKayitlari().map(x => x.ad === aktif.ad ? { ...x, adet: Math.max(0, x.adet - 1) } : x); await ayarYaz('sohbetler', k); await yenile(); await sohbetAra(); }, 'kucuk tehlike'))]),
-      { bos: sohbetSonuc.hazir ? 'Bu süzgece uyan mesaj yok.' : 'Yükleniyor…' }),
-    toplamSayfa > 1 ? el('div', { class: 'satir' }, btn('← Önceki', () => git2(Math.max(0, f.sayfa - 1)), f.sayfa === 0 ? 'kucuk' : 'kucuk ana'), btn('Sonraki →', () => git2(Math.min(toplamSayfa - 1, f.sayfa + 1)), 'kucuk ana')) : null];
+function sohbetDosyaAc(m) {
+  const b = belgeOzetle(m.ek?.ozet), id = m.ek?.drive_id;
+  const drive = (b && DY.driveAdresi(b)) || (/^[\w-]{10,100}$/.test(id || '') ? `https://drive.google.com/file/d/${id}/view` : null);
+  pencereAc({ id: m.id, ad: m.ek.ad || 'dosya', tur: m.ek.tur }, () => sohbetDosyasi(m), drive);
 }
 
 function mesajHareket(id) {
-  const m = sohbetSonuc.satirlar.find(x => x.id === id);
+  const m = seciliMesaj?.id === id ? seciliMesaj : null;
   if (!m) return sohbetler();
   const a = adlariAl(), kim = ['siz', 'sahip', 'germba'].find(k => D.adEslesir(m.gonderen, a[k])) || null;
+  const belge = belgeOzetle(m.ek?.ozet), belge_id = m.belge_id || belge?.id || null, acilir = belge || m.ek?.drive_id;
+  const on = { tarih: m.tarih, saat: m.saat, tutar: m.tutar, aciklama: m.metin.slice(0, 300), belge_id, yontem: 'sohbet', kim, nasil: /elden|nakit/i.test(m.metin) ? 'nakit' : null, mesaj: m };
+  const yer = el('div', {}), okunabilir = acilir && dosyaTuru(m.ek?.ad, m.ek?.tur) in { pdf: 1, resim: 1 };
+  const koy = (not, o) => yer.replaceChildren(...[not, hareketFormu(o)].filter(Boolean));
+  if (!okunabilir) koy(null, on);
+  else {
+    yer.append(kutu(el('p', { class: 'soluk' }, 'Dekont okunuyor…')));
+    (async () => {
+      try {
+        const buffer = await sohbetDosyasi(m), dosya = belge_id ? null : { ad: m.ek.ad || 'dekont.pdf', mime: m.ek.tur || '', buffer };
+        let o = { ...on, dosya }, not = null;
+        try {
+          const r = await O.dosyadanMetin(buffer.slice(0), m.ek.ad || 'dekont.pdf'), s = D.oneriUret(D.dekontAyikla(r.metin, r.kaynak), { adlar: a, hesaplar: veri.hesaplar, hareketler: veri.para_hareketleri });
+          for (const [k, v] of Object.entries(s.oneri)) if (v !== null && v !== undefined && v !== '') o[k] = v;
+          const AD = { tarih: 'tarih', tutar: 'tutar', kim: 'kim ödedi', nasil: 'nasıl', kime: 'kime', ne_icin: 'ne için', hesap_id: 'hangi kart' }, bos = Object.keys(AD).filter(k => (k === 'hesap_id' ? o.kime === 'kart' && !o[k] : !o[k]));
+          not = uyari(s.uyarilar.length || bos.length ? 's_' : '', ['Form dekonttan dolduruldu; kaydetmeden önce denetleyin.', bos.length ? `Siz doldurun: ${bos.map(k => AD[k]).join(', ')}.` : '', ...s.uyarilar].filter(Boolean).join(' '));
+        } catch (e) { not = uyari('s_', `Dekont okunamadı (${e.message}); alanları elle doldurun. Dosya kayda yine eklenir.`); }
+        koy(not, o);
+      } catch (e) { koy(uyari('s_', `Dosya alınamadı (${e.message}). Kayıt dosyasız açılır.`), on); }
+    })();
+  }
   return [el('h1', {}, 'Mesajdan para hareketi'), btn('← Sohbetler', () => git('sohbetler')),
-    kutu(el('p', {}, el('b', {}, `${tr(m.tarih)} ${m.saat || ''} · ${m.gonderen}`)), el('p', { class: 'ham' }, m.metin), m.belge_id ? belgeBtn(m.belge_id) : null, uyari('', 'Değerler mesajdan çıkarılan ipucudur; tutar, tarih ve taraflar sizin onayınızla kaydedilir.')),
-    hareketFormu({ tarih: m.tarih, saat: m.saat, tutar: m.tutar, aciklama: m.metin.slice(0, 300), belge_id: m.belge_id, yontem: 'sohbet', kim, nasil: /elden|nakit/i.test(m.metin) ? 'nakit' : null })];
+    kutu(el('p', {}, el('b', {}, `${tr(m.tarih)} ${m.saat || ''} · ${m.gonderen}`)), el('p', { class: 'ham' }, m.metin || m.ek?.ad || ''), acilir ? btn('Dosyayı aç', () => sohbetDosyaAc(m), 'kucuk') : belge_id ? belgeBtn(belge_id) : null,
+      uyari('', 'Değerler mesajdan ve dekonttan çıkarılan ipucudur; tutar, tarih ve taraflar sizin onayınızla kaydedilir.')), yer];
 }
 
 /* --- Arşiv --- */
