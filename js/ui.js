@@ -2,6 +2,8 @@ import * as E from './engine.js';
 import * as S from './store.js';
 import { kuryeBolumu } from './kurye-ui.js';
 import { oturumBolumu } from './oturum-ui.js';
+import { masaustuKur, duzenCoz } from './pencere.js';
+import { kabukBul, ortakVeri, mesgulMu, sayfaAdi } from './pencere-bag.js';
 import * as R from './rapor.js';
 import * as X from './excel.js';
 import * as A from './aktarim.js';
@@ -139,8 +141,17 @@ function form(alanlar, dugme, kaydet, ...ekDugme) {
   return f;
 }
 
+/* Pencereli görünüm: KABUK bu sayfa bir pencerenin içindeyse dıştaki masaüstüdür; PENCERELI bu sayfanın kendisi masaüstüyse true */
+const KABUK = kabukBul(window), PENCERELI = !KABUK && window.Gorunum?.oku().duzen === 'pencereli' && window.innerWidth > 860;
+const ortak = KABUK ? KABUK.ortak : PENCERELI ? ortakVeri() : null;
+let bekleyen = null, kirli = false;   // bekleyen: öbür pencerede kaydedilen yeni veri; kirli: bu sayfada kaydedilmemiş yazı var
 async function yukle() {
-  tam = veri = await S.hepsiniOku();
+  if (!ortak) return veriKoy(await S.hepsiniOku());
+  const bilet = ortak.basla(), v = await S.hepsiniOku();
+  bekleyen = null; veriKoy(ortak.koy(v, bilet, KABUK?.no || 0));
+}
+function veriKoy(v) {
+  tam = veri = v;
   S.kuryeAyar(veri.ayarlar.find(a => a.anahtar === 'kurye')?.deger?.acik);
   veri.tatiller = veri.ayarlar.find(a => a.anahtar === 'tatiller')?.deger || [];
   veri.tumOdemeler = veri.odemeler.concat(E.hareketOdemeleri(veri.para_hareketleri));   // kart borcuna para hareketleri de ödeme sayılır
@@ -148,7 +159,10 @@ async function yukle() {
   rapor = R.hesapla(veri, bugun);
 }
 async function yenile() { await yukle(); ciz(); }
-function git(...s) { butunYillar = butunYillarIste; butunYillarIste = false; if (!['aktarim', 'gelen'].includes(s[0])) aktarimMesaji = null; kaydirmaSifirla = true; sayfa = kilit && SEKME_ANAHTARLARI.has(s[0]) ? ['santiye', kilit, ...s] : s; ciz(); window.scrollTo(0, 0); }
+function git(...s) { butunYillar = butunYillarIste; butunYillarIste = false; if (!['aktarim', 'gelen'].includes(s[0])) aktarimMesaji = null; kaydirmaSifirla = true;
+  if (KABUK && sayfa[0] === 'panel' && s[0] !== 'panel') { KABUK.ac(s); return; }   // panelden açılan sayfa ayrı pencerede gelir
+  if (KABUK && sayfa[0] === 'mesajHareket') { KABUK.ac(s); KABUK.kapat(); return; }   // hareket kaydedildi veya vazgeçildi: sohbet penceresine dönülür
+  sayfa = kilit && SEKME_ANAHTARLARI.has(s[0]) ? ['santiye', kilit, ...s] : s; ciz(); window.scrollTo(0, 0); }
 const menudenGit = (...s) => { kilit = null; if (s[0] === 'silinenler') SI.sifirla(); git(...s); };   // menüden seçilen sayfa şantiyeden çıkar, bütün şantiyeleri gösterir
 async function ayarYaz(anahtar, deger) {
   const a = veri.ayarlar.find(x => x.anahtar === anahtar);
@@ -779,10 +793,13 @@ const GORUNTU_KUR = "dosya yalnız Drive'da; sayfada açmak için Ayarlar > Goog
 function pencereAc(b, oku, drive) {
   const dosya = buffer => new File([buffer], b.ad, { type: b.tur || turBul(b.ad) || 'application/octet-stream' });
   let paylasilir = false; try { paylasilir = !!navigator.canShare?.({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }); } catch { /* desteklenmiyor */ }
-  belgePenceresi(b, { oku, ciz: O.pdfCiz, drive, genislik: Math.min(900, window.innerWidth - 60),
+  const kap = PENCERELI ? belgeKabi(b) : document.body; if (!kap) return;
+  const acik = belgePenceresi(b, { oku, ciz: O.pdfCiz, drive, kap, genislik: Math.min(900, window.innerWidth - 60),
     kaydet: (x, buffer) => X.indir(b.ad, buffer, b.tur || 'application/octet-stream'), paylas: paylasilir ? (x, buffer) => navigator.share({ files: [dosya(buffer)] }) : null });
+  if (PENCERELI) belgeyiAc(b, kap, acik);
 }
 function belgeGoster(id) {
+  if (KABUK) return KABUK.belge({ id });
   const b = veri.belgeler.find(x => x.id === id);
   if (!b) throw new Error('Belge bulunamadı.');
   const drive = DY.driveAdresi(b);
@@ -832,7 +849,7 @@ function hareketFormu(on = {}, gelen = null) {
     if (dosya) h.belge_id = (await A.belgeKaydet(ctx(), { ad: dosya.name, mime: dosya.type, buffer: await dosya.arrayBuffer() }, { tarih: h.tarih })).belge.id;
     const [y] = await S.ekle('para_hareketleri', h);
     if (gelen) await S.guncelle('gelen_kutusu', gelen.id, { durum: 'islendi', neden: null, hareket_id: y.id });
-    if (on.mesaj) await S.sohbetIslem(on.mesaj.id, 'islendi');
+    if (on.mesaj) { await S.sohbetIslem(on.mesaj.id, 'islendi'); on.mesaj.islem = 'islendi'; }
     await yukle(); git(gelen ? 'aktarim' : on.mesaj ? 'sohbetler' : 'hareketler');
   });
   const guncelle = () => {
@@ -1639,7 +1656,7 @@ function gelenIsle(id) {
 /* --- Sohbetler: WhatsApp görünümü (js/sohbet-ui.js) --- */
 let seciliMesaj = null;   // "Hareket yap" denen mesaj
 const belgeOzetle = oz => (oz && veri.belgeler.find(b => b.ozet === oz)) || null;
-const sohbetler = () => SB.sayfa({ veri, S, bugun, btn, kutu, uyari, git, calistir, belgeVar: belgeOzetle, dosyaAc: sohbetDosyaAc, hareketYap: m => { seciliMesaj = m; git('mesajHareket', m.id); } });
+const sohbetler = () => SB.sayfa({ veri, S, bugun, btn, kutu, uyari, git, calistir, belgeVar: belgeOzetle, dosyaAc: sohbetDosyaAc, hareketYap: m => { if (KABUK) { KABUK.ac(['mesajHareket', m.id], m); return; } seciliMesaj = m; git('mesajHareket', m.id); } });
 /* Sohbetteki dosyanın içeriği: arşivdeyse oradan, değilse Drive'daki betikten (bilet mesajın kimliğiyle alınır) */
 async function sohbetDosyasi(m) {
   const b = belgeOzetle(m.ek?.ozet), k = 'sohbet:' + (m.ek?.ozet || m.id);
@@ -1651,6 +1668,7 @@ async function sohbetDosyasi(m) {
   return bellegeAl(k, await driveden({ mesaj_id: m.id }));
 }
 function sohbetDosyaAc(m) {
+  if (KABUK) return KABUK.belge({ mesaj: m });
   const b = belgeOzetle(m.ek?.ozet), id = m.ek?.drive_id;
   const drive = (b && DY.driveAdresi(b)) || (/^[\w-]{10,100}$/.test(id || '') ? `https://drive.google.com/file/d/${id}/view` : null);
   pencereAc({ id: m.id, ad: m.ek.ad || 'dosya', tur: m.ek.tur }, () => sohbetDosyasi(m), drive);
@@ -3592,10 +3610,19 @@ const kartOdemeleri = () => [
 const nakitListesi = (santiyeId = '') => YU.nakitKalemleri({ ...veri, kartlar: kartOdemeleri() }, { santiyeId });
 const yonetimCtx = () => ({ ...santiyeCtx(), ayarYaz, sayiYazi, sayiOku: X.sayiOku, BIRIMLER: SH.BIRIMLER, nakitKalemleri: nakitListesi, islenecekYevmiyeler: () => (veri.v9Yok ? [] : SH.islenecekYevmiyeler(veri.puantaj, veri.isciler, veri.cari_hareketleri, { bugun, cariler: veri.cariler })) });
 /* Görünüm seçimi bu tarayıcıda saklanır (js/tema.js) */
+/* Pencereli görünüme geçiş ve çıkış sayfayı yeniden kurar; yarım kalan yazı varsa sorulur */
+function duzenSec(duzen) {
+  const G = window.Gorunum, once = G.oku().duzen;
+  if (duzen !== once && [duzen, once].includes('pencereli')) {
+    if (!pencerelerBirakilir()) { ciz(); return; }
+    G.yaz({ duzen }); location.reload(); return;
+  }
+  G.yaz({ duzen });
+}
 function gorunumSecici() {
   const G = window.Gorunum; if (!G) return null;
-  const sec = (alan, ad, l) => el('label', {}, ad, el('select', { onchange: e => G.yaz({ [alan]: e.target.value }) }, l.map(([v, y]) => el('option', { value: v, selected: G.oku()[alan] === v }, y))));
-  return el('div', { class: 'ust-arac' }, sec('duzen', 'Görünüm', [['standart', 'Standart'], ['masaustu', 'Masaüstü']]), sec('tema', 'Renk', [['otomatik', 'Otomatik'], ['acik', 'Açık'], ['koyu', 'Koyu']]));
+  const sec = (alan, ad, l) => el('label', {}, ad, el('select', { onchange: e => (alan === 'duzen' ? duzenSec(e.target.value) : G.yaz({ [alan]: e.target.value })) }, l.map(([v, y]) => el('option', { value: v, selected: G.oku()[alan] === v }, y))));
+  return el('div', { class: 'ust-arac' }, sec('duzen', 'Görünüm', [['standart', 'Standart'], ['masaustu', 'Masaüstü'], ...(window.innerWidth > 860 || G.oku().duzen === 'pencereli' ? [['pencereli', 'Pencereli']] : [])]), sec('tema', 'Renk', [['otomatik', 'Otomatik'], ['acik', 'Açık'], ['koyu', 'Koyu']]));
 }
 let sonKilit = null;
 function kilitUygula() {
@@ -3636,9 +3663,79 @@ function sayfaIcerigi() {
 }
 let kaydirmaSifirla = true;
 const kayanlar = () => [...document.querySelectorAll('.icerik, .icerik .tablo')];
+/* ---------- Pencereli görünüm (js/pencere.js yönetir, js/pencere-bag.js bağlar). Her pencere sitenin kendisidir; veri masaüstünden gelir. ---------- */
+let PM = null;
+const masaustu = PENCERELI ? el('div', { hidden: true }) : null;
+const duzenAnahtari = () => 'muhasebe_pencereler:' + (S.aktifSirket()?.id || '');
+const icPencere = p => p.govde.querySelector('iframe')?.contentWindow?.__pencere;
+const pencerelerBirakilir = () => !PM || !PM.liste().some(p => icPencere(p)?.mesgul()) || confirm('Açık pencerelerde kaydedilmemiş yazı veya süren bir iş var. Yine de devam edilsin mi?');
+function kabukCiz() {
+  document.getElementById('kok').replaceChildren(); masaustu.hidden = false;
+  if (PM) return;
+  document.body.append(masaustu);
+  const ad = ([k, a]) => [a, [k]];
+  PM = masaustuKur({ kap: masaustu, sirket: donemYazi(),
+    menu: () => MENU.map(([g, l]) => [g, [...l.filter(([k]) => !['posta', 'postaOzet'].includes(k) || postaVar()).map(ad), ...(g === 'Şantiye' ? veri.santiyeler.filter(x => x.aktif !== false).map(x => [x.ad, ['santiye', x.id]]) : [])]]),
+    kisayollar: [['panel', 'Panel', ['panel']], ['sohbet', 'Sohbetler', ['sohbetler']], ['cari', 'Cariler', ['cariler']], ['odeme', 'Ödeme listesi', ['odemeListesi']], ['santiye', 'Şantiyeler', ['santiyeler']]],
+    sag: [gorunumSecici(), btn('Dönem', donemEkrani), S.DENEME ? null : btn('Çıkış', () => { if (pencerelerBirakilir()) return cik(); })],
+    icerikYap: p => el('iframe', { 'data-pencere': String(p.no), title: p.baslik, src: location.pathname }),
+    kapanabilir: p => {
+      if (p.ek?.kapat) p.ek.kapat();
+      return !icPencere(p)?.mesgul() || confirm(`"${p.baslik}" penceresinde kaydedilmemiş yazı veya süren bir iş var. Kapatılsın mı?`);
+    },
+    duzenDegisti: d => { try { localStorage.setItem(duzenAnahtari(), JSON.stringify(d)); } catch { /* depolama kapalı: düzen hatırlanmaz */ } } });
+  ortak.dinle((kimden) => {
+    if (kimden) veriKoy(ortak.al());
+    setTimeout(() => { for (const p of PM.liste()) if (p.no !== kimden) try { icPencere(p)?.tazele(); } catch (e) { console.error(e); } });   // kaydeden pencere beklemesin
+  });
+  window.__kabuk = { ortak, sirket: () => S.aktifSirket(), yil: () => yil, bellek: () => S.bellekPaylas(),
+    bilgi: no => PM.bul(no), adla: (no, ...a) => PM.adla(no, ...a), odakla: no => PM.odakla(no), kapat: no => PM.kapat(no, true), cikildi: () => location.reload(),
+    ac: (yol, ek) => PM.ac([...yol], { baslik: 'Açılıyor…', ek, saklanmaz: yol[0] === 'mesajHareket' }),
+    belge: ({ id, mesaj }) => (mesaj ? sohbetDosyaAc(mesaj) : belgeGoster(id)) };
+  let kayitli = []; try { kayitli = duzenCoz(localStorage.getItem(duzenAnahtari())); } catch { /* depolama kapalı */ }
+  for (const { yol, ...yer } of kayitli) PM.ac(yol, { yer, baslik: 'Açılıyor…', yeni: true });
+  if (!kayitli.length) PM.ac(['panel'], { baslik: 'Panel' });
+}
+/* Belge aynı anda bir kez açılır; açıksa öne gelir */
+function belgeKabi(b) {
+  const mevcut = PM.liste().find(p => p.yol[0] === 'belge' && p.yol[1] === b.id);
+  if (mevcut) { PM.odakla(mevcut.no); return null; }
+  return el('div', { class: 'pm-belge' });
+}
+function belgeyiAc(b, kap, acik) {
+  const p = PM.ac(['belge', b.id], { baslik: b.ad || 'Belge', icerik: kap, saklanmaz: true, ek: { kapat: acik.kapat } });
+  new MutationObserver(() => { if (!kap.childElementCount) PM.kapat(p.no, true); }).observe(kap, { childList: true });   // Escape ile kapanınca pencere de gider
+}
+function pencereIciCiz() {
+  document.getElementById('kok').replaceChildren(el('div', { class: 'duzen' }, el('div', { class: 'icerik' }, el('main', {}, ...sayfaIcerigi()))));
+  KABUK.adla(sayfaAdi({ sayfa, h1: document.querySelector('main h1')?.textContent, menu: MENU, santiye: kilit && santiyeAdi(kilit) }), sayfa);
+}
+function pencereIciKur() {
+  document.documentElement.setAttribute('data-pencere', '');
+  addEventListener('pointerdown', () => KABUK.odakla(), true);
+  addEventListener('input', e => { if (e.target.type !== 'search' && !e.target.closest('.sb-kap,.filtre')) kirli = true; }, true);
+  window.__pencere = { mesgul: () => kirli || mesgulMu(window), tazele: () => {
+    if (!veri) return;
+    bekleyen = ortak.al();
+    if (!kirli && !mesgulMu(window) && !['ayarlar', 'aktarim', 'arsivAktar', 'posta', 'asistan'].includes(sayfa[0])) { ciz(); return; }
+    if (!document.querySelector('.pencere-serit')) document.querySelector('main')?.prepend(el('div', { class: 'pencere-serit', role: 'status' }, 'Başka pencerede kayıt değişti.', btn('Bu sayfayı yenile', () => { if (!kirli || confirm('Bu sayfada kaydedilmemiş yazı silinir. Yenilensin mi?')) ciz(); }, 'kucuk')));
+  } };
+}
+async function pencereIciBasla() {
+  const p = KABUK.bilgi();
+  S.bellekPaylas(KABUK.bellek()); S.sirketSec(KABUK.sirket()); yil = KABUK.yil();
+  if (p.yol[0] === 'mesajHareket') seciliMesaj = p.ek;
+  sayfa = [...p.yol]; veriKoy(ortak.al());
+  if (!SAYFA[sayfa[0]]) sayfa = ['panel'];
+  try { ciz(); } catch { sayfa = ['panel']; ciz(); }   // kayıtlı pencerenin gösterdiği kayıt silinmiş olabilir
+}
 function ciz() {
+  if (PENCERELI) return kabukCiz();
+  if (bekleyen) { veriKoy(bekleyen); bekleyen = null; }
+  kirli = false;
   const yerler = kaydirmaSifirla ? [] : kayanlar().map(x => [x.scrollTop, x.scrollLeft]); kaydirmaSifirla = false;   // masaüstü düzeninde sayfa değil içerik kayar
   kilitUygula();
+  if (KABUK) { pencereIciCiz(); kayanlar().forEach((x, i) => { if (yerler[i]) [x.scrollTop, x.scrollLeft] = yerler[i]; }); return; }
   const aktif = ['hesap', 'donem', 'hesapForm', 'limitler'].includes(sayfa[0]) ? 'hesaplar' : sayfa[0] === 'gelen' ? 'aktarim' : sayfa[0] === 'mesajHareket' ? 'sohbetler' : sayfa[0] === 'cari' ? 'cariler' : sayfa[0];
   const sec = (...k) => { menuAcik = false; menudenGit(...k); };
   const oge = (k, ad, ...ek) => el('button', { type: 'button', class: 'menu-oge' + (ek.length ? ' menu-alt' : '') + ((ek.length ? kilit === ek[0] : k === aktif) ? ' secili' : ''), onclick: () => calistir(() => sec(k, ...ek)) }, ad);
@@ -3656,7 +3753,7 @@ function ciz() {
       ...sayfaIcerigi()))));
   kayanlar().forEach((x, i) => { if (yerler[i]) [x.scrollTop, x.scrollLeft] = yerler[i]; });
 }
-async function cik() { donemUnut(); await S.cikis(); location.reload(); }
+async function cik() { if (KABUK) return KABUK.cikildi(); donemUnut(); await S.cikis(); location.reload(); }
 
 function girisEkrani() {
   const bilgi = el('p', { class: 'ipucu' });
@@ -3714,6 +3811,7 @@ async function donemEkrani() {
     })) : null);
   };
   await goster();
+  if (masaustu) masaustu.hidden = true;   // pencereler açık kalır, vazgeçilirse geri gelir
   document.getElementById('kok').replaceChildren(el('div', { class: 'kutu giris' }, el('h1', {}, 'Şirket ve dönem'), kap));
 }
 /* Seçimle açar; seçim artık geçerli değilse false */
@@ -3732,9 +3830,10 @@ async function oturumaBak() {
   if (document.hidden || Date.now() - sonBakis < 110000) return;
   sonBakis = Date.now(); if (!await S.oturumGecerli()) await cik();
 }
-if (!S.DENEME) { setInterval(() => oturumaBak().catch(() => { /* ağ yok: sonraki dakika */ }), 60000); document.addEventListener('visibilitychange', () => oturumaBak().catch(() => { /* ağ yok */ })); }
+if (!S.DENEME && !KABUK) { setInterval(() => oturumaBak().catch(() => { /* ağ yok: sonraki dakika */ }), 60000); document.addEventListener('visibilitychange', () => oturumaBak().catch(() => { /* ağ yok */ })); }
 
 async function basla() {
+  if (KABUK) { pencereIciKur(); return pencereIciBasla(); }
   let o = await S.oturum();
   if (o && !S.DENEME && !S.kurtarma() && S.sureDoldu()) { await S.cikis(); o = null; }
   if (!o) return girisEkrani();

@@ -1708,3 +1708,76 @@ td .onay-secim{min-width:170px}td .onay-uyari{white-space:normal;min-width:150px
 .sb-ust input[type=date]{width:auto;flex:0 0 auto}.sb-ust input[type=search],.sb-ust input[type=text]{flex:1 1 140px;min-width:120px;width:auto}
 @media (max-width:1500px){.sb-kap:has(.sb-panel:not(:empty)) .sb-sol{display:none}}
 .belge-video{width:100%;max-height:75vh;background:#000;border-radius:6px}.belge-ses{width:100%;margin:24px 0}.belge-ust a.dugme.kucuk{text-decoration:none}
+
+/* Pencere yöneticisi */
+.pm{--masa:#c9d6da;--cubuk:#173844;position:relative;width:100%;height:100vh;height:100dvh;overflow:hidden;background:var(--masa);color:var(--yazi);box-sizing:border-box}
+[data-tema=koyu] .pm{--masa:#0b1215;--cubuk:#0e2129}
+.pm *,.pm *::before,.pm *::after{box-sizing:border-box}
+.pm button{font:inherit;color:inherit;cursor:pointer}
+.pm button:focus-visible,.pm input:focus-visible{outline:2px solid #e0a63a;outline-offset:1px}
+.pm svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pm.surukleniyor{user-select:none}
+.pm.surukleniyor iframe{pointer-events:none}
+.pm .pm-masa{position:absolute;inset:0 0 46px;overflow:hidden}
+.pm .pm-kisayol{position:absolute;left:14px;top:14px;display:flex;flex-direction:column;gap:6px}
+.pm .pm-kisayol button{width:88px;border:0;background:none;padding:7px 4px;border-radius:8px;font-size:12px;text-align:center;color:var(--yazi)}
+.pm .pm-kisayol button:hover{background:color-mix(in srgb,var(--yuzey) 55%,transparent)}
+.pm .pm-im{display:grid;place-items:center;width:40px;height:40px;margin:0 auto 4px;border-radius:10px;background:var(--ana);color:var(--anayazi)}
+.pm .pm-im svg{width:22px;height:22px}
+.pm .pm-p{position:absolute;display:flex;flex-direction:column;background:var(--yuzey);border:1px solid var(--cizgi);border-radius:9px;overflow:hidden;box-shadow:0 4px 14px #10304022;min-width:280px;min-height:180px}
+.pm .pm-p.on{border-color:var(--ana);box-shadow:0 12px 34px #10304048}
+.pm .pm-p.buyuk{border-radius:0}
+.pm .pm-p.buyuk .pm-tut{display:none}
+.pm .pm-p.pm-gizli{display:none}
+.pm .pm-bas{display:flex;align-items:center;gap:8px;height:34px;padding:0 4px 0 11px;background:var(--zemin);color:var(--soluk);border-bottom:1px solid var(--cizgi);user-select:none;touch-action:none;cursor:grab;flex:none}
+.pm.surukleniyor .pm-bas{cursor:grabbing}
+.pm .pm-p.on .pm-bas{background:var(--ana);color:var(--anayazi);border-bottom-color:transparent}
+.pm .pm-bas b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm .pm-bas button{width:30px;height:26px;border:0;background:none;color:inherit;border-radius:5px;padding:0;display:grid;place-items:center}
+.pm .pm-bas button:hover{background:color-mix(in srgb,currentColor 18%,transparent)}
+.pm .pm-bas .pm-kapat:hover{background:#c0392b;color:#fff}
+.pm .pm-bas svg{width:13px;height:13px}
+.pm .pm-ic{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;background:var(--zemin)}
+.pm .pm-ic>iframe{display:block;flex:1;width:100%;height:100%;border:0;background:var(--zemin)}
+.pm .pm-tut{position:absolute;touch-action:none;z-index:2}
+.pm .pm-tut-sag{top:34px;right:0;bottom:14px;width:7px;cursor:ew-resize}
+.pm .pm-tut-alt{left:0;right:14px;bottom:0;height:7px;cursor:ns-resize}
+.pm .pm-tut-kose{right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize}
+.pm .pm-iz{position:absolute;background:color-mix(in srgb,var(--ana) 22%,transparent);border:2px solid var(--ana);border-radius:9px;display:none;pointer-events:none}
+.pm .pm-cubuk{position:absolute;inset:auto 0 0;height:46px;background:var(--cubuk);color:#fff;display:flex;align-items:center;gap:6px;padding:0 8px;z-index:9999}
+.pm .pm-cubuk button{border:0;background:none;color:inherit;height:34px;padding:0 12px;border-radius:7px;white-space:nowrap}
+.pm .pm-cubuk button:hover{background:#ffffff1f}
+.pm .pm-cubuk .pm-menu-btn{background:#ffffff26;font-weight:600}
+.pm .pm-sirket{font-weight:600;font-size:13px;white-space:nowrap;padding:0 6px;opacity:.9;flex:none}
+.pm .pm-acik{display:flex;gap:4px;flex:1;min-width:0;overflow:auto}
+.pm .pm-acik button{background:#ffffff12;max-width:170px;min-width:84px;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.pm .pm-acik button.on{background:#ffffff33;box-shadow:inset 0 -3px #e0a63a}
+.pm .pm-acik button.kucuk{opacity:.65}
+.pm .pm-sag{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--cizgi);padding:9px 12px;margin:2px -12px -12px;position:sticky;bottom:-12px;background:var(--yuzey)}
+.pm .pm-saat{font-variant-numeric:tabular-nums;font-size:12.5px;padding:0 6px;flex:none}
+.pm .pm-menu{position:absolute;left:8px;bottom:54px;width:min(880px,calc(100% - 16px));max-height:calc(100% - 70px);overflow:auto;background:var(--yuzey);color:var(--yazi);border:1px solid var(--cizgi);border-radius:11px;box-shadow:0 14px 40px #10304055;padding:12px;z-index:10000;display:none}
+.pm .pm-menu.ac{display:block}
+.pm .pm-menu input{width:100%;padding:8px 10px;border:1px solid var(--cizgi);border-radius:7px;background:var(--zemin);color:var(--yazi);font:inherit;margin-bottom:8px}
+.pm .pm-gr{columns:4;column-gap:12px;font-size:13.5px}
+.pm .pm-gr div{break-inside:avoid;margin-bottom:10px}
+.pm .pm-gr h4{margin:0 0 3px;font-size:12px;color:var(--soluk)}
+.pm .pm-gr button{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;padding:4px 7px;border-radius:5px}
+.pm .pm-gr button:hover{background:var(--zemin)}
+@media (max-width:860px){
+  .pm .pm-p:not(.pm-gizli){inset:0!important;width:auto!important;height:auto!important;min-width:0;min-height:0;border-radius:0;border:0}
+  .pm .pm-tut,.pm .pm-kisayol,.pm .pm-genis{display:none!important}
+  .pm .pm-gr{columns:2}
+}
+@media (max-width:600px){
+  .pm .pm-sirket{display:none}
+}
+/* Belge penceresi kendi perdesi olmadan gövdeyi doldurur */
+.pm .pm-belge{flex:1;min-height:0;display:flex}.pm .pm-belge .belge-perde{position:static;flex:1;min-width:0;padding:0;background:none}.pm .pm-belge .belge-pencere{width:100%;border-radius:0;box-shadow:none}
+.pm .pm-belge .belge-ad{visibility:hidden;max-height:20px;overflow:hidden}.pm .pm-belge .belge-ust>button[aria-label=Kapat]{display:none}
+.pm .pm-sag .ust-arac{margin:0 auto 0 0}
+/* Pencerenin içindeki sayfa: menüsüz, üst çubuksuz */
+html[data-pencere] .duzen{min-height:0}html[data-pencere] main{max-width:none;padding:12px 14px}html[data-pencere] body{font-size:14px}
+html[data-pencere] .pk{height:100vh}html[data-pencere] main:has(> .pk){padding:0}
+html[data-pencere] .sb-kap{height:calc(100vh - 24px)}
+.pencere-serit{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--sbg);color:var(--sari);padding:7px 12px;border-radius:7px;margin-bottom:10px}
+@media print{.pencere-serit{display:none}}

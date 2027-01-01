@@ -72,6 +72,13 @@ Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkı�
 ## Ödeme listesi
 `js/odeme-listesi.js` (saf): `dagit`, `listeDurumu`. Listeler `ayarlar` içinde `odeme_listeleri` (en yeni başta, 52 liste). Ödeme kaydı üretmez; ödenen, cari hareketlerinden okunur.
 
+## Pencereli görünüm
+Görünüm seçimindeki üçüncü seçenek (`Gorunum.duzen = 'pencereli'`), yalnız 860px'ten geniş ekranda. Dıştaki sayfa masaüstüdür (`PENCERELI`), her pencere sitenin kendisini açan bir `iframe`'dir (`KABUK`); böylece her pencerenin seçimi ve formu ayrıdır, sayfalar değişmeden çalışır.
+- `js/pencere.js`: pencere yöneticisi (yer, boyut, menü, alt çubuk); siteyi bilmez. `js/pencere-bag.js`: ortak veri ve bağ. Bağlama `js/ui.js`'te `kabukCiz`, `pencereIciKur`.
+- Veri bir kez okunur, pencerelere kopyası verilir. Bir pencere kaydedince (`yukle`) yeni veri öbürlerine gider; yarım yazı olan pencere kendiliğinden yenilenmez, şerit gösterir. Kayıt yapan yeni kod `yukle`/`yenile` çağırmazsa öbür pencereler eski kalır.
+- Belgeler masaüstünün kendi penceresinde açılır. Panelden ve sohbetteki "Hareket yap"tan açılan sayfa ayrı penceredir; diğer geçişler aynı pencerede kalır.
+- Düzen şirket başına `localStorage`'da durur (en çok 12 pencere). Oturum denetimi yalnız dış sayfadadır.
+
 ## Oturum (034)
 `js/oturum.js` (saf): süre ayarı, son hareket ve anahtarın yeri. Anahtar varsayılan olarak `sessionStorage`'da, kullanıcı "açık kalsın" derse `localStorage`'da durur; ikisinin ayarı cihaza özeldir. Çıkış yalnız o cihazı kapatır (`scope: 'local'`). `js/oturum-ui.js` açık oturumları `oturumlarim()` ile gösterir, `oturum_kapat` ve `diger_oturumlari_kapat` siler. Sonlandırılan cihaz iki dakikada bir yaptığı denetimle giriş ekranına döner; elindeki erişim anahtarı Supabase'in süresi dolana kadar (en çok bir saat) geçerli kalır.
 
