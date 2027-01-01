@@ -6,6 +6,16 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Hareketler tablosu: bütün cari hareketleri tek Excel gibi sayfada
+**İstek:** Muhasebe girişi alışılan Excel düzeninde olsun; ödeme, cari ve tarih seçilince tutarlar hesaplansın, resmi ve gayri resmi ayrılsın. Önce uydurma veriyle örnek gösterildi, onaydan sonra siteye yeni sayfa olarak eklendi.
+**Yapılanlar:** Menüde Panel'in altında "Hareketler tablosu". Bütün şantiye ve yılların cari hareketleri tek tabloda: her sütunda süzme ve sıralama, genel arama, yıl, hazır görünümler (Hepsi, Eksikler, Gayri resmi, Ödemeler) ve adıyla saklanan görünümler. Hücreye yazılır, en alttaki boş satırdan eklenir, Excel'den yapıştırılır, seçilen satırlar topluca doldurulur veya silinir; Ctrl+Z geri alır. Altta görünen satırların toplamı: iş, ödenen, kalan, resmi, gayri resmi, slip, asgari, belirtilmemiş. Görünen satırlar Excel'e iner. Telefonda kart listesi ve kısa form.
+**Kurallar:** Resmi / gayri resmi boşsa tahmin edilmez, "Eksikler"de sayılır. Kalan borç yalnız şantiye ve cari süzülünce görünür. Başka sayfadan gelen satırlar kilitlidir; faturadan gelen satırın tutarı, kapalı ayın tarih, şantiye, cari, tür ve tutarı değişmez. Listede olmayan cari ve aynı görünen kayıt sorulmadan eklenmez. Kategori kendiliğinden dolmaz, toplu doldurmada yoktur (yazılan kategori Ortak gidere girer). Kayıt yazılamazsa liste kayıtlı hâline döner ve hata görünür.
+**Kim yazdı:** Claude.
+**Dosyalar:** `js/hareket-tablo.js`, `js/hareket-tablo-ui.js`, `css/hareket-tablo.css`, `js/ui.js` (menü, sayfa, bağlam), `index.html`, `tests/hareket-tablo.test.mjs`, belgeler. Yeni göç yok.
+**Doğrulama:** `npm test` 531/531. Ekran kodu 1.500 uydurma satır ve sahte veritabanıyla Node'daki DOM taklidinde denendi: 1440 pikselde 47, 390 pikselde 11 kontrol (yazma, geri alma, kilit, kapalı ay, yapıştırma, kayıt hatası, başka yerde değişen satır, Excel). Sitenin tamamı deneme modunda aynı taklitle açıldı: menüden sayfaya giriş, yazma, geri alma, ekleme ve Panel'e dönüş çalışıyor. **Tarayıcıda gözle bakılmadı.**
+**Canlı:** kullanıcının onayıyla yayınlandı (PR 62); göç yok.
+**Açık işler:** tarayıcıda açık / koyu, 1280 ve 390 pikselde görünüş; gerçek kayıtla deneme; Safari ve iPhone.
+
 ## 2027-01-01 · Sohbetler iPhone düzeninde (037)
 **İstek:** Sohbetler iOS'taki WhatsApp uygulamasının arayüzü ve işlevleriyle çalışsın.
 **Yapılanlar:** Liste: büyük başlık, bütün mesajlarda arama, Tümü / Okunmamış / Favoriler / Gruplar, arşiv, sabitleme, okunmamış sayısı; altta Sohbetler, Aramalar, Yıldızlı. Basılı tutunca (bilgisayarda sağ tık) menü, yana kaydırınca arşiv, okunmadı, yanıt. Sohbet: kuyruklu balon, tarih, yanıt, yıldız, kopyala, ilet; sesli mesaj sayfada çalar (1, 1,5, 2 kat), fotoğraf tam ekran açılır ve kaydırılır. Kişi bilgisi: telefonla ara, WhatsApp'ta aç, medya / bağlantı / belge galerisi, yıldızlılar, dışa aktarma. Yazı kutusu mesajı WhatsApp'ta hazır açar. Muhasebe düğmeleri (Hareket yap, İşlendi, Gerek yok) yerinde, menüde de var.

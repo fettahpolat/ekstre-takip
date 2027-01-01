@@ -43,6 +43,12 @@ Kullanıcı hücreye yazar ─► izgara.js (klavye, yapıştırma, odak)
 - Satır sırası: varsayılan tarih/ay; elle sıralanırsa `ayarlar` tablosunda `defter_sira:<cari>:<şantiye>:<bölüm>` listesi (`elleSirala`, `siraTasi`). Kayıtlara sıra sütunu eklenmez.
 - Excel'den yapıştırma `yapistirCoz`: başlık satırı varsa sütun adına göre eşler (eş anlamlılar `BASLIK` tablosunda).
 
+## Hareketler tablosu akışı
+- `js/hareket-tablo.js` saf kurallardır (sütunlar, kilit, süzme, toplam, yapıştırma, ters işlem); hücre okuma ve kilit nedeni `js/defter.js`'ten, toplam `js/cari.js`'ten, kapalı ay `js/ay-kapanis.js`'ten gelir. Yeni tablo veya sütun yoktur.
+- `js/hareket-tablo-ui.js` yazmayı önce ekranda gösterir, sonra sırayla `store.js`'e verir. Yazma ve geri alma aynı fonksiyondan (`tersi`) çıkar: yalnız değişen sütunlar yazılır, aynı değişiklik tek istekte toplanır, satır bu arada başka yerde değiştiyse dokunulmaz.
+- Yazma hatasında geri alma listesi boşalır, veri yeniden okunur. Pencereli görünümde yazma bitince veri bir kez okunur ki öbür pencereler de görsün.
+- Saklanan görünümler `ayarlar` tablosunda `hareket_gorunumleri` anahtarındadır.
+
 ## Şantiye çalışma alanı (018)
 - `sayfa = ['santiye', id, sekme]` iken `ciz()` → `kilitUygula()` `kilit` değişkenini o şantiyeye kurar ve sayfa durumlarındaki `santiyeId`'leri eşitler. Sekme düzeni `js/santiye-isler.js` `SEKMELER`'dedir; anahtarlar `SAYFA` ile aynıdır.
 - `git('bordro')` şantiye içindeyken o şantiyenin sekmesine gider; `menudenGit('bordro')` şantiyeden çıkıp toplu görünümü açar.

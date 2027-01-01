@@ -1,0 +1,178 @@
+/* Hareketler tablosu (js/hareket-tablo-ui.js). Bütün kurallar .ht altındadır; renkler css/style.css değişkenleridir. */
+main:has(> .ht){max-width:none;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:12px 16px 0}
+main .ht{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;position:relative}
+@media (max-width:860px){main:has(> .ht){height:calc(100vh - 49px);height:calc(100dvh - 49px)}}
+@media screen and (min-width:861px){html[data-duzen=masaustu] main:has(> .ht){height:100%;padding:12px 16px 0}}
+html[data-pencere] main:has(> .ht){height:100vh;padding:10px 12px 0}
+main .ht *{min-width:0}
+main .ht [hidden]{display:none!important}
+main .ht button,main .ht input,main .ht select{font:inherit;color:inherit}
+main .ht button{padding:7px 13px;border-radius:7px;border:1px solid var(--cizgi);background:var(--yuzey);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+main .ht button:hover{border-color:var(--ana)}
+main .ht button:disabled{opacity:.45;cursor:default;border-color:var(--cizgi)}
+main .ht button.ana{background:var(--ana);color:var(--anayazi);border-color:var(--ana)}
+main .ht button.tehlike{color:var(--kirmizi)}
+main .ht button.duz{border-color:transparent;background:none}
+main .ht button.duz:hover{background:var(--zemin)}
+main .ht button.ince{padding:3px 8px;font-size:13px}
+main .ht input,main .ht select{padding:7px 9px;border:1px solid var(--cizgi);border-radius:7px;background:var(--yuzey);width:100%;min-width:0}
+main .ht input[type=checkbox]{width:17px;height:17px;margin:0;padding:0;accent-color:var(--ana);flex:none}
+main .ht label{flex-direction:row;color:inherit;font-size:inherit}
+main .ht :focus-visible{outline:2px solid var(--ana);outline-offset:1px}
+main .ht svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main .ht .durum{font-size:13px;color:var(--soluk)}
+main .ht .durum.hatali{color:var(--kirmizi);background:var(--kbg);border-radius:7px;padding:3px 9px}
+main .ht .form-hata{color:var(--kirmizi)}
+main .ht .dizi{display:grid;gap:10px}
+main .ht .panel summary{padding:6px 0;margin:0}
+main .ht .panel .sutun{justify-content:space-between;white-space:normal;text-align:left}
+main .ht .panel .geri{justify-content:flex-start}
+main .ht .baslik{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+main .ht h1{font-size:21px;line-height:1.2;margin:0}
+main .ht .bosluk{flex:1}
+main .ht .ara{flex:0 1 270px}
+main .ht #ht-yil{width:auto}
+main .ht #ht-gorunumler{display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none;padding:2px}
+main .ht #ht-gorunumler button{flex:none;padding:5px 12px;border-radius:99px;font-size:14px}
+main .ht #ht-gorunumler button[aria-pressed=true]{background:var(--ana);color:var(--anayazi);border-color:var(--ana)}
+main .ht #ht-gorunumler .sil{padding:5px 8px;margin-left:-4px}
+main .ht #ht-gorunumler form{display:flex;gap:6px;flex:none}
+main .ht #ht-gorunumler form input{width:190px;padding:4px 10px;border-radius:99px;font-size:14px}
+main .ht #ht-cipler{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:14px}
+main .ht #ht-cipler:empty{display:none}
+main .ht .cip{padding:3px 6px 3px 10px;font-size:13px;border-radius:7px;background:color-mix(in srgb,var(--ana) 10%,var(--yuzey));border-color:transparent;max-width:100%}
+main .ht .cip span{overflow:hidden;text-overflow:ellipsis}
+main .ht .haber{background:var(--sbg);color:var(--sari);border-radius:7px;padding:3px 4px 3px 10px;font-size:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+main .ht .haber button{padding:2px 9px;font-size:13px}
+/* Tablo */
+main .ht #ht-kap{flex:1;min-height:160px;overflow:auto;background:var(--yuzey);border:1px solid var(--cizgi);border-radius:10px 10px 0 0;position:relative;font-size:13.5px;outline-offset:-2px;overscroll-behavior:contain}
+main .ht #ht-kap:focus{outline:none}
+main .ht #ht-ic{position:relative;display:flex;flex-direction:column;min-height:100%}
+main .ht .sr{display:grid;grid-template-columns:var(--sut);height:34px;background:var(--yuzey)}
+main .ht .sr>div{border-right:1px solid var(--cizgi);border-bottom:1px solid var(--cizgi);padding:0 8px;line-height:33px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:inherit;cursor:cell}
+main .ht .sr>.no{cursor:default;color:var(--soluk);font-size:13px;text-align:center;padding:0 4px;display:flex;align-items:center;justify-content:center;gap:4px}
+main .ht .sr>.no svg{width:13px;height:13px}
+main .ht .sr>.p{text-align:right;font-variant-numeric:tabular-nums}
+main .ht .bas{position:sticky;top:0;z-index:2;height:38px;flex:none}
+main .ht .bas>div{padding:0;cursor:default;color:var(--soluk);font-size:13px;font-weight:600;line-height:1.2;display:flex}
+main .ht .bas button{border:0;border-radius:0;background:none;padding:0 7px 0 8px;width:100%;height:100%;font-weight:600;font-size:13px;color:var(--soluk);justify-content:flex-start;gap:4px}
+main .ht .bas button:hover{background:var(--zemin);color:var(--yazi)}
+main .ht .bas button span{overflow:hidden;text-overflow:ellipsis;flex:1;text-align:left}
+main .ht .bas .p button span{text-align:right}
+main .ht .bas button svg{width:13px;height:13px;opacity:.55}
+main .ht .bas button.acik{background:var(--ana);color:var(--anayazi)}
+main .ht .bas button.acik svg{opacity:1}
+main .ht .bas .no{justify-content:center;align-items:center}
+main .ht #ht-govde{position:relative;flex:1 0 auto}
+main .ht #ht-govde .sr{position:absolute;left:0;right:0}
+main .ht .sr.kilit>div{color:var(--soluk)}
+main .ht .sr>div.kh{color:var(--soluk);cursor:not-allowed}
+main .ht .sr.secili{background:color-mix(in srgb,var(--ana) 11%,var(--yuzey))}
+main .ht .sr.yeniden{animation:ht-parla 2.2s ease-out}
+@keyframes ht-parla{0%,40%{background:var(--ybg)}}
+main .ht .sr .bos{color:var(--sari);opacity:.9}
+main .ht .sr>div.aktif{box-shadow:inset 0 0 0 2px var(--ana);background:color-mix(in srgb,var(--ana) 9%,var(--yuzey))}
+main .ht .sr>div.duzende{padding:0;overflow:visible;box-shadow:inset 0 0 0 2px var(--ana)}
+main .ht .sr>div.duzende.hatali{box-shadow:inset 0 0 0 2px var(--kirmizi)}
+main .ht .hucre{border:0;border-radius:0;padding:0 8px;height:32px;margin:1px 2px;width:calc(100% - 4px);background:var(--yuzey);outline:none;display:block}
+main .ht .p .hucre{text-align:right}
+main .ht .don{position:sticky;z-index:1}
+main .ht .bas .don{z-index:6}
+main .ht .son-don{box-shadow:1px 0 0 var(--cizgi)}
+main .ht #ht-yeni{position:sticky;bottom:0;z-index:2;flex:none;background:color-mix(in srgb,var(--ana) 7%,var(--yuzey));border-top:2px solid var(--ana);height:38px}
+main .ht #ht-yeni>div{line-height:36px;border-bottom:0}
+main .ht #ht-yeni .no{color:var(--ana)}
+main .ht #ht-yeni .ipucu{color:var(--soluk)}
+main .ht #ht-yeni .hazir{font-style:italic;color:var(--soluk)}
+main .ht #ht-yeni .no button{border:0;background:none;padding:4px;color:var(--ana)}
+main .ht .yok{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--soluk);padding:20px;text-align:center}
+/* Alt toplam ve toplu işlem */
+main .ht #ht-alt{background:var(--yuzey);border:1px solid var(--cizgi);border-top:0;margin:-10px 0 0;padding:8px 14px 10px;display:flex;flex-wrap:wrap;gap:6px 26px;align-items:flex-end}
+main .ht .olcu{display:grid;font-size:13px;color:var(--soluk);line-height:1.3}
+main .ht .olcu b{font-size:16px;color:var(--yazi);font-variant-numeric:tabular-nums}
+main .ht .olcu.vurgu b{color:var(--sari)}
+main .ht .ayir{width:1px;align-self:stretch;background:var(--cizgi)}
+main .ht #ht-gorunumler,main .ht #ht-toplu{min-height:42px}
+main .ht #ht-toplu{display:flex;gap:6px 8px;flex-wrap:wrap;align-items:center;background:var(--ana);color:var(--anayazi);border-radius:10px;padding:4px 12px;font-size:14px}
+main .ht #ht-toplu select,main .ht #ht-toplu input[type=text]{width:auto;max-width:190px;color:var(--yazi);padding:5px 8px}
+main .ht #ht-toplu label{display:flex;align-items:center;gap:7px}
+main .ht #ht-toplu button{color:var(--yazi);padding:5px 12px}
+main .ht #ht-toplu button.duz{color:inherit}
+main .ht #ht-toplu button.duz:hover{background:rgba(127,127,127,.25)}
+main .ht #ht-toplu button.tehlike{color:var(--kirmizi)}
+/* Açılır pencereler. Tablonun içindeki katmanlar 3'ün altında kalır: telefonda açılan sol menü (z-index 3-4) üstte görünsün */
+main .ht .acilir{position:fixed;z-index:40;background:var(--yuzey);border:1px solid var(--cizgi);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22);width:290px;max-height:min(480px,80vh);display:flex;flex-direction:column;overflow:hidden;font-size:14px}
+main .ht .acilir .ic{padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+main .ht .acilir h2,main .ht .panel h2{font-size:15px;margin:0}
+main .ht .ikili{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+main .ht .ikili button,main .ht .uclu button{padding:6px 4px;font-size:13px}
+main .ht .uclu{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+main .ht button.secik{background:var(--ana);color:var(--anayazi);border-color:var(--ana)}
+main .ht .liste{overflow:auto;max-height:230px;margin:0 -4px}
+main .ht .liste label{display:flex;align-items:center;gap:9px;padding:6px;border-radius:6px;cursor:pointer}
+main .ht .liste label:hover{background:var(--zemin)}
+main .ht .liste label span:nth-child(2){flex:1;overflow-wrap:anywhere}
+main .ht .liste label span:last-child{color:var(--soluk);font-size:13px}
+main .ht .acilir label.alan,main .ht .panel label.alan{display:grid;gap:3px;font-size:13px;color:var(--soluk)}
+main .ht .acilir label.alan input,main .ht .panel label.alan input,main .ht .panel label.alan select{color:var(--yazi);font-size:15px}
+main .ht #ht-oneri{width:auto;min-width:190px;max-width:320px;max-height:270px;overflow:auto;display:block;padding:4px}
+main .ht #ht-oneri div{padding:6px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main .ht #ht-oneri div.ust,main .ht #ht-oneri div:hover{background:color-mix(in srgb,var(--ana) 14%,var(--yuzey))}
+main .ht #ht-hata{width:auto;max-width:320px;padding:8px 11px;color:var(--kirmizi);background:var(--kbg);border-color:var(--kirmizi);display:block}
+main .ht #ht-bildirim{position:fixed;left:50%;bottom:calc(var(--alth,60px) + 52px);transform:translateX(-50%);z-index:60;background:#26343b;color:#fff;border-radius:9px;padding:10px 14px;display:flex;gap:14px;align-items:center;box-shadow:0 6px 22px rgba(0,0,0,.3);max-width:calc(100vw - 32px);width:max-content;font-size:14px}
+main .ht #ht-bildirim button{background:none;border:0;color:#9fdcf0;padding:2px 4px;font-weight:600}
+main .ht .ortu{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:39;display:flex;align-items:center;justify-content:center;padding:16px}
+main .ht .panel{background:var(--yuzey);border-radius:12px;width:min(520px,100%);max-height:100%;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+main .ht .panel .ust{display:flex;align-items:center;gap:8px}
+main .ht .panel .ust h2{flex:1;font-size:18px}
+main .ht .panel ol{margin:0;padding-left:20px;display:grid;gap:9px}
+main .ht .panel p{margin:0}
+main .ht kbd{border:1px solid var(--cizgi);border-bottom-width:2px;border-radius:5px;padding:0 6px;font:13px system-ui;background:var(--zemin);white-space:nowrap}
+main .ht .tel{display:none}
+/* Telefon: kart listesi */
+@media (max-width:640px){
+  main .ht .mas{display:none!important}
+  main .ht .tel{display:inline-flex}
+  main .ht input:not([type=checkbox]),main .ht select{font-size:16px;min-height:44px}
+  main .ht input[type=checkbox]{width:20px;height:20px}
+  main .ht input[type=date]{-webkit-appearance:none;appearance:none}
+  main .ht .baslik button,main .ht .telarac button{min-height:44px}
+  main .ht .ara{flex:1 1 100%;order:5}
+  main .ht #ht-gorunumler button{min-height:38px}
+  main .ht .telarac{display:flex;gap:8px}
+  main .ht .telarac button{flex:1;padding:7px 6px}
+  main .ht #ht-kap{border-radius:10px 10px 0 0;background:none;border:0;font-size:15px}
+  main .ht #ht-kartlar{display:grid;gap:8px;padding-bottom:84px}
+  main .ht .kart{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 10px;text-align:left;white-space:normal;padding:11px 13px;border-radius:10px;width:100%;align-items:baseline;justify-content:initial}
+  main .ht .kart b{overflow-wrap:anywhere}
+  main .ht .kart .t{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  main .ht .kart .a{font-size:13px;color:var(--soluk);grid-column:1/-1;overflow-wrap:anywhere}
+  main .ht .kart .r{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
+  main .ht .kart.isaretli{border-color:var(--ana);background:color-mix(in srgb,var(--ana) 11%,var(--yuzey))}
+  main .ht .ay{font-weight:600;padding:8px 2px 0;font-size:14px}
+  main .ht #ht-alt{margin:0 -12px;border-width:1px 0 0;padding:8px 14px 12px;gap:4px 10px;display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between}
+  main .ht #ht-alt .ayir{display:none}
+  main .ht #ht-alt .olcu b{font-size:14px}
+  main .ht #ht-arti{position:fixed;right:16px;bottom:calc(var(--alth,70px) + 14px);width:58px;height:58px;border-radius:50%;z-index:2;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+  main .ht #ht-arti svg{width:26px;height:26px}
+  main .ht .ortu{align-items:flex-end;padding:0}
+  main .ht .panel{border-radius:16px 16px 0 0;max-height:92%;padding:16px 16px 22px}
+  main .ht .panel button{min-height:44px}
+  main .ht .acilir.tabaka{position:static;width:100%;max-height:none;border:0;box-shadow:none;border-radius:0}
+  main .ht .acilir.tabaka .ic{padding:0}
+  main .ht .acilir.tabaka .liste{max-height:44vh}
+  main .ht .acilir.tabaka .liste label{padding:10px 6px}
+  main .ht #ht-toplu{margin:0 -12px;border-radius:0}
+  main .ht #ht-toplu select,main .ht #ht-toplu input[type=text]{flex:1 1 40%;max-width:none}
+  main .ht #ht-toplu button{min-height:44px}
+  main .ht #ht-bildirim{bottom:calc(var(--alth,70px) + 84px)}
+}
+main .ht .etk{font-size:13px;border-radius:99px;padding:1px 9px;border:1px solid var(--cizgi);display:inline-flex;gap:5px;align-items:center}
+main .ht .etk svg{width:12px;height:12px}
+main .ht .etk.bos{background:var(--sbg);color:var(--sari);border-color:transparent}
+@media (prefers-reduced-motion:reduce){
+  main .ht *{animation:none!important;transition:none!important}
+}
+main .ht .yok.duran{position:static;min-height:200px}
+@media (max-width:640px){main:has(> .ht){padding:10px 12px 0}main .ht{gap:8px}}
+@media print{main:has(> .ht),main .ht{height:auto;display:block}}
