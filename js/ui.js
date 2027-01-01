@@ -3798,7 +3798,8 @@ async function donemEkrani() {
       const v = { sirket: secili?.id || null, yil: Number(secYil.value) };
       depoYaz(sessionStorage, v); depoYaz(localStorage, v);
       if (veri) { location.reload(); return; }   // açık ekrandaki seçimler ve yarım formlar öbür şirkete taşınmasın
-      await donemAc(v);
+      window.Acilis?.basla('veri'); let acildi = false;
+      try { await donemAc(v); acildi = true; } finally { window.Acilis?.bitir(acildi && 'veri'); }
     };
     doldur(kap, el('form', { onsubmit: e => { e.preventDefault(); calistir(ac); } }, el('label', {}, 'Şirket', sirketSecim), el('label', {}, 'Dönem', secYil),
       el('p', { class: 'soluk' }, 'Seçtiğiniz yılın kayıtları açılır. Önceki yıllardan kalan borç, cari defterinin ilk satırında "devir" olarak gelir.'),
@@ -3842,4 +3843,4 @@ async function basla() {
   const v = depoOku(sessionStorage);
   if (!v || !await donemAc(v)) await donemEkrani();
 }
-basla().catch(e => (document.getElementById('kok').textContent = 'Başlatılamadı: ' + e.message));
+basla().then(() => window.Acilis?.bitir(veri ? 'hepsi' : 'giris'), e => { window.Acilis?.bitir(); document.getElementById('kok').textContent = 'Başlatılamadı: ' + e.message; });

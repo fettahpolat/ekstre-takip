@@ -82,6 +82,23 @@ const SON_NOKTALAMA = new Set([
   '~',
 ]);
 
+/** Yazılan numarayı tek biçime çevirir: + ve ülke kodu. Başında kod yoksa Türkiye sayılır. Numara değilse null. */
+export function telefonDuzelt(metin) {
+  const ham = String(metin ?? '').trim();
+  if (!ham || /[^\d\s().+/-]/.test(ham)) return null;
+  let n = ham.replace(/\D/g, '');
+  if (ham.startsWith('+')) { /* ülke kodu yazılmış */ } else if (n.startsWith('00')) n = n.slice(2);
+  else if (/^0[1-9]\d{9}$/.test(n)) n = `90${n.slice(1)}`;
+  else if (/^[2-5]\d{9}$/.test(n)) n = `90${n}`;
+  else if (!/^90\d{10}$/.test(n)) return null;
+  return /^[1-9]\d{7,14}$/.test(n) ? `+${n}` : null;
+}
+
+/** Okunur yazılış: Türkiye numarası 3-3-2-2 ayrılır, öteki ülkeler olduğu gibi kalır. */
+export function telefonYaz(telefon) {
+  return String(telefon || '').replace(/^\+90(\d{3})(\d{3})(\d{2})(\d{2})$/, '+90 $1 $2 $3 $4');
+}
+
 function zamanMs(iso) {
   if (typeof iso !== 'string') return null;
   const m = ISO_DESEN.exec(iso);
@@ -259,7 +276,7 @@ export function satirlar(p, sohbetId) {
     const ek = m.ek && typeof m.ek === 'object' ? m.ek : null;
     const ekAdi = ek && typeof ek.ad === 'string' && ek.ad ? ek.ad : null;
 
-    const tutar = tekTutar(tutarBul(metin || ''));
+    const tutar = m.tur === 'kisi' ? null : tekTutar(tutarBul(metin || ''));   // kişi kartındaki telefon tutar sanılmasın
 
     const araKaynak = [gonderen, metin, ekAdi].filter(Boolean).join(' ');
     const tepkiler =

@@ -3,7 +3,7 @@
 import { aramaKelimeleri } from './dosya-metin.js';
 import { sadelestir } from './belge.js';
 import { el, tr } from './dom.js';
-import { paketDenetle, paketleriAyir, akis, yazilar, sureYazi, onizleme, turYazi } from './sohbet.js';
+import { paketDenetle, paketleriAyir, akis, yazilar, sureYazi, onizleme, turYazi, telefonDuzelt, telefonYaz } from './sohbet.js';
 
 const SAYFA_ADET = 60;
 const ATLA_YARI = 30;
@@ -33,7 +33,7 @@ const durum = {
   notZaman: null,
   darAcik: false,
   kaydirmaYeri: null,
-  modal: null, // null | { tur: 'paket', ... } | { tur: 'kaldir', ... }
+  modal: null, // null | { tur: 'paket', ... } | { tur: 'kaldir', ... } | { tur: 'telefon', ... }
 };
 
 const ui = {
@@ -667,6 +667,40 @@ function kaldirModalAc(sohbet) {
   modalCiz();
 }
 
+function telefonModalAc(sohbet) {
+  durum.modal = { tur: 'telefon', sohbet, girilen: telefonYaz(sohbet.telefon), hata: '', suruyor: false };
+  modalCiz();
+  ui.modalKap?.querySelector('input')?.focus();
+}
+
+function telefonKaydet() {
+  const m = durum.modal;
+  if (!m || m.tur !== 'telefon' || m.suruyor) return;
+  const telefon = telefonDuzelt(m.girilen);
+  if (m.girilen.trim() && !telefon) {
+    m.hata = 'Bu bir telefon numarası değil. Örnek: 05xx xxx xx xx; yurt dışı numarası + ile başlar.';
+    modalCiz();
+    return;
+  }
+  m.hata = '';
+  m.suruyor = true;
+  modalCiz();
+  ui.ctx.calistir(async () => {
+    try {
+      await ui.ctx.S.sohbetTelefonYaz(m.sohbet.id, telefon);
+      const s = (durum.sohbetler || []).find(x => x.id === m.sohbet.id);
+      if (s) s.telefon = telefon;
+      durum.modal = null;
+      solCiz();
+      ustCiz();
+      notGoster(telefon ? 'Telefon numarası kaydedildi.' : 'Telefon numarası silindi.');
+    } finally {
+      m.suruyor = false;
+      modalCiz();
+    }
+  });
+}
+
 function modalKapat() {
   if (durum.modal?.suruyor) return;
   durum.modal = null;
@@ -982,6 +1016,7 @@ function solCiz() {
           ),
           el('span', { class: 'sb-sohbet-zaman' }, sonZamanYazi(s.son_zaman, ui.ctx?.bugun)),
         ),
+        s.telefon ? el('span', { class: 'sb-sohbet-tel' }, telefonYaz(s.telefon)) : null,
         el('span', { class: 'sb-sohbet-alt' },
           el('span', { class: 'sb-sohbet-onizleme' }, s.son_metin || '—'),
           el('span', { class: 'sb-sohbet-adet' }, `${s.adet ?? 0}`),
@@ -1090,6 +1125,8 @@ function ustCiz() {
         el('div', { class: 'sb-ust-baslik' }, s.ad || 'Sohbet'),
         el('div', { class: 'sb-ust-alt' },
           `${s.adet ?? 0} mesaj${s.tur === 'grup' ? ' · Grup' : ''}`,
+          s.telefon ? el('a', { class: 'sb-tel', href: `tel:${s.telefon}` }, telefonYaz(s.telefon)) : null,
+          s.tur === 'grup' ? null : el('button', { type: 'button', class: 'sb-tel-btn', onclick: () => telefonModalAc(s) }, s.telefon ? 'Değiştir' : 'Telefon ekle'),
         ),
       ),
     ),
@@ -1659,7 +1696,7 @@ function modalCiz() {
   }
 
   ui.modalKap.classList.add('sb-modal-acik');
-  const ic = m.tur === 'paket' ? paketModalIcerik(m) : kaldirModalIcerik(m);
+  const ic = { paket: paketModalIcerik, kaldir: kaldirModalIcerik, telefon: telefonModalIcerik }[m.tur](m);
 
   koy(ui.modalKap, 
     el('div', {
@@ -1857,6 +1894,26 @@ function kaldirModalIcerik(m) {
         onclick: modalKapat,
       }, 'Vazgeç'),
       onayBtn,
+    ),
+  );
+}
+
+function telefonModalIcerik(m) {
+  return el('form', { class: 'sb-modal-govde', onsubmit: (e) => { e.preventDefault(); telefonKaydet(); } },
+    el('div', { class: 'sb-modal-ust' },
+      el('h3', { class: 'sb-modal-baslik' }, 'Telefon numarası'),
+      el('button', { type: 'button', class: 'sb-btn sb-kapat-btn', 'aria-label': 'Kapat', disabled: m.suruyor, onclick: modalKapat }, '✕'),
+    ),
+    m.hata ? uyariYap('sb-uyari-hata', m.hata) : null,
+    el('label', { class: 'sb-onay-etiket' }, m.sohbet.ad || 'Sohbet',
+      el('input', {
+        type: 'tel', class: 'sb-onay-girdi', autocomplete: 'off', value: m.girilen, placeholder: '05xx xxx xx xx', disabled: m.suruyor,
+        oninput: (e) => { m.girilen = e.target.value; },
+      }),
+    ),
+    el('div', { class: 'sb-modal-alt' },
+      el('button', { type: 'button', class: 'sb-btn', disabled: m.suruyor, onclick: modalKapat }, 'Vazgeç'),
+      el('button', { type: 'submit', class: 'sb-btn sb-birincil', disabled: m.suruyor }, m.suruyor ? 'Kaydediliyor…' : 'Kaydet'),
     ),
   );
 }
