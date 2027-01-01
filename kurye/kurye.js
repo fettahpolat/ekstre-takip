@@ -12,6 +12,8 @@ const KLASOR = 'Muhasebe Dosyaları';
 const ID_BICIM = /^[\w-]{10,100}$/;
 const OZET_BICIM = /^[0-9a-f]{64}$/;
 const TUR_BICIM = /^[\w.+-]+\/[\w.+-]+$/;
+/* WhatsApp sesi 'audio/ogg; codecs=opus' gelir; noktalı virgülden sonrası atılır. */
+const turSade = t => (String(t || '').split(';')[0].toLowerCase().trim() || 'application/octet-stream').slice(0, 120);
 /* Tarayıcıda açılabilen türler; kalanı hep indirilir (HTML ve SVG bilerek yok) */
 const ICERDE = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm)|audio\/(mpeg|mp4|webm|ogg|wav)|application\/pdf)$/;
 const DRIVE = 'https://www.googleapis.com/drive/v3/';
@@ -252,7 +254,7 @@ async function ac(env, istek, u) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !ID_BICIM.test(x.id)) {
       throw new Hata(400, 'Dosya kimliği geçersiz.');
     }
-    const turHam = String(x.tur || 'application/octet-stream').toLowerCase().trim().slice(0, 120);
+    const turHam = turSade(x.tur);
     return { id: x.id, a: adTemizle(x.ad), t: TUR_BICIM.test(turHam) ? turHam : 'application/octet-stream' };
   });
   const adresler = await Promise.all(ogeler.map(async x => ({
@@ -310,7 +312,7 @@ async function yuklemeBasla(env, istek) {
   }
   const ozet = typeof g.ozet === 'string' ? g.ozet : '';
   if (!OZET_BICIM.test(ozet)) throw new Hata(400, 'Dosya özeti geçersiz.');
-  const tur = String(g.tur || 'application/octet-stream').toLowerCase().trim().slice(0, 120);
+  const tur = turSade(g.tur);
   if (!TUR_BICIM.test(tur)) throw new Hata(400, 'Dosya türü okunamadı.');
   const parcalar = klasorTemizle(g.klasor);
   const ad = adTemizle(g.ad);

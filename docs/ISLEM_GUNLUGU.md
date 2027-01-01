@@ -6,6 +6,14 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Kurye: WhatsApp sesleri yüklenmiyordu
+**İstek:** "Klasörden yükle" 23 ses dosyasında "Dosya türü okunamadı." verdi.
+**Yapılanlar:** WhatsApp sesin türünü `audio/ogg; codecs=opus` yazar; kurye noktalı virgüllü türü reddediyordu, açarken de indirmeye zorlayacaktı. `kurye/kurye.js` yükleme ve açmada noktalı virgülden sonrasını atar.
+**Kim yazdı:** Claude (birkaç satırlık düzeltme ve testi).
+**Dosyalar:** `kurye/kurye.js`, `tests/kurye.test.mjs`.
+**Doğrulama:** `npm test`. Denenmedi: gerçek ses dosyasının canlıda açılması, iPhone.
+**Açık işler:** kuryenin yeni sürümünü Cloudflare'e yükleme, sonra "Klasörden yükle"ye yeniden basma.
+
 ## 2027-01-01 · Dosya kuryesi: dosyalar Drive'da durur, açılınca getirilir (033)
 **İstek:** Supabase'in ücretsiz sınırı dolmasın; bütün dosyalar Google Drive'da dursun, kurye anında götürüp getirsin.
 **Yapılanlar:**

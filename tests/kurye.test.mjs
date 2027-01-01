@@ -408,6 +408,21 @@ describe('Muhasebe dosya kuryesi', () => {
     assert.equal(iz.govdeIptal, true);
   });
 
+  it('codecs ekli WhatsApp sesi yüklenir ve sayfada çalınacak türle açılır', async () => {
+    const veri = new TextEncoder().encode('uydurma ses'), ozet = await sha256Hex('uydurma ses');
+    const { env } = ortamKur({ dosyalar: [{ id: 'dosya_ses_0001', name: 'ses.opus', mimeType: 'audio/ogg', data: veri }] });
+    for (const tur of ['audio/ogg; codecs=opus', 'audio/ogg;codecs=opus', 'Audio/OGG ; codecs=opus']) {
+      const r = await kurye.fetch(istekYap('/yukle', { yontem: 'POST', govde: { ad: 'ses.opus', tur, boyut: veri.length, ozet, klasor: ['Sohbet'] } }), env);
+      assert.equal(r.status, 200, tur);
+      const { adresler } = await (await kurye.fetch(istekYap('/ac', { yontem: 'POST', govde: { liste: [{ id: 'dosya_ses_0001', ad: 'ses.opus', tur }] } }), env)).json();
+      const d = await kurye.fetch(new Request(KURYE + new URL(adresler[0].adres).pathname), env);
+      assert.equal(d.headers.get('content-type'), 'audio/ogg');
+      assert.match(d.headers.get('content-disposition'), /^inline;/);
+    }
+    const bozuk = await kurye.fetch(istekYap('/yukle', { yontem: 'POST', govde: { ad: 'x', tur: 'bozuk; a=b', boyut: 1, ozet, klasor: ['Sohbet'] } }), env);
+    assert.equal(bozuk.status, 400);
+  });
+
   it('HTML dosyası attachment, octet-stream ve sandbox CSP ile döner', async () => {
     const icerik = new TextEncoder().encode('<script>alert(1)</script>');
     const { env } = ortamKur({
