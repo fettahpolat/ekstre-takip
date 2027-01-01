@@ -1,5 +1,6 @@
 import * as E from './engine.js';
 import * as S from './store.js';
+import { kuryeBolumu } from './kurye-ui.js';
 import * as R from './rapor.js';
 import * as X from './excel.js';
 import * as A from './aktarim.js';
@@ -139,6 +140,7 @@ function form(alanlar, dugme, kaydet, ...ekDugme) {
 
 async function yukle() {
   tam = veri = await S.hepsiniOku();
+  S.kuryeAyar(veri.ayarlar.find(a => a.anahtar === 'kurye')?.deger?.acik);
   veri.tatiller = veri.ayarlar.find(a => a.anahtar === 'tatiller')?.deger || [];
   veri.tumOdemeler = veri.odemeler.concat(E.hareketOdemeleri(veri.para_hareketleri));   // kart borcuna para hareketleri de ödeme sayılır
   bugun = bugunTarih();
@@ -596,12 +598,12 @@ function yedekBolumu() {
   const bitti = async (tam) => { await ayarYaz('son_yedek', { tarih: bugun, tam }); await yenile(); };
   const tamYedek = btn('Tam yedek indir (kayıtlar + dosyalar)', is(async () => {
     const json = await kayitlar(), dosyalar = [{ ad: 'kayitlar.json', veri: new TextEncoder().encode(json) }], eksik = [];
-    const drivedaki = hepsi.belgeler.filter(b => DY.driveAdresi(b)).length;
+    const inmez = b => DY.driveAdresi(b) && !(b.kurye && S.kuryeAcik()), drivedaki = hepsi.belgeler.filter(inmez).length;
     if (drivedaki && !confirm(`${drivedaki} dosya yalnız Google Drive'da duruyor ve bu yedeğe girmez. Devam?`)) return;
     for (const [i, b] of hepsi.belgeler.entries()) {
-      if (DY.driveAdresi(b)) continue;
+      if (inmez(b)) continue;
       durum.textContent = `Dosyalar hazırlanıyor: ${i + 1} / ${hepsi.belgeler.length}`;
-      try { dosyalar.push({ ad: 'dosyalar/' + b.yol, veri: new Uint8Array(await (await S.dosyaOku(b.yol)).arrayBuffer()) }); } catch { eksik.push(b.ad); }
+      try { dosyalar.push({ ad: 'dosyalar/' + b.yol, veri: new Uint8Array(b.kurye ? await belgeIcerigi(b) : await (await S.dosyaOku(b.yol)).arrayBuffer()) }); } catch { eksik.push(b.ad); }
     }
     if (eksik.length && !confirm(`${eksik.length} dosya okunamadı: ${eksik.slice(0, 5).join(', ')}. Yedek bu dosyalar olmadan indirilsin mi?`)) return;
     await X.indir(`muhasebe-tam-yedek-${bugun}.zip`, new Blob(Z.zipYaz(dosyalar)), 'application/zip');
@@ -717,6 +719,7 @@ function ayarlar() {
       })))),
     ...sirketBolumu(),
     ...yedekBolumu(),
+    ...(S.kuryeVar() ? kuryeBolumu({ S, el, btn, kutu, uyari, calistir, acik: S.kuryeAcik(), kaydet: async acik => { await ayarYaz('kurye', { acik, tarih: bugun }); await yenile(); } }) : []),
     ...driveBolumu(),
     el('h2', {}, 'Ek tatil günleri'), kutu(form([{ ad: 't', etiket: 'Tarihler (GG.AA.YYYY, virgülle). Hafta sonu ve 2024–2027 resmî/dini tatiller tanımlı.', deger: veri.tatiller.map(tr).join(', ') }], 'Kaydet', async o => {
       await ayarYaz('tatiller', (o.t || '').split(',').map(x => x.trim()).filter(Boolean).map(X.tarihOku)); await yenile();
@@ -751,10 +754,14 @@ const bellegeAl = (id, buffer) => { bellekDosya.delete(id); bellekDosya.set(id, 
 async function belgeIcerigi(b) {
   if (bellekDosya.has(b.id)) return bellekDosya.get(b.id);
   if (postaYolu(b.yol) && DY.driveAdresi(b)) try { return bellegeAl(b.id, await (await S.dosyaOku(b.yol)).arrayBuffer()); } catch { /* posta silinmiş: yalnız Drive'da */ }
+  const k = await kuryeden(b); if (k) return bellegeAl(b.id, k);
   if (DY.driveAdresi(b) && goruntuAdresi()) return bellegeAl(b.id, await driveden({ belge_id: b.id }));
   if (DY.driveAdresi(b)) throw new Error(`${b.ad} yalnız Google Drive'da duruyor. Drive'dan indirip yeniden yükleyin.`);
   return (await S.dosyaOku(b.yol)).arrayBuffer();
 }
+/* Kurye açıksa ve dosya kuryeye taşındıysa içeriği; yoksa null */
+const kuryeden = async x => { const b = S.kuryeAcik() ? await S.kuryeOku(x) : null; return b && b.arrayBuffer(); };
+const sayfadaAcilir = () => S.kuryeAcik() || !!goruntuAdresi();
 /* Yalnız Drive'da duran dosya: yedek fonksiyonundan imzalı bilet alınır, Drive'daki betik (web uygulaması) dosyayı verir */
 const goruntuAdresi = () => DY.goruntuAdresi(veri.ayarlar.find(x => x.anahtar === 'drive_yedek')?.deger?.goruntu);
 async function driveden(istek) {
@@ -777,13 +784,13 @@ function belgeGoster(id) {
   const b = veri.belgeler.find(x => x.id === id);
   if (!b) throw new Error('Belge bulunamadı.');
   const drive = DY.driveAdresi(b);
-  pencereAc(b, async () => { if (drive && !goruntuAdresi() && !bellekDosya.has(b.id)) throw new Error(GORUNTU_KUR); return belgeIcerigi(b); }, drive);
+  pencereAc(b, async () => { if (drive && !sayfadaAcilir() && !bellekDosya.has(b.id)) throw new Error(GORUNTU_KUR); return belgeIcerigi(b); }, drive);
 }
 async function belgeIndir(id) {
   const b = veri.belgeler.find(x => x.id === id);
   if (!b) throw new Error('Belge bulunamadı.');
   const adres = DY.driveAdresi(b);
-  if (adres && !goruntuAdresi() && !bellekDosya.has(b.id)) { window.open(adres, '_blank', 'noopener'); return; }
+  if (adres && !sayfadaAcilir() && !bellekDosya.has(b.id)) { window.open(adres, '_blank', 'noopener'); return; }
   if (adres) { await X.indir(b.ad, await belgeIcerigi(b), b.tur); return; }
   await X.indir(b.ad, await S.dosyaOku(b.yol), b.tur);
 }
@@ -1637,6 +1644,7 @@ async function sohbetDosyasi(m) {
   if (b) return belgeIcerigi(b);
   if (bellekDosya.has(k)) return bellekDosya.get(k);
   if (!m.ek?.drive_id) throw new Error('bu dosya elde yok; WhatsApp yedeğinde bulunamadı');
+  const kd = await kuryeden(m.ek); if (kd) return bellegeAl(k, kd);
   if (!goruntuAdresi()) throw new Error(GORUNTU_KUR);
   return bellegeAl(k, await driveden({ mesaj_id: m.id }));
 }
@@ -3556,7 +3564,7 @@ function arsivAktarSayfasi() {
 const k0Basliklar = k => k?.tablo === 'bordro' ? ['Ay', 'Ad soyad', 'Asgari', 'Kim ödedi', 'Durum'] : k?.tablo === 'vergi_odemeleri' ? ['Tarih', 'Tür', 'Toplam', 'Kim ödedi', 'Durum'] : ['Tarih', 'Cari · kalem', 'Tutar', 'Kim ödedi', 'Durum'];
 
 const aramaGit = g => { butunYillarIste = true; if (g[0] === 'faturalar') { faturaFiltre = { durum: '', yon: '', ara: g[1], ay: '', odeme: '' }; menudenGit('faturalar'); } else menudenGit(...g); };
-const ekstrePdf = () => ({ oku: async b => bellegeAl(b.id, await belgeIcerigi(b)), bellekte: b => bellekDosya.has(b.id), driveOkunur: !!goruntuAdresi(), ciz: O.pdfCiz, ac: id => calistir(() => belgeIndir(id)), genislik: Math.min(900, window.innerWidth - 40) });
+const ekstrePdf = () => ({ oku: async b => bellegeAl(b.id, await belgeIcerigi(b)), bellekte: b => bellekDosya.has(b.id), driveOkunur: sayfadaAcilir(), ciz: O.pdfCiz, ac: id => calistir(() => belgeIndir(id)), genislik: Math.min(900, window.innerWidth - 40) });
 const SAYFA = { ekstre: (...a) => EU.sayfa({ ...santiyeCtx(), oranlar: rapor.oranlar, ekstrePdf: ekstrePdf() }, ...a), personel: () => PE.sayfa(yonetimCtx()), resmi: () => RU.sayfa(santiyeCtx()), silinenler: () => SI.sayfa(santiyeCtx()), postaOzet: () => PZ.sayfa(santiyeCtx()), odemeListesi: () => PU.odemeListesi(yonetimCtx()), borcYasi: () => PU.borcYasi(yonetimCtx()), patronRapor: () => PU.patronRapor(yonetimCtx()), firmalar: () => MU.firmalar(yonetimCtx()), kdv: () => MU.kdv(yonetimCtx()), malzeme: () => MU.malzeme(yonetimCtx()), ara: m => MU.arama({ ...yonetimCtx(), aramaGit }, m), santiyeler: () => SU.santiyeListesi(santiyeCtx()), santiye: santiyeAlani, cariler: cariListesi, ozet: () => SU.ozet(santiyeCtx()), sgk: () => SU.sgkDosyasi(santiyeCtx()), butce: () => YU.butce(yonetimCtx()), nakit: () => YU.nakit(yonetimCtx()), ayKapanis: () => YU.ayKapanis(yonetimCtx()), santiyeGunlugu: () => YU.gunluk(yonetimCtx()), icmal: () => YU.icmal(yonetimCtx()), mutabakat: () => YU.mutabakat(yonetimCtx()), santiyeFatura: () => SU.faturalar(santiyeCtx()), cari: cariSayfasi, yevmiye: () => DU.yevmiyeCizelgesi(defterCtx()), panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, faturalar, posta: () => (postaVar() ? PK.postaSayfasi(postaCtx()) : [el('h1', {}, 'Posta'), uyari('', `Posta kutusu ${VARSAYILAN_SIRKET} adresine bağlıdır; bu şirkette kullanılmaz.`)]), asistan, puantaj: puantajSayfasi, ortakGider: ortakGiderSayfasi, taseron: taseronSayfasi, bordro: bordroSayfasi, kumulatif: kumulatifSayfasi, cekler: cekSayfasi, daireler: daireSayfasi, vergi: vergiSayfasi,
   masraf: masrafSayfasi, tesellum: tesellumSayfasi, yapiDenetim: yapiDenetimSayfasi, sozlesmeler: sozlesmeSayfasi, ortaklik: ortaklikSayfasi, bankaDagitim: bankaDagitimSayfasi, faizDagilim: faizDagilimSayfasi, aylik: aylikSayfasi, arsivAktar: arsivAktarSayfasi };
 // Sol menü kategorilere ayrılır; yeni sayfa eklenince yalnız buraya bir satır eklenir

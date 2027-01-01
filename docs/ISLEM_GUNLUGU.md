@@ -6,6 +6,21 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Dosya kuryesi: dosyalar Drive'da durur, açılınca getirilir (033)
+**İstek:** Supabase'in ücretsiz sınırı dolmasın; bütün dosyalar Google Drive'da dursun, kurye anında götürüp getirsin.
+**Yapılanlar:**
+- `kurye/kurye.js`: ayrı Cloudflare Worker. Drive'a parçalı yükleme (SHA-256 denetimli), 6 saatlik şifreli biletle açma, çöp kutusuna silme, kurulum sayfası. Her istekte `sahip_mi` sorulur; Google izni yalnız `drive.file`.
+- Göç 033: `drive_dosyalari` (içerik özeti → Drive dosyası) ve `belgeler.kurye`. Mesaj ve eski belge kayıtları değişmez.
+- Yeni belge ve küçük resim doğrudan Drive'a gider; kurye o an çalışmazsa Supabase'e yazılır, sonra taşınır. Kurye Ayarlar'dan açılana kadar site eskisi gibi işler.
+- Ayarlar > Dosya kuryesi: aç/kapat, durum, "Supabase'dekileri Drive'a taşı", "Klasörden yükle".
+- Saatlik betik SURUM 4: kuryeyle gelen belgeyi kendi klasöründe aramaz. `yedek` fonksiyonu `drive_dosyalari` tablosunu da yedekler.
+- `tools/drive-koy.mjs`: Drive'ın adını değiştirdiği dosyayı yeniden kopyalamaz.
+**Kim yazdı:** `kurye/kurye.js`, `js/kurye.js` ve ikisinin testleri Antigravity (Claude denetledi, oturum ve ilk kurulum anahtarı kusurlarını düzeltti); göç, `js/store.js`, `js/kurye-ui.js`, bağlama ve site testleri Claude.
+**Dosyalar:** yukarıdakiler, `kurye/OKU.md`, `kurye/wrangler.jsonc`, `js/aktarim.js`, `js/ui.js`, `js/sirket.js`, `js/drive-yedek.js`, `index.html`, `supabase/functions/yedek/index.ts`, `tests/kurye*.test.mjs`, `tests/rls_033_test.sql`.
+**Doğrulama:** `npm test` 480/480. `tests/rls_033_test.sql` PGlite'ta beklendiği gibi. Kurye yerel Cloudflare ortamında (miniflare) sahte Drive ile: 20 MB'lık parçalı yükleme ve kopmadan sürdürme, aynı özetle indirme, video parçası, aynı anda 12 yükleme, bozuk dosya, yetkisiz erişim. Denenmedi: gerçek Google Drive, canlı veritabanı sorguları, tarayıcı ekranı, iPhone.
+**Canlı:** göç 033, `yedek` fonksiyonu ve `muhasebe-kuryesi` yüklendi. `gizlilik.html` ve `sartlar.html` Google izin ekranı için eklendi.
+**Açık işler:** Cloudflare gizli değerleri ve Google izni (kullanıcı), Ayarlar'dan kuryeyi açma, betikte "Kodu yenile", eski dosyaların kuryeye yüklenmesi, iPhone ve gerçek Drive ile deneme.
+
 ## 2027-01-01 · Sohbetler: WhatsApp görünümü ve paket aktarımı (032)
 **İstek:** Bir WhatsApp sohbeti baştan sona, WhatsApp'taki görünümüyle siteye aktarılsın; diğer sohbetler de aynı yolla eklenebilsin.
 **Yapılanlar:**

@@ -18,12 +18,16 @@ export async function belgeKaydet(c, d, { belge_turu = 'dekont', tarih, donem = 
   const var_ = c.veri.belgeler.find(b => b.ozet === ozet);
   if (var_) return { belge: var_, yeni: false };
   const yol = B.arsivYolu(await c.S.dosyaKoku(), tarih || c.bugun, ozet, d.ad);
-  await c.S.dosyaYaz(yol, new Blob([d.buffer], { type: tur }));
+  const blob = new Blob([d.buffer], { type: tur });
+  let kurye = null;   // kurye açıksa dosya doğrudan Drive'a gider; kurye o an çalışmazsa belge kaybolmasın diye Supabase'de bekler
+  if (c.S.kuryeAcik?.()) try { kurye = await c.S.kuryeKoy({ blob, ad: d.ad, tur, ozet, klasor: ['Belgeler', ...yol.split('/').slice(-3, -1)] }); } catch { /* aşağıda depoya yazılır */ }
+  if (!kurye) await c.S.dosyaYaz(yol, blob);
+  const simdi = new Date().toISOString(), yer = kurye ? { kurye: true, drive_id: kurye, drive_tarihi: simdi, depodan_silindi: simdi } : {};
   try {
-    const [belge] = await c.S.ekle('belgeler', { yol, ad: d.ad, tur, boyut: d.buffer.byteLength, ozet, belge_turu, donem, hesap_id });
+    const [belge] = await c.S.ekle('belgeler', { yol, ad: d.ad, tur, boyut: d.buffer.byteLength, ozet, belge_turu, donem, hesap_id, ...yer });
     c.veri.belgeler.push(belge);
     return { belge, yeni: true };
-  } catch (e) { try { await c.S.dosyaSil(yol); } catch { /* yetim dosya kalırsa arşiv ekranından silinir */ } throw e; }
+  } catch (e) { try { if (!kurye) await c.S.dosyaSil(yol); } catch { /* yetim dosya kalırsa arşiv ekranından silinir */ } throw e; }
 }
 
 async function kutuyaYaz(c, satir) {

@@ -10,7 +10,7 @@ const gizliAnahtar = () => JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').defau
 const SAYFA = 1000;
 // js/store.js TABLOLAR ile aynı (tests/drive-yedek.test.mjs denetler): "Yedekten geri yükle" bu tabloları bekler
 const TABLOLAR = ['sirketler', 'limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
-const EK = ['sohbetler', 'sohbet_mesajlari', 'islem_gunlugu'];   // geri yüklenmez, yalnız saklanır
+const EK = ['sohbetler', 'sohbet_mesajlari', 'islem_gunlugu', 'drive_dosyalari'];   // geri yüklenmez, yalnız saklanır
 
 const ozet = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const cevap = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });

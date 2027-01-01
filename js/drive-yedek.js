@@ -1,7 +1,7 @@
 /* Google Drive yedeği: saf yardımcılar. Yedeği kullanıcının kendi Google hesabındaki Apps Script alır (driveKodu); Supabase'de Google anahtarı tutulmaz.
    Betik supabase/functions/yedek'e bağlanır; o fonksiyon kayıtları yalnız okur. Sitede anahtarın kendisi değil özeti saklanır. */
 
-export const SURUM = 3;   // betik değişince artar; site, Google'daki betiğin eski kaldığını bundan anlar
+export const SURUM = 4;   // betik değişince artar; site, Google'daki betiğin eski kaldığını bundan anlar
 /* Yalnız Drive'da duran dosyanın adresi; dosya sitedeyse null */
 export const driveAdresi = b => (b?.depodan_silindi && /^[\w-]{10,100}$/.test(b.drive_id || '') ? `https://drive.google.com/file/d/${b.drive_id}/view` : null);
 
@@ -199,9 +199,10 @@ function jsonYaz_(klasor, ad, veri) {
   klasor.createFile(blob); d.setTrashed(true);   // eskisi, yenisi yazıldıktan sonra
 }
 
-/* Klasör: Dosyalar / yıl / ay. Sitede silinen dosya Drive'da Silinenler klasörüne taşınır, yok edilmez. */
+/* Kuryeyle kaydedilen dosya baştan Drive'dadır, burada aranmaz. Klasör: Dosyalar / yıl / ay. Sitede silinen dosya Drive'da Silinenler klasörüne taşınır, yok edilmez. */
 function dosyalar_(kok, silinenler, belgeler, bas) {
   var aylar = {}, isler = [], toplam = 0, yeni = 0, eksik = [], kalan = 0, olmasi = {}, fazla = [], dosya = {}, duran = 0, tasinan = 0;
+  belgeler = belgeler.filter(function (b) { return !b.kurye; });
   belgeler.forEach(function (b) { olmasi[b.yol.split('/').slice(-3).join('/')] = true; });
   var yl = kok.getFolders();
   while (yl.hasNext()) {

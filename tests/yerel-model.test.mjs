@@ -56,5 +56,5 @@ test('sohbet: tutar toplamını kod verir, cari_durumu yalnız ctx varsa sunulur
 test('index.html yalnız yerel modelin ve Drive betiğinin adresine izin verir', () => {
   const k = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/connect-src ([^;]+)/)[1];
   // script.google.com: yalnız Drive'da duran belgeyi sayfada göstermek için kullanıcının kendi betiği (js/drive-yedek.js doGet)
-  assert.equal(k, `'self' https://*.supabase.co https://script.google.com https://script.googleusercontent.com ${Y.OLLAMA}`);
+  assert.equal(k, `'self' https://*.supabase.co https://muhasebe-dosya.fettahpolat.dev https://script.google.com https://script.googleusercontent.com ${Y.OLLAMA}`);
 });
