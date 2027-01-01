@@ -14,7 +14,7 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Kim yazdı:** Claude.
 **Dosyalar:** `js/on-muhasebe.js`, `js/on-muhasebe-ui.js`, `js/cari-paket.js`, `js/hareket-tablo.js`, `js/ui.js`, `css/style.css`, `tests/on-muhasebe.test.mjs`, `tests/hareket-tablo.test.mjs`, belgeler. Yeni göç yok.
 **Doğrulama:** `npm test` 539/539. Sitenin tamamı deneme modunda Node'daki DOM taklidiyle açıldı: paket seçme, önizleme, yazma, ikinci kez yükleme, üç sekme ve soru cevaplama. Deneme modu tetikleyici çalıştırmadığı için bordronun cariye düşmesi orada görülmedi. **Tarayıcıda gözle bakılmadı.**
-**Canlı:** henüz değil; kullanıcının onayı bekleniyor.
+**Canlı:** kullanıcının onayıyla yayınlandı (PR 63); göç yok.
 
 ## 2027-01-01 · Hareketler tablosu: bütün cari hareketleri tek Excel gibi sayfada
 **İstek:** Muhasebe girişi alışılan Excel düzeninde olsun; ödeme, cari ve tarih seçilince tutarlar hesaplansın, resmi ve gayri resmi ayrılsın. Önce uydurma veriyle örnek gösterildi, onaydan sonra siteye yeni sayfa olarak eklendi.
