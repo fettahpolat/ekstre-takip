@@ -1585,6 +1585,17 @@ td .onay-secim{min-width:170px}td .onay-uyari{white-space:normal;min-width:150px
   gap: 8px;
 }
 
+.sb-paket-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sb-sinir);
+}
+
 .sb-metin-uyari {
   color: var(--sb-tehlike);
 }

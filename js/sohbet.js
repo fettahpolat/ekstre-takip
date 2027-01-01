@@ -554,3 +554,65 @@ export function metinSatirlari(liste) {
 
 /** Mesajdaki tek tutar; birden çoksa veya 1 milyar ve üstüyse (abone no, hesap no) boş. */
 export const tekTutar = (l) => (l.length === 1 && l[0] < 1e9 ? l[0] : null);
+
+const KUCUK_RESIM_DESEN = /^(.+)\.(?:jpe?g|png|webp)$/i;
+
+/**
+ * Klasör seçiminden gelen dosyaları paket.json konumlarına göre sohbet paketlerine ayırır.
+ * @param {Iterable<{ name?: string, webkitRelativePath?: string }>} dosyalar
+ * @returns {Array<{ kok: string, dosya: object, kucukler: Map<string, object> }>}
+ */
+export function paketleriAyir(dosyalar) {
+  if (!dosyalar) return [];
+
+  const paketMap = new Map();
+  const kucukMap = new Map();
+
+  for (const f of dosyalar) {
+    if (!f) continue;
+    const ham =
+      typeof f.webkitRelativePath === 'string' && f.webkitRelativePath
+        ? f.webkitRelativePath
+        : typeof f.name === 'string'
+          ? f.name
+          : '';
+    if (!ham) continue;
+
+    const yol = ham.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!yol) continue;
+
+    const sonBol = yol.lastIndexOf('/');
+    const dizin = sonBol === -1 ? '' : yol.slice(0, sonBol);
+    const ad = sonBol === -1 ? yol : yol.slice(sonBol + 1);
+
+    if (ad.toLowerCase() === 'paket.json') {
+      if (!paketMap.has(dizin)) paketMap.set(dizin, f);
+      continue;
+    }
+
+    const ustBol = dizin.lastIndexOf('/');
+    const sonKlasor = ustBol === -1 ? dizin : dizin.slice(ustBol + 1);
+    if (sonKlasor.toLowerCase() !== 'kucuk') continue;
+
+    const es = KUCUK_RESIM_DESEN.exec(ad);
+    if (!es) continue;
+
+    const kok = ustBol === -1 ? '' : dizin.slice(0, ustBol);
+    let harita = kucukMap.get(kok);
+    if (!harita) {
+      harita = new Map();
+      kucukMap.set(kok, harita);
+    }
+    harita.set(es[1], f);
+  }
+
+  if (paketMap.size === 0) return [];
+
+  return Array.from(paketMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true }))
+    .map(([kok, dosya]) => ({
+      kok,
+      dosya,
+      kucukler: kucukMap.get(kok) || new Map(),
+    }));
+}

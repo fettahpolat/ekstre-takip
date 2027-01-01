@@ -5,6 +5,7 @@ import { sadelestir } from '../js/belge.js';
 import { tutarBul } from '../js/engine.js';
 import {
   paketDenetle,
+  paketleriAyir,
   yerelZaman,
   satirlar,
   metinSatirlari,
@@ -418,4 +419,91 @@ describe('metinSatirlari', () => {
 it('tek tutar: uzun numara tutar sayılmaz, birden çok tutar boş kalır', () => {
   assert.equal(tekTutar([1500.5]), 1500.5);
   for (const l of [[], [1, 2], [123456789012345]]) assert.equal(tekTutar(l), null);
+});
+
+describe('paketleriAyir', () => {
+  const dosya = (yol, ad) => ({
+    name: ad ?? yol.split(/[\\/]/).pop(),
+    webkitRelativePath: yol,
+  });
+
+  it('tek pakette yalnız kok/kucuk altındaki geçerli resimleri alır', () => {
+    const pJson = dosya('sohbet-a/paket.json');
+    const r1 = dosya('sohbet-a/kucuk/ozet1.jpg');
+    const r2 = dosya('sohbet-a/kucuk/ozet2.PNG');
+    const alt = dosya('sohbet-a/kucuk/alt/ozet3.jpg');
+    const metin = dosya('sohbet-a/kucuk/not.txt');
+    const disari = dosya('sohbet-a/foto.jpg');
+
+    const sonuc = paketleriAyir([pJson, r1, r2, alt, metin, disari]);
+    assert.equal(sonuc.length, 1);
+    assert.equal(sonuc[0].kok, 'sohbet-a');
+    assert.equal(sonuc[0].dosya, pJson);
+    assert.deepEqual(Array.from(sonuc[0].kucukler.keys()).sort(), ['ozet1', 'ozet2']);
+    assert.equal(sonuc[0].kucukler.get('ozet1'), r1);
+    assert.equal(sonuc[0].kucukler.get('ozet2'), r2);
+  });
+
+  it('üst klasörde iki paketi ayırır ve küçük resimleri karıştırmaz', () => {
+    const pB = dosya('yedek/firma-b/paket.json');
+    const rB = dosya('yedek/firma-b/kucuk/ortak.jpg');
+    const pA = dosya('yedek/firma-a/paket.json');
+    const rA = dosya('yedek/firma-a/kucuk/ortak.webp');
+    const sahipsiz = dosya('yedek/diger/kucuk/baska.png');
+
+    const sonuc = paketleriAyir([pB, rB, pA, rA, sahipsiz]);
+    assert.deepEqual(sonuc.map((x) => x.kok), ['yedek/firma-a', 'yedek/firma-b']);
+    assert.equal(sonuc[0].dosya, pA);
+    assert.equal(sonuc[0].kucukler.size, 1);
+    assert.equal(sonuc[0].kucukler.get('ortak'), rA);
+    assert.equal(sonuc[1].dosya, pB);
+    assert.equal(sonuc[1].kucukler.size, 1);
+    assert.equal(sonuc[1].kucukler.get('ortak'), rB);
+  });
+
+  it('kökteki paket.json için kok boş olur ve büyük/küçük harf ayırmaz', () => {
+    const pKok = { name: 'PAKET.JSON', webkitRelativePath: '' };
+    const r1 = dosya('kucuk/a1.jpeg');
+    const alt = dosya('kucuk/alt/a2.jpg');
+    const kokResim = dosya('a3.jpg');
+
+    const sonuc = paketleriAyir([pKok, r1, alt, kokResim]);
+    assert.equal(sonuc.length, 1);
+    assert.equal(sonuc[0].kok, '');
+    assert.equal(sonuc[0].dosya, pKok);
+    assert.deepEqual(Array.from(sonuc[0].kucukler.keys()), ['a1']);
+    assert.equal(sonuc[0].kucukler.get('a1'), r1);
+  });
+
+  it('ters eğik çizgi içeren yolları / biçimine çevirir', () => {
+    const p1 = dosya('yedek\\firma-1\\paket.json');
+    const r1 = dosya('yedek\\firma-1\\kucuk\\resim1.jpg');
+    const p2 = dosya('yedek\\firma-2\\Paket.Json');
+    const r2 = dosya('yedek\\firma-2\\kucuk\\resim2.png');
+
+    const sonuc = paketleriAyir([p2, r2, p1, r1]);
+    assert.deepEqual(sonuc.map((x) => x.kok), ['yedek/firma-1', 'yedek/firma-2']);
+    assert.equal(sonuc[0].kucukler.get('resim1'), r1);
+    assert.equal(sonuc[1].kucukler.get('resim2'), r2);
+  });
+
+  it('paketsiz seçimde boş dizi döner', () => {
+    assert.deepEqual(paketleriAyir([]), []);
+    assert.deepEqual(
+      paketleriAyir([dosya('yedek/not.txt'), dosya('yedek/kucuk/foto.jpg')]),
+      []
+    );
+  });
+
+  it('paketleri kok yoluna göre sayısal sıralar (2 önce 10)', () => {
+    const sonuc = paketleriAyir([
+      dosya('yedek/sohbet-10/paket.json'),
+      dosya('yedek/sohbet-2/paket.json'),
+      dosya('yedek/sohbet-1/paket.json'),
+    ]);
+    assert.deepEqual(
+      sonuc.map((x) => x.kok),
+      ['yedek/sohbet-1', 'yedek/sohbet-2', 'yedek/sohbet-10']
+    );
+  });
 });
