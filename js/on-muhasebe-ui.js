@@ -1,17 +1,19 @@
-/* Ön muhasebe masası sayfası: Cariler, Kontrol, Şantiyeler ve Paket yükle sekmeleri. Hesap js/on-muhasebe.js ve js/cari-paket.js'te.
+/* Cariler sayfası (ön muhasebe masası): Cariler, Belge kontrolü, Tutmayan yerler, Şantiyeler ve Paket yükle sekmeleri. Hesap js/on-muhasebe.js ve js/cari-paket.js'te.
    ui.js bağlamı: { veri, S, hareketler(), kilit, ciz, yenile, btn, kutu, uyari, rozet, tablo, cariAc, git, ayarYaz } */
 import { el, tl, tr } from './dom.js';
 import { indir } from './excel.js';
 import * as M from './on-muhasebe.js';
 import * as P from './cari-paket.js';
+import { belgeKontrolu } from './karsilik.js';
+import { BRANSLAR, CARI_TURLERI } from './santiye-hesap.js';
 
 const para = k => tl(k / 100), XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const SEKMELER = [['cariler', 'Cariler'], ['kontrol', 'Kontrol'], ['santiyeler', 'Şantiyeler'], ['paket', 'Paket yükle']];
-const bos = () => ({ sekme: 'cariler', santiyeId: '', ara: '', durum: '', birlestir: false, sira: ['kalan', -1], tur: '', paket: null, sonuc: null, suruyor: null });
+const SEKMELER = [['cariler', 'Cariler'], ['belge', 'Belge kontrolü'], ['kontrol', 'Tutmayan yerler'], ['santiyeler', 'Şantiyeler'], ['paket', 'Paket yükle']];
+const bos = () => ({ sekme: 'cariler', santiyeId: '', ara: '', durum: '', birlestir: false, sira: ['kalan', -1], tur: '', paket: null, sonuc: null, suruyor: null, yeni: false });
 let D = bos(), sirketId;
 
 export function sayfa(ctx) {
-  const v = ctx.veri, bas = el('h1', {}, 'Ön muhasebe masası');
+  const v = ctx.veri, bas = el('h1', {}, 'Cariler');
   if (['v4Yok', 'v11Yok', 'v12Yok', 'v13Yok', 'v14Yok', 'v16Yok'].some(x => v[x])) return [bas, ctx.uyari('k', el('b', {}, 'Veritabanı güncellemesi yapılmamış. '), 'Bu sayfa için supabase/migrations klasöründeki 004 ile 016 arası çalıştırılmış olmalı.')];
   const sirket = ctx.S.aktifSirket()?.id ?? null;
   if (sirketId !== sirket) { D = bos(); sirketId = sirket; }
@@ -20,7 +22,7 @@ export function sayfa(ctx) {
   const bulgu = M.kontroller(veri, { santiyeId: D.santiyeId }), sorular = soruOku(v).filter(s => !s.cevap);
   const sekme = el('div', { class: 'sekmeler', role: 'group', 'aria-label': 'Bölümler' }, SEKMELER.map(([k, ad]) =>
     el('button', { type: 'button', class: D.sekme === k ? 'secili' : '', 'aria-pressed': String(D.sekme === k), onclick: () => { D.sekme = k; ctx.ciz(); } }, ad, k === 'kontrol' && bulgu.length + sorular.length ? ` (${bulgu.filter(b => b.onem < 3).length + sorular.length})` : '')));
-  const ic = D.sekme === 'kontrol' ? kontrol(ctx, bulgu, sorular) : D.sekme === 'santiyeler' ? santiyeler(ctx, veri) : D.sekme === 'paket' ? paket(ctx) : cariler(ctx, veri);
+  const ic = D.sekme === 'belge' ? belge(ctx) : D.sekme === 'kontrol' ? kontrol(ctx, bulgu, sorular) : D.sekme === 'santiyeler' ? santiyeler(ctx, veri) : D.sekme === 'paket' ? paket(ctx) : cariler(ctx, veri);
   return [bas, sekme, ...ic];
 }
 const soruOku = v => { const d = v.ayarlar.find(a => a.anahtar === M.SORU_AYARI)?.deger; return Array.isArray(d) ? d : []; };
@@ -37,13 +39,37 @@ function cariler(ctx, veri) {
   const aramaKutusu = el('input', { type: 'search', id: 'om-ara', placeholder: 'Cari, iş veya şantiye ara', 'aria-label': 'Carilerde ara', value: D.ara, oninput: e => { D.ara = e.target.value; clearTimeout(saat); saat = setTimeout(() => { ctx.ciz(); const k = document.getElementById('om-ara'); if (k) { k.focus(); k.setSelectionRange(k.value.length, k.value.length); } }, 250); } });
   return [
     el('div', { class: 'izgara' }, sayi(ctx, 'Borcumuz', t.borcumuz, 'Yapılan iş ödenenden fazla olanlar'), sayi(ctx, 'Fazla ödenen', t.fazla, 'İşi veya faturası eksik olanlar dahil'), sayi(ctx, 'Yapılan iş / mal', t.is), sayi(ctx, 'Ödenen', t.odenen)),
-    el('div', { class: 'satir filtre' }, aramaKutusu, santiyeSec(ctx), el('label', { class: 'onay' }, el('input', { type: 'checkbox', checked: D.birlestir, onchange: e => { D.birlestir = e.target.checked; ctx.ciz(); } }), 'Cariyi tek satırda topla'), ctx.btn("Excel'e indir", () => excel(l, t), 'kucuk')),
+    D.yeni ? yeniCari(ctx) : null,
+    el('div', { class: 'satir filtre' }, ctx.btn(D.yeni ? 'Vazgeç' : 'Yeni cari', () => { D.yeni = !D.yeni; ctx.ciz(); }, D.yeni ? 'kucuk' : 'ana'), aramaKutusu, santiyeSec(ctx), el('label', { class: 'onay' }, el('input', { type: 'checkbox', checked: D.birlestir, onchange: e => { D.birlestir = e.target.checked; ctx.ciz(); } }), 'Cariyi tek satırda topla'), ctx.btn("Excel'e indir", () => excel(l, t), 'kucuk')),
     el('div', { class: 'satir om-cipler' }, cip('', 'Hepsi', ara.length), Object.entries(M.DURUMLAR).filter(([k]) => say(k) || D.durum === k).map(([k, [ad, , ip]]) => cip(k, ad, say(k), ip))),
     ctx.tablo(Object.keys(M.SIRALAMALAR).map(baslik), l.map(r => () => [r.ad, r.brans || '', r.santiye, para(r.isTutar), para(r.odenen), el('b', {}, para(r.kalan)), para(r.resmi + r.asgari), para(r.gayri), tr(r.son), ctx.rozet(M.DURUMLAR[r.durum][0], M.DURUMLAR[r.durum][1])]),
       { sayisal: [3, 4, 5, 6, 7], bos: hepsi.length ? 'Bu süzgece uyan cari yok.' : 'Henüz cari hareketi yok.', tikla: i => ac(ctx, l[i]), alt: [`${t.adet} satır`, '', '', para(t.is), para(t.odenen), para(t.kalan), para(t.resmi), para(t.gayri), '', ''] }),
-    el('p', { class: 'soluk' }, 'Satıra dokununca cari kartı açılır. Kalan artıysa biz borçluyuz, eksiyse fazla ödenmiştir. Resmi sütununa asgari ücret ödemeleri de girer.')];
+    el('p', { class: 'soluk' }, 'Satıra dokununca carinin hesap ekstresi açılır. Kalan artıysa biz borçluyuz, eksiyse fazla ödenmiştir. Resmi sütununa asgari ücret ödemeleri de girer.')].filter(Boolean);
 }
 let saat;
+function yeniCari(ctx) {
+  const v = ctx.veri;
+  return ctx.kutu(el('h2', {}, 'Yeni cari'), ctx.form([{ ad: 'ad', etiket: 'Ad (kişi / firma)', zorunlu: true }, { ad: 'tur', etiket: 'Türü', tip: 'secim', zorunlu: true, secenek: [['', 'Seçin'], ...Object.entries(CARI_TURLERI)] }, ...(v.v15Yok ? [] : [{ ad: 'brans', etiket: 'İşi', ipucu: 'Örn. Sıvacı', oneri: BRANSLAR }]),
+    { ad: 'santiye_id', etiket: 'Şantiye', tip: 'secim', secenek: [['', 'Sonra seçerim'], ...v.santiyeler.map(s => [s.id, s.ad])], deger: D.santiyeId }], 'Cariyi ekle ve aç', async o => {
+    const ayni = v.cariler.find(c => M.sade(c.ad) === M.sade(o.ad)); if (ayni) throw new Error(`"${ayni.ad}" zaten var; aynı cari ikinci kez açılmaz.`);
+    const [c] = await ctx.S.ekle('cariler', { ad: o.ad.slice(0, 120), tur: o.tur, ...(v.v15Yok ? {} : { brans: o.brans?.slice(0, 60) || null }) });
+    if (o.santiye_id) { const l = v.ayarlar.find(a => a.anahtar === 'santiye_carileri')?.deger || {}; await ctx.ayarYaz('santiye_carileri', { ...l, [o.santiye_id]: [...(l[o.santiye_id] || []), c.id] }); }
+    D.yeni = false; await ctx.yukle(); ctx.cariAc(c.id, o.santiye_id || '');
+  }));
+}
+/* ---------- Belge kontrolü: resmi giden paranın bordrosu, puantajı ya da faturası var mı ---------- */
+function belge(ctx) {
+  const v = ctx.veri, l = belgeKontrolu({ hareketler: v.cari_hareketleri.filter(h => !D.santiyeId || h.santiye_id === D.santiyeId), cariler: v.cariler, faturalar: v.faturalar || [], bordro: v.bordro || [], isciler: v.isciler || [], puantaj: v.puantaj || [] }), top = a => l.reduce((t, x) => t + x[a], 0), yok = l.filter(x => x.eksik), bel = l.filter(x => x.belirsiz);
+  const git = x => ctx.cariAc(x.cari.id, D.santiyeId);
+  return [el('p', { class: 'soluk' }, 'Resmi giden her ödemenin arkasında bir belge olmalı: personel ve taşeron işçisinde bordro, SGK günü ve puantaj; firmada e-fatura veya e-arşiv. Gayri resmi ödemede belge aranmaz.'),
+    el('div', { class: 'satir filtre' }, santiyeSec(ctx)),
+    el('div', { class: 'izgara' }, sayi(ctx, 'Resmi gidip belgesi eksik', top('eksik'), `${yok.length} cari`), sayi(ctx, 'Resmi mi yazılmamış', top('belirsiz'), `${bel.length} cari`)),
+    el('h2', {}, `Resmi ödemesinin belgesi eksik olanlar (${yok.length})`),
+    ctx.tablo(['Cari', 'Resmi ödenen', 'Belgeli', 'Belgesi eksik', 'Eksik olan', 'Bekleyen fatura'], yok.map(x => () => [el('b', {}, x.cari.ad), para(x.resmi), para(x.belgeli), el('b', {}, para(x.eksik)), x.nedenler, x.fatura ? `${x.fatura} fatura işlenmemiş` : '—']), { sayisal: [1, 2, 3], bos: 'Eksik belge yok.', tikla: i => git(yok[i]), alt: yok.length ? ['Toplam', para(top('resmi')), para(top('belgeli')), para(top('eksik')), '', ''] : undefined }),
+    el('h2', {}, `Resmi mi gayri resmi mi yazılmamış (${bel.length})`),
+    ctx.tablo(['Cari', 'Ödeme', 'Tutar (TL)'], bel.map(x => () => [x.cari.ad, String(x.belirsizAdet), para(x.belirsiz)]), { sayisal: [1, 2], bos: 'Hepsi yazılmış.', tikla: i => git(bel[i]) }),
+    el('p', { class: 'soluk' }, 'Satıra dokununca carinin ekstresi açılır; "Karşılığı (belge)" sütununda her ödemenin belgesi yazar.')];
+}
 const ac = (ctx, r) => { if (ctx.veri.cariler.some(c => c.id === r.cariId)) ctx.cariAc(r.cariId, r.santiyeId || ''); };
 async function excel(l, t) {
   const wb = new window.ExcelJS.Workbook(), ws = wb.addWorksheet('Cariler', { views: [{ state: 'frozen', ySplit: 1 }] });

@@ -6,6 +6,16 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-02 · Gerçek şantiye ön muhasebesi: cari ekstresi, kişi kartı, puantaj, dekonttan cari bulma (038)
+**İstek:** Sistem gerçek bir şantiye muhasebe programı gibi çalışsın: kişilerin IBAN'ları kayıtlı olsun, dekontta IBAN'dan kime ait olduğu, resmi mi gayri resmi mi gittiği, resmiyse SGK, puantaj ya da e-fatura karşılığı görünsün; her carinin Excel gibi alacak / borç sayfası, personele göre puantajı ve kişi kartı (birden çok IBAN, telefon, TC, doğum tarihi, kimlik, SGK, meslek, giriş çıkış) olsun.
+**Yapılanlar:** Cari sayfasının ilk sekmesi Hesap ekstresi (Borç, Alacak, Bakiye, belge karşılığı, dekont); eski Kümülatif ve Ödemeler sekmeleri bunun içine alındı. Personel ve puantaj sayfası: kişi kartı, aylık çizelge, ay sonu, bordro. Dekont işle sayfası. Cariler sayfasında Yeni cari ve Belge kontrolü. Sol menü: her gün kullanılanlar üstte, gerisi açılır gruplarda.
+**Kurallar:** Resmi / gayri resmi tahmin edilmez. Kayıtlı ödeme ikinci kez yazılmaz. IBAN ve TC denetim hanesiyle doğrulanır, aynı IBAN iki kişiye yazılmaz. Okunamayan hücresi olan satır yapıştırmada yarım yazılmaz. Taşeron işçisinin puantajı taşeronun alacağına kendiliğinden eklenmez.
+**Kim yazdı:** Claude.
+**Dosyalar:** `js/cari-ekstre.js`, `js/cari-ekstre-ui.js`, `js/karsilik.js`, `js/kisi.js`, `js/kisi-ui.js`, `js/dekont-esle.js`, `js/dekont-ui.js`, `js/iban.js`, `js/izgara.js`, `js/on-muhasebe-ui.js`, `js/santiye-isler.js`, `js/store.js`, `js/ui.js`, `css/style.css`, `supabase/migrations/038_kisi_karti.sql`, `tests/kisi-cari.test.mjs`, `tests/rls_038_test.sql`, belgeler.
+**Doğrulama:** `npm test` 551/551. `tests/rls_038_test.sql` yerel PostgreSQL 16'da: göç iki kez, hatalı IBAN'ın reddi, yabancı kullanıcı ve sunucu anahtarı 0 satır. Sitenin tamamı deneme modunda Node'daki DOM taklidiyle açıldı: kart açma, TC ve IBAN denetimi, gizli gösterim, çizelgeye yapıştırma, yevmiyeyi cariye işleme, ekstreye yapıştırma, dekont işleme, arşivden IBAN toplama, cari paketi yükleme. **Tarayıcıda gözle bakılmadı.**
+**Canlı:** kullanıcının onayıyla önce 038 çalıştırıldı (eski kayıt sayıları ve toplamları aynı, üç tablo yalnız sahibe açık), sonra PR 64 yayınlandı.
+**Açık işler:** gerçek dekontlarla ve telefonda deneme.
+
 ## 2027-01-01 · Ön muhasebe masası ve cari paketi
 **İstek:** Excel'de tutulan bütün cariler ön muhasebeci gözüyle okunup yönetilebilir bir sisteme dönüşsün; Excel'ler yalnız okunsun.
 **Yapılanlar:** Menüde Panel'in altında "Ön muhasebe masası": Cariler (tek tabloda iş, ödenen, kalan, durum), Kontrol (tutmayan yerler ve cevap bekleyen sorular), Şantiyeler (özet, kalemler, kim ödedi), Paket yükle (birçok Excel'den hazırlanmış kayıtları önizleyip tek seferde alma).
