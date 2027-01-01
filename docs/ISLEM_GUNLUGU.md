@@ -6,6 +6,16 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Oturum süresi ve açık oturumlar (034)
+**İstek:** Oturum çabuk kapanıyor; süre uzasın, nerelerde açık olduğu görünsün ve oradan sonlandırılabilsin.
+**Neden kapanıyordu:** 30 dakika işlem yapılmayınca çıkılıyordu, uzun yükleme de işlem sayılmıyordu. Bir cihazda çıkış (kendiliğinden olan da) bütün cihazları kapatıyordu. Sekme kapanınca anahtar siliniyordu.
+**Yapılanlar:** Süre 8 saat, cihaz başına 30 dakika ile 7 gün arası seçilir; yükleme sürerken uzar; sekmeler aynı saati paylaşır. Girişte ve Ayarlar'da "Sekme kapansa da bu cihazda açık kalsın" (varsayılan kapalı). Çıkış yalnız o cihazı kapatır. Ayarlar > Oturum ve cihazlar: açık oturumlar, tek tek veya toplu sonlandırma.
+**Kim yazdı:** Claude (güvenlik kodu).
+**Dosyalar:** `js/oturum.js`, `js/oturum-ui.js`, `js/store.js`, `js/ui.js`, `supabase/migrations/034_oturumlar.sql`, `tests/oturum.test.mjs`, `tests/rls_034_test.sql`, `KURULUM.md`, `docs/MIMARI.md`.
+**Doğrulama:** `npm test` 493/493. `tests/rls_034_test.sql` PGlite'ta: yabancı ve anon göremez, kapatamaz; toplu kapatma bu cihazı korur. Sahte sunucuyla tarayıcıda: giriş kutusu, süre seçimi, sonlandırma, süre dolunca ve uzaktan sonlandırılınca giriş ekranına dönüş.
+**Canlı:** göç 034 çalıştırıldı.
+**Açık işler:** iki gerçek cihazla sonlandırma, iPhone.
+
 ## 2027-01-01 · Sohbetler: tek klasör seçimiyle birden çok paket
 **İstek:** 26 sohbet tek tek seçilmeden yüklensin.
 **Yapılanlar:** "Paket yükle" üst klasörü de kabul eder; altındaki her `paket.json` ayrı sohbet olarak sırayla yüklenir. Biri olmazsa diğerleri sürer, "Kalanları yükle" yalnız olmayanları dener. Paket olmayan klasör seçilince hata yazısı doğru düğmeyi söyler.
