@@ -148,7 +148,7 @@ Faturası gelen firma bir kez tanıtılır; faturaları şantiyeye bağlanır. Y
 Şantiyeye cari eklerken yalnız ad, tür ve branş sorulur. `supabase/migrations/015_cari_kart.sql` carilere `brans` ve `notlar` sütunlarını ekler; çalıştırılmadıysa bu iki alan gizlenir, kart yine çalışır.
 
 ## Cari defteri: Excel gibi hücre hücre (016)
-Mustafa Kemal kalıpçı carilerinin Excel düzeninden (EFT, yevmiye, asgari, harcama sayfaları) çıkarıldı. Şantiyeler sayfasında bir cariye tıklayınca ilk sekme **Cari defteri** olur:
+Mustafa Kemal kalıpçı carilerinin Excel düzeninden (EFT, yevmiye, asgari, harcama sayfaları) çıkarıldı. Cari sayfasında **Yevmiye, metraj, asgari defteri** sekmesindedir (ilk sekme Hesap ekstresi'dir, 038):
 - **Dört bölüm:** Ödemeler (ödeme yapan, ödeme alan, tutar, şekil, resmi/gayri) · Yevmiye ve işler (ay, tür: yevmiye/maaş/metraj/diğer, iş, gün, ücret, toplam) · Harcamalar (kişinin kendi parasıyla yaptığı, kendisine iade edilecek harcamalar; Excel'deki "Alacaklı") · Asgari ücret (bordro tablosu).
 - **Excel gibi:** hücreye tıklayıp yazılır, Enter kaydeder ve aşağı iner, Tab sağa geçer, Esc vazgeçer, Delete boşaltır, oklarla gezilir. `=5000-2250`, `31,5*3500` gibi dört işlem yazılabilir. Sayı `27.139,65` veya `27139.65`, tarih `14.09.2026`, ay `2026 ağustos` / `Kasım 2025` biçiminde okunur.
 - **Satır sırası:** satır başındaki ⠿ sürüklenir (veya Alt+↑ / Alt+↓). Sıra `ayarlar` tablosunda durur, kayıtlar değişmez; "Tarih sırasına dön" ile kaldırılır.
@@ -162,10 +162,20 @@ Mustafa Kemal kalıpçı carilerinin Excel düzeninden (EFT, yevmiye, asgari, ha
 - `cari_hareketleri` yeni sütunlar: `donem`, `kalem`, `miktar`, `birim`, `birim_fiyat`, `alan`. Tutar sıfır olabilir (ücreti bekleyen yevmiye), eksi olamaz.
 - Kod: `js/defter.js` (saf hesap; testleri `tests/defter.test.mjs`), `js/izgara.js` (veri bilmeyen ızgara), `js/defter-ui.js` (sayfa), `js/dom.js` (ortak DOM yardımcıları). Mimari: `docs/MIMARI.md`. Yapılan işler: `docs/ISLEM_GUNLUGU.md`.
 
-## Ön muhasebe masası: cariler, tutmayan yerler, şantiyeler
-Menüde Panel'in altındadır. Veriyi değiştirmez; bütün rakamlar cari hareketlerinden hesaplanır ve cari kartıyla aynıdır.
+## Şantiye ön muhasebesi: ekstre, kişi kartı, puantaj, dekont (038)
+Paraşüt, Logo, Mikro gibi programlardaki cari ekstre, personel kartı ve ödeme eşleme düzeni şantiyeye uyarlandı. Günlük iş sol menünün ilk grubundadır: Cariler, Dekont işle, Personel ve puantaj, Faturalar, Hareketler tablosu, Çekler, Vergi ve SGK, Ödeme listesi.
+- **Hesap ekstresi (cari sayfasının ilk sekmesi):** her cari kendi sayfasında Excel gibi: Tarih, İşlem, Açıklama, **Borç** (ödediğimiz), **Alacak** (yaptığı iş, mal, fatura), yürüyen **Bakiye**, resmi / gayri, ödeme şekli, ödeyen, parayı alan, karşılığı, dekont. Tutar hangi sütuna yazılırsa işlem ona göre ödeme ya da iş olur. Bakiyede A: cari alacaklı, B: fazla ödenmiş. Resmi giden ve gayri resmi giden ayrı süzülür, Excel'e iner.
+- **Karşılığı (belge):** resmi giden her ödemenin dayandığı belge yazılır. Kişide bordro + SGK günü + puantaj, firmada e-fatura / e-arşiv ya da resmi fatura (en eski faturadan başlayarak dağıtılır). Bütün carilerin eksikleri Cariler > **Belge kontrolü**'nde. Gayri resmi ödemede belge aranmaz; resmi mi olduğu yazılmamışsa tahmin edilmez, sorulur.
+- **Personel ve puantaj:** kişi kartında kimlik, iletişim, birden çok IBAN, SGK bilgisi, birden çok işe giriş ve çıkış, ücret ve ay ay puantaj / SGK günü / hakediş / resmi / gayri resmi ödeme. Bordroda ya da personel carisinde adı olup kartı olmayanlara tek düğmeyle kart açılır; aynı kişi ikinci kez açılmaz. **Puantaj** aylık çizelgedir: satır kişi, sütun gün (1, 0,5, 2, 0), Excel'den yapıştırılır; ay bitince "Yevmiyeleri cariye işle" kişinin carisine alacak yazar.
+- **Dekont işle:** dekont seçilir, alıcının IBAN'ından kime ait olduğu bulunur ve hangi cariye, şantiyeye, resmi mi yazılacağı önerilir. Ödeme zaten yazılmışsa ikinci kez yazılmaz, dekont ona bağlanır; bekleyen asgariyse bordro ödendi olur. "Arşivi tara" WhatsApp'tan gelip okunmuş dekontlardan IBAN'ları toplar; yalnız işaretlediğiniz kaydedilir.
+- **Gizlilik:** kimlik, telefon ve IBAN üç ayrı tablodadır (`kisi_bilgileri`, `is_donemleri`, `ibanlar`); yalnız sahip okur, sunucu anahtarı da okuyamaz. Ekranda kapalı gelir, "Göster" deyince açılır. Drive yedeğine, asistana ve işlem geçmişine girmez; elle indirilen yedeğe yalnız kutucuk işaretlenirse girer.
+- Kurulum: `supabase/migrations/038_kisi_karti.sql` bir kez çalıştırılır; duran kayda dokunmaz. Çalıştırılmadan da site açılır, yeni bölümler uyarı gösterir.
+- Kod: `js/cari-ekstre.js`, `js/karsilik.js`, `js/kisi.js`, `js/dekont-esle.js`, `js/iban.js` (kurallar); `js/cari-ekstre-ui.js`, `js/kisi-ui.js`, `js/dekont-ui.js` (sayfalar); testler `tests/kisi-cari.test.mjs`, `tests/rls_038_test.sql`.
+
+## Cariler sayfası: cariler, belge kontrolü, tutmayan yerler, şantiyeler
+Menüdeki "Cariler" budur (önceki adı Ön muhasebe masası). Yeni cari açma ve paket dışında veriyi değiştirmez; bütün rakamlar cari hareketlerinden hesaplanır ve cari kartıyla aynıdır.
 - **Cariler:** her cari tek satır: yapılan iş, ödenen, kalan, resmi, gayri resmi, son hareket ve durum (borçluyuz, fazla ödenmiş, işi yazılmamış, kapandı, gider). Arama, şantiye, durum, sıralama; "Cariyi tek satırda topla" şantiyeleri birleştirir. Excel'e iner. Satıra dokununca cari kartı açılır.
-- **Kontrol:** işi yazılmamış ödeme, fazla ödeme, resmi ödemenin eksik faturası, iki kez veya iki şantiyede yazılmış ödeme, iki kez yazılmış metraj, tekrar eden fatura numarası, resmi / gayri resmi boş ödeme. Her başlıkta ne yapılacağı yazar. Excel'lerde belirsiz kalan yerler "Cevap bekleyen sorular"da durur; cevap yazılınca listeden çıkar.
+- **Tutmayan yerler:** işi yazılmamış ödeme, fazla ödeme, resmi ödemenin eksik faturası, iki kez veya iki şantiyede yazılmış ödeme, iki kez yazılmış metraj, tekrar eden fatura numarası, resmi / gayri resmi boş ödeme. Her başlıkta ne yapılacağı yazar. Excel'lerde belirsiz kalan yerler "Cevap bekleyen sorular"da durur; cevap yazılınca listeden çıkar.
 - **Şantiyeler:** borcumuz, fazla ödenen, kalem kalem nereye gitti, kim ödedi.
 - **Paket yükle:** birçok Excel'den hazırlanmış kayıtları tek `.json` dosyasıyla alır. Önce cari cari ne yazılacağını gösterir; sitede aynı gün ve tutarda kaydı olan satır işaretsiz gelir. Aynı paket ikinci kez yüklenirse yazılmış kayıt tekrar eklenmez.
 - Kod: `js/on-muhasebe.js` ve `js/cari-paket.js` (kurallar), `js/on-muhasebe-ui.js` (sayfa), testler `tests/on-muhasebe.test.mjs`.

@@ -43,7 +43,19 @@ Kullanıcı hücreye yazar ─► izgara.js (klavye, yapıştırma, odak)
 - Satır sırası: varsayılan tarih/ay; elle sıralanırsa `ayarlar` tablosunda `defter_sira:<cari>:<şantiye>:<bölüm>` listesi (`elleSirala`, `siraTasi`). Kayıtlara sıra sütunu eklenmez.
 - Excel'den yapıştırma `yapistirCoz`: başlık satırı varsa sütun adına göre eşler (eş anlamlılar `BASLIK` tablosunda).
 
-## Ön muhasebe masası akışı
+## Cari ekstresi, kişi kartı ve dekont akışı (038)
+```
+Dekont (PDF/resim) ─► okuma.js metin ─► dekont-esle.js dekontCoz (tutar, tarih, IBAN'lar)
+   └► oner: ibanlar tablosu → kişi/cari; yoksa ad ─► kayıtlı ödeme? bekleyen bordro? ─► kullanıcı onayı ─► dekont-ui.js yazar
+Kişi: isciler (kart) ─ cari_id ─► cariler      bordro.isci_id ─► isciler      puantaj.isci_id ─► isciler
+```
+- Asıl para kaydı yine yalnız `cari_hareketleri`'dir. Ekstre onu Borç / Alacak / Bakiye olarak gösterir (`js/cari-ekstre.js`); ayrı bakiye saklanmaz. Azaltan türler (ödeme) Borç, artıran türler (iş, mal) Alacak sütunundadır.
+- Kişinin tek kartı `isciler` satırıdır. Bize bağlı personelin carisi kendisidir; taşeronun işçisinin carisi taşerondur, ödemesi taşerondan düşer.
+- `js/karsilik.js` belge karşılığını her açılışta hesaplar, kaydetmez. Fatura ödemeye elle bağlanmaz; tarih sırasıyla dağıtılır.
+- `kisi_bilgileri`, `is_donemleri`, `ibanlar` `js/store.js`'te `GIZLI_TABLOLAR`'dadır, `TABLOLAR`'da değildir: yedek, asistan ve günlük `TABLOLAR`'ı ya da kendi listesini kullanır. Yeni bir yere tablo listesi verilirken bu üçü eklenmez (test: `tests/kisi-cari.test.mjs`).
+- `cari_hareketleri.dekont_ozet` dosyanın SHA-256 özetidir: aynı dekont ikinci kez işlenmez, dosya önce belgelerde sonra WhatsApp arşivinde aranır.
+
+## Cariler sayfası (ön muhasebe masası) akışı
 - `js/on-muhasebe.js` saftır: cari satırları (`cariTablosu`), durum (`durumu`), tutmayan yerler (`kontroller`), şantiye özeti. Borç artıran ve azaltan türler `js/cari.js`'ten, ödeme sınıfı `js/defter.js`'ten gelir. Borç ile fazla ödeme birbirinden düşülmez.
 - `js/cari-paket.js` paketi denetler (yalnız izinli sütunlar, kayıt anahtarı, IBAN / kimlik / kart numarası yok), her kaydın durumunu bulur (`yeni`, `sor`, `benzer`, `aktarilmis`) ve yazılacak satırları hazırlar. Yalnız `yeni` seçili gelir. Kayıt anahtarı `arsiv_anahtar` sütunudur (014); `yapi_denetim`'de bu sütun olmadığı için şantiye, tarih, tutar ve açıklamaya bakılır.
 - Ödenmiş bordro ve yapı denetim ödemesi cariye veritabanı tetikleyicisiyle düşer; paket ayrıca cari satırı yazmaz.

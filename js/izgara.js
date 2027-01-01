@@ -6,6 +6,7 @@
    En alttaki boş satır yeni kayıttır; zorunlu alanlar dolunca kaydedilir. Kilitli satır (başka sayfadan gelen) düzenlenmez, nedeni gösterilir.
 
    izgara({ id, sutunlar: [{ ad, etiket, tip, secenek, bicim, genis, dar }], satirlar: [{ id, deger(ad), kilit, rozet, uyari }],
+            sütunda sag: sayı gibi sağa yaslanır, sinif: sütuna ek sınıf; satırda hucreKilit(ad): yalnız o hücrenin kilit nedeni, dugum(ad): hücrede metin yerine gösterilecek öğe
             yeniSatir: { deger(ad), ipucu } | null, yaz(satirId, ad, metin) → Promise<yeniId?>, sil(satirId), yapistir(satirId, ad, metin), tasi(satirId, hedefId, sonra) | null, alt: { ad: metin } }) */
 import { el, tl, tr } from './dom.js';
 
@@ -67,6 +68,7 @@ export function izgara(o) {
   const basla = (td, ilkMetin) => {
     const rid = td.dataset.rid, alan = td.dataset.alan, s = sutun(alan), r = satir(rid);
     if (r?.kilit) { alert(r.kilit); return; }
+    const hk = r?.hucreKilit?.(alan); if (hk) { alert(hk); return; }
     if (s.salt) { alert(s.salt); return; }
     const ilk = duzenMetni(s, r.deger(alan));
     const liste = s.tip === 'secim' ? `dl-${o.id}-${alan}` : null;
@@ -173,6 +175,7 @@ export function izgara(o) {
       e.preventDefault();
       const r = satir(rid), s = sutun(alan);
       if (r.kilit) return alert(r.kilit);
+      const hk = r.hucreKilit?.(alan); if (hk) return alert(hk);
       if (s.salt) return alert(s.salt);
       if (r.deger(alan) === null || r.deger(alan) === undefined || r.deger(alan) === '') return;
       calis(() => o.yaz(rid, alan, ''));
@@ -188,24 +191,24 @@ export function izgara(o) {
     e.preventDefault();
     const { rid, alan } = td.dataset, r = satir(rid);
     if (/[\t\n]/.test(m.replace(/\r?\n$/, '')) && o.yapistir) return calis(() => o.yapistir(rid, alan, m));
-    if (r.kilit) return alert(r.kilit);
+    const hk = r.kilit || r.hucreKilit?.(alan) || sutun(alan).salt; if (hk) return alert(hk);
     calis(() => o.yaz(rid, alan, m.replace(/\r?\n$/, '')));
   };
 
   const t = el('table', { class: 'hucreler', 'data-izgara': o.id, onkeydown: tusa, onpaste: yapistirOlay,
     onfocusout: e => { if (!e.relatedTarget || !t.contains(e.relatedTarget)) d.odak = false; } },
-    el('thead', {}, el('tr', {}, el('th', { class: 'no' }, '#'), o.sutunlar.map(s => el('th', { 'data-alan': s.ad, class: [s.tip === 'para' || s.tip === 'sayi' ? 's' : '', s.genis ? 'genis' : '', s.dar ? 'dar' : ''].join(' ').trim() || null, title: s.ipucu || null }, s.etiket)), o.sil ? el('th', { class: 'no' }) : null)),
+    el('thead', {}, el('tr', {}, el('th', { class: 'no' }, '#'), o.sutunlar.map(s => el('th', { 'data-alan': s.ad, class: [s.tip === 'para' || s.tip === 'sayi' || s.sag ? 's' : '', s.genis ? 'genis' : '', s.dar ? 'dar' : '', s.sinif || ''].join(' ').trim() || null, title: s.ipucu || null }, s.etiket)), o.sil ? el('th', { class: 'no' }) : null)),
     el('tbody', {}, satirlar.map((r, i) => el('tr', { 'data-rid': r.id, class: [r.yeni ? 'yeni' : '', r.kilit ? 'kilitli' : '', r.uyari ? 'uyarili' : '', r.sinif || ''].join(' ').trim() || null, title: r.uyari || null },
       el('td', { class: 'no', title: r.kilit || r.uyari || null },
         o.tasi && !r.yeni ? el('button', { type: 'button', class: 'tutamak', tabIndex: -1, title: 'Sürükleyip sırasını değiştirin (Alt+↑ / Alt+↓)', 'aria-label': 'Satırı taşı', onpointerdown: e => surukle(e, r.id) }, '⠿') : null, r.yeni ? (o.yeniSatir.taslak ? '✎' : '+') : String(i + 1), r.kilit ? ' 🔒' : '', r.uyari && !r.kilit ? ' ⚠' : ''),
       o.sutunlar.map(s => el('td', {
         'data-rid': r.id, 'data-alan': s.ad, tabIndex: -1,
-        class: [s.tip === 'para' || s.tip === 'sayi' ? 's' : '', s.genis ? 'genis' : '', s.dar ? 'dar' : ''].join(' ').trim() || null,
+        class: [s.tip === 'para' || s.tip === 'sayi' || s.sag ? 's' : '', s.genis ? 'genis' : '', s.dar ? 'dar' : '', s.sinif || ''].join(' ').trim() || null,
         onclick: e => { const td = e.currentTarget; if (duzen?.td === td) return; if (td.classList.contains('aktif')) basla(td); else sec(r.id, s.ad); },
         ondblclick: e => { if (duzen?.td !== e.currentTarget) basla(e.currentTarget); },
-      }, r.yeni && i === satirlar.length - 1 && s === o.sutunlar[0] && !r.deger(s.ad) && o.yeniSatir.ipucu ? el('span', { class: 'soluk' }, o.yeniSatir.ipucu) : varsayilanBicim(s, r.deger(s.ad)), s === o.sutunlar.at(-1) && r.rozet ? el('span', { class: 'rozet izgara-rozet' }, r.rozet) : null)),
+      }, r.yeni && i === satirlar.length - 1 && s === o.sutunlar[0] && !r.deger(s.ad) && o.yeniSatir.ipucu ? el('span', { class: 'soluk' }, o.yeniSatir.ipucu) : r.dugum?.(s.ad) || varsayilanBicim(s, r.deger(s.ad)), s === o.sutunlar.at(-1) && r.rozet ? el('span', { class: 'rozet izgara-rozet' }, r.rozet) : null)),
       o.sil ? el('td', { class: 'no' }, !r.yeni && !r.kilit && !r.silinmez ? el('button', { type: 'button', class: 'kucuk tehlike izgara-sil', title: 'Satırı sil', 'aria-label': 'Satırı sil', onclick: () => calis(() => o.sil(r.id)) }, '✕') : null) : null))),
-    o.alt ? el('tfoot', {}, el('tr', {}, el('td', { class: 'no' }), o.sutunlar.map(s => el('td', { class: s.tip === 'para' || s.tip === 'sayi' ? 's' : null }, o.alt[s.ad] ?? '')), o.sil ? el('td', { class: 'no' }) : null)) : null);
+    o.alt ? el('tfoot', {}, el('tr', {}, el('td', { class: 'no' }), o.sutunlar.map(s => el('td', { class: s.tip === 'para' || s.tip === 'sayi' || s.sag ? 's' : null }, o.alt[s.ad] ?? '')), o.sil ? el('td', { class: 'no' }) : null)) : null);
 
   if (d.odak) setTimeout(() => odakla(o.id), 0);
   return el('div', { class: 'tablo izgara-kap' }, t);

@@ -1974,3 +1974,18 @@ html[data-pencere] .sb-kap{height:calc(100vh - 24px)}
 button.om-sirala{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 button.om-sirala:hover{color:var(--ana);text-decoration:underline}
 .om-iki{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+
+/* Cari ekstresi, kişi kartı, puantaj çizelgesi, dekont işle (js/cari-ekstre-ui.js, js/kisi-ui.js, js/dekont-ui.js) */
+.ce-kars{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12.5px;white-space:normal;min-width:180px}
+tr.ce-gayri td{font-style:italic}
+.kk-ad{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:2px}
+.kk-iki{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;margin:12px 0}
+.kk-iki>.kutu{margin:0;min-width:0}
+.kk-bas{justify-content:space-between;align-items:center}.kk-bas h3{margin:0}
+.kk-liste{display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:4px 14px;margin:10px 0 0}
+.kk-liste dt{color:var(--soluk)}.kk-liste dd{margin:0;overflow-wrap:anywhere}
+.kk-iban{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hucreler .kk-gun{min-width:30px;width:30px;padding-left:2px;padding-right:2px;text-align:center}
+.hucreler .kk-pazar{background:var(--sbg)}
+.hucreler .kk-don{position:sticky;left:0;z-index:1;background:var(--yuzey);min-width:130px}
+button.kk-isim{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--ana);cursor:pointer;text-align:left}
