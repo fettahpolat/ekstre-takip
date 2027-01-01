@@ -6,6 +6,15 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Sohbette belge ve resim içinde arama (035)
+**İstek:** Elde olmayan dosyanın yanında "eksik" yazsın; arama dekontun ve resmin içindeki yazıya da baksın, nerede aranacağı işaretlensin.
+**Yapılanlar:** Arama kutusunun yanında "Mesajlar", "Belge içi", "Resim içi" işaretleri. Sonuçta eşleşen yazı parçası boyalı görünür; tutar her yazılışıyla bulunur (12500 = 12.500). Okunan yazı `dosya_metinleri` tablosunda, banka kartı numarası gizlenerek durur. Eksik dosya kırmızı "Eksik" rozeti taşır. Dosya kuryesine "Yeni dosyaların yazısını oku" düğmesi ve hazır `metinler.jsonl` yüklemesi eklendi.
+**Kim yazdı:** arama ekranı ve stiller Antigravity; veritabanı, kart gizleme, arama kuralları, yazı okuma ve testler Claude.
+**Dosyalar:** `js/dosya-metin.js`, `js/sohbet-ui.js`, `js/store.js`, `js/kurye-ui.js`, `css/style.css`, `supabase/migrations/035_dosya_metinleri.sql`, `tests/dosya-metin.test.mjs`, `tests/rls_035_test.sql`, belgeler.
+**Doğrulama:** `npm test` 505/505; `tests/rls_035_test.sql` PGlite'ta tamam; 25.000 mesaj ve 5.500 yazıyla arama ölçüldü; uydurma veriyle tarayıcıda 1280 ve 390 px denendi.
+**Canlı:** göç 035 çalıştırıldı.
+**Açık işler:** hazır yazıların Klasörden yükle ile konması; gerçek kayıtla deneme.
+
 ## 2027-01-01 · Sohbette "henüz Drive'da değil" uyarısı ve silinen mesajların dosyaları
 **İstek:** Sohbet dosyaları eksiksiz olsun, silinenlerden de bulunsun; Drive'daki dosya "henüz Drive'da değil" görünmesin.
 **Neden:** Yükleme, dosyayı Drive'a koyuyor ama elde var işaretli mesaja Drive adresini yazmıyordu; aktarma da kuryedeki dosyaya bakmıyordu.

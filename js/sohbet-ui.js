@@ -1,5 +1,7 @@
 /* Sohbetler sayfası: WhatsApp Web görünümü, sayfalama, arama, belge işlemleri ve paket yükleme.
    Kendi kabını günceller (ctx.ciz çağırmaz) ve innerHTML kullanmaz. */
+import { aramaKelimeleri } from './dosya-metin.js';
+import { sadelestir } from './belge.js';
 import { el, tr } from './dom.js';
 import { paketDenetle, paketleriAyir, akis, yazilar, sureYazi, onizleme, turYazi } from './sohbet.js';
 
@@ -21,6 +23,7 @@ const durum = {
   panel: null, // null | 'arama' | 'islemsiz'
   panelIstekNo: 0,
   aramaKelime: '',
+  aramaYer: { mesaj: true, belge: true, resim: true },
   aramaSonuc: [],
   aramaYukleniyor: false,
   tarihDeger: '',
@@ -562,13 +565,16 @@ async function aramaYap(kelime) {
   ustCiz();
   panelCiz();
   try {
-    const sonuc = await ui.ctx.S.sohbetAkis({
+    const sonuc = await ui.ctx.S.sohbetIcerikAra({
       sohbet_id: durum.seciliId,
       kelime: temiz,
+      mesaj: Boolean(durum.aramaYer.mesaj),
+      belge: Boolean(durum.aramaYer.belge),
+      resim: Boolean(durum.aramaYer.resim),
       adet: 100,
     });
     if (pNo !== durum.panelIstekNo) return;
-    durum.aramaSonuc = (Array.isArray(sonuc) ? sonuc : []).slice().reverse();
+    durum.aramaSonuc = Array.isArray(sonuc) ? sonuc.slice() : [];
     durum.aramaYukleniyor = false;
     panelCiz();
   } catch (e) {
@@ -991,7 +997,7 @@ function ustCiz() {
   if (!ui.ust) return;
   const s = seciliSohbet();
   if (!s) {
-    koy(ui.ust, 
+    koy(ui.ust,
       el('div', { class: 'sb-ust-sol' },
         el('span', { class: 'sb-ust-baslik' }, 'Sohbet seçilmedi'),
       ),
@@ -1002,8 +1008,8 @@ function ustCiz() {
   const aramaGirdi = el('input', {
     type: 'search',
     class: 'sb-arama-girdi',
-    placeholder: 'Mesajlarda ara…',
-    'aria-label': 'Mesajlarda ara',
+    placeholder: 'Sohbette ara…',
+    'aria-label': 'Sohbette ara',
     value: durum.aramaKelime,
     oninput: (e) => {
       durum.aramaKelime = e.target.value;
@@ -1021,6 +1027,42 @@ function ustCiz() {
     },
   });
 
+  const aramaYerSecenek = [
+    ['mesaj', 'Mesajlar'],
+    ['belge', 'Belge içi'],
+    ['resim', 'Resim içi'],
+  ];
+
+  const aramaYerGrup = el('fieldset', { class: 'sb-arama-yer' },
+    el('legend', { class: 'sb-arama-yer-baslik' }, 'Nerede aransın'),
+    ...aramaYerSecenek.map(([anahtar, etiket]) => {
+      const kutu = el('input', {
+        type: 'checkbox',
+        class: 'sb-arama-yer-kutu',
+        onchange: (e) => {
+          const isaretli = e.target.checked;
+          if (!isaretli) {
+            const baskaSecili = aramaYerSecenek.some(([k]) => k !== anahtar && durum.aramaYer[k]);
+            if (!baskaSecili) {
+              e.target.checked = true;
+              return;
+            }
+          }
+          durum.aramaYer[anahtar] = isaretli;
+          if (durum.panel === 'arama' && String(durum.aramaKelime || '').trim()) {
+            aramaYap(durum.aramaKelime);
+          }
+        },
+      });
+      kutu.defaultChecked = Boolean(durum.aramaYer[anahtar]);
+      kutu.checked = kutu.defaultChecked;
+      return el('label', { class: 'sb-arama-yer-sec' },
+        kutu,
+        el('span', {}, etiket),
+      );
+    }),
+  );
+
   const tarihGirdi = el('input', {
     type: 'date',
     class: 'sb-tarih-girdi',
@@ -1032,7 +1074,7 @@ function ustCiz() {
 
   const islemsizAktif = durum.panel === 'islemsiz';
 
-  koy(ui.ust, 
+  koy(ui.ust,
     el('div', { class: 'sb-ust-sol' },
       el('button', {
         type: 'button',
@@ -1053,6 +1095,7 @@ function ustCiz() {
     ),
     el('div', { class: 'sb-ust-arac' },
       aramaGirdi,
+      aramaYerGrup,
       tarihGirdi,
       el('button', {
         type: 'button',
@@ -1287,11 +1330,20 @@ function balonSatir(oge, grupMu) {
   );
 }
 
+function eksikRozet() {
+  return el('span', {
+    class: 'sb-rozet sb-rozet-eksik',
+    title: 'Bu dosya elimizde yok; WhatsApp yedeğinde bulunamadı',
+  }, 'Eksik');
+}
+
 function ekBileseni(m) {
   const ek = m.ek;
   const gorselMi = m.tur === 'resim' || m.tur === 'video' || m.tur === 'cikartma';
   const sesMi = m.tur === 'ses';
+  const belgeMi = !gorselMi && !sesMi;
   const arsivBelge = ek.ozet ? ui.ctx.belgeVar(ek.ozet) : null, acilir = Boolean(ek.drive_id || arsivBelge);
+  const eksikMi = !acilir && ek.var === false;
   const url = ek.ozet ? durum.kucukUrl.get(ek.ozet) : null;
   const dugumler = [];
 
@@ -1374,7 +1426,10 @@ function ekBileseni(m) {
     const kartIcerik = [
       kucukKap,
       el('span', { class: 'sb-belge-bilgi' },
-        el('span', { class: 'sb-belge-ad' }, ek.ad || turYazi(m.tur) || 'Belge'),
+        el('span', { class: 'sb-belge-ad-satir' },
+          el('span', { class: 'sb-belge-ad' }, ek.ad || turYazi(m.tur) || 'Belge'),
+          eksikMi ? eksikRozet() : null,
+        ),
         bilgiParca ? el('span', { class: 'sb-belge-meta' }, bilgiParca) : null,
       ),
     ];
@@ -1394,8 +1449,8 @@ function ekBileseni(m) {
   // Dosya ve arşiv rozetleri
   const rozetler = [];
   if (!acilir) {
-    if (ek.var === false) {
-      rozetler.push(el('span', { class: 'sb-rozet sb-rozet-eksik' }, 'Dosya eksik'));
+    if (eksikMi && !belgeMi) {
+      rozetler.push(eksikRozet());
     } else if (ek.var === true) {
       rozetler.push(el('span', { class: 'sb-rozet sb-rozet-bekle' }, "Dosya henüz Drive'da değil"));
     }
@@ -1453,6 +1508,72 @@ function islemBileseni(m, goster) {
   );
 }
 
+function vurguluDugumler(yazi, aranan) {
+  const metin = String(yazi ?? '');
+  if (!metin) return [];
+  const kelimeler = [...new Set(aramaKelimeleri(aranan).flatMap(k => k.split('|')))];
+  if (!kelimeler.length) return [metin];
+
+  // Karakter karakter sadeleştirerek özgün metindeki başlangıç/bitiş konumlarını koru
+  let sade = '';
+  const baslar = [];
+  const sonlar = [];
+  let i = 0;
+  for (const ch of metin) {
+    const bas = i;
+    i += ch.length;
+    if (/\p{M}/u.test(ch)) continue;
+    const parca = /\s/.test(ch) ? ' ' : sadelestir(ch);
+    if (!parca) {
+      sade += ' ';
+      baslar.push(bas);
+      sonlar.push(i);
+    } else {
+      for (let j = 0; j < parca.length; j++) {
+        sade += parca[j];
+        baslar.push(bas);
+        sonlar.push(i);
+      }
+    }
+  }
+
+  const araliklar = [];
+  for (const k of kelimeler) {
+    let ara = 0;
+    while (ara <= sade.length - k.length) {
+      const idx = sade.indexOf(k, ara);
+      if (idx === -1) break;
+      const bas = baslar[idx];
+      let son = sonlar[idx + k.length - 1];
+      while (son < metin.length && /\p{M}/u.test(metin[son])) son += 1;
+      araliklar.push([bas, son]);
+      ara = idx + k.length;
+    }
+  }
+  if (!araliklar.length) return [metin];
+
+  araliklar.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const birlesik = [];
+  for (const [bas, son] of araliklar) {
+    const onceki = birlesik[birlesik.length - 1];
+    if (onceki && bas <= onceki[1]) {
+      if (son > onceki[1]) onceki[1] = son;
+    } else {
+      birlesik.push([bas, son]);
+    }
+  }
+
+  const dugumler = [];
+  let konum = 0;
+  for (const [bas, son] of birlesik) {
+    if (bas > konum) dugumler.push(metin.slice(konum, bas));
+    dugumler.push(el('mark', { class: 'sb-eslesme' }, metin.slice(bas, son)));
+    konum = son;
+  }
+  if (konum < metin.length) dugumler.push(metin.slice(konum));
+  return dugumler;
+}
+
 function panelCiz() {
   if (!ui.panel) return;
   if (!durum.panel) {
@@ -1462,6 +1583,7 @@ function panelCiz() {
   }
 
   ui.panel.classList.add('sb-panel-acik');
+  const aramaMi = durum.panel === 'arama';
   const baslik = durum.panel === 'islemsiz'
     ? 'İşlenmemiş belgeler'
     : `Arama: "${durum.aramaKelime}"`;
@@ -1470,13 +1592,24 @@ function panelCiz() {
   if (durum.aramaYukleniyor) {
     govde = el('div', { class: 'sb-panel-bos' }, 'Aranıyor…');
   } else if (!durum.aramaSonuc.length) {
-    govde = el('div', { class: 'sb-panel-bos' },
-      durum.panel === 'islemsiz' ? 'İşlenmemiş belge bulunmadı.' : 'Eşleşen mesaj bulunmadı.',
-    );
+    if (durum.panel === 'islemsiz') {
+      govde = el('div', { class: 'sb-panel-bos' }, 'İşlenmemiş belge bulunmadı.');
+    } else {
+      const kapali = [];
+      if (!durum.aramaYer.belge) kapali.push('Belge içi');
+      if (!durum.aramaYer.resim) kapali.push('Resim içi');
+      govde = el('div', { class: 'sb-panel-bos' },
+        el('div', {}, 'Eşleşen bir şey bulunmadı.'),
+        kapali.length
+          ? el('div', { class: 'sb-panel-ipucu' }, `${kapali.join(' ve ')} işaretli değil.`)
+          : null,
+      );
+    }
   } else {
     govde = el('div', { class: 'sb-panel-liste' },
       ...durum.aramaSonuc.map(m => {
         const metin = onizleme(m) || m.ek?.ad || m.metin || turYazi(m.tur) || 'Mesaj';
+        const metinDugum = aramaMi ? vurguluDugumler(metin, durum.aramaKelime) : [metin];
         return el('button', {
           type: 'button',
           class: 'sb-panel-oge',
@@ -1484,15 +1617,21 @@ function panelCiz() {
         },
           el('span', { class: 'sb-panel-ust' },
             el('span', { class: 'sb-panel-gonderen' }, m.gonderen || (m.yon === 'giden' ? 'Ben' : 'Karşı taraf')),
-            el('span', { class: 'sb-panel-tarih' }, `${tr(m.tarih)} ${m.saat || ""}`.trim()),
+            el('span', { class: 'sb-panel-tarih' }, `${tr(m.tarih)} ${m.saat || ''}`.trim()),
           ),
-          el('span', { class: 'sb-panel-metin' }, metin),
+          el('span', { class: 'sb-panel-metin-satir' },
+            el('span', { class: 'sb-panel-metin' }, ...metinDugum),
+            m.ek?.var === false ? eksikRozet() : null,
+          ),
+          aramaMi && m.parca
+            ? el('span', { class: 'sb-panel-parca' }, ...vurguluDugumler(m.parca, durum.aramaKelime))
+            : null,
         );
       }),
     );
   }
 
-  koy(ui.panel, 
+  koy(ui.panel,
     el('div', { class: 'sb-panel-baslik' },
       el('span', { class: 'sb-panel-ad' }, `${baslik} (${durum.aramaSonuc.length === 100 ? 'son 100' : durum.aramaSonuc.length})`),
       el('button', {
