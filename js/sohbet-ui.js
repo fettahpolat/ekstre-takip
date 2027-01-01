@@ -1250,6 +1250,7 @@ function balonSatir(oge, grupMu) {
 
   if (silindi) {
     icerik.push(el('div', { class: 'sb-silindi' }, '⊘ Bu mesaj silindi'));
+    if (m.ek) icerik.push(ekBileseni({ ...m, tur: 'belge' }));   // silinen mesajın sonradan bulunan dosyası
   } else {
     if (m.ek) {
       icerik.push(ekBileseni(m));
