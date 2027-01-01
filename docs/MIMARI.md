@@ -85,6 +85,9 @@ Görünüm seçimindeki üçüncü seçenek (`Gorunum.duzen = 'pencereli'`), yal
 ## Sohbetler (032)
 `js/sohbet.js` (saf) paketi denetler, satıra çevirir ve ekran akışını hazırlar; `js/sohbet-ui.js` WhatsApp görünümünü çizer ve kendi kabını günceller (`ciz` çağırmaz). Mesajlar `hepsiniOku`'ya girmez, `sira` ile parça parça okunur. Kaynağa özel iş yalnız paketi üreten araçtadır (`tools/whatsapp-paket.mjs`). Ayrıntı: `docs/SOHBET_MIMARISI.md`.
 
+## Belge ve resim içinde arama (035)
+Dosyadan okunan yazı `dosya_metinleri`nde durur (özet başına bir satır, dosya Drive'da kalır). `js/dosya-metin.js` (saf): yazıyı hazırlar, banka kartı numarasını gizler, aranan tutarın yazılışlarını üretir. Arama `sohbet_icerik_ara` ile veritabanında yapılır (RLS geçerli). Yazı iki yoldan gelir: Ayarlar > Dosya kuryesi > "Yeni dosyaların yazısını oku" (tarayıcıda PDF metni ve OCR) ya da klasörden yüklenen hazır `metinler.jsonl`. Dosya kuryeden silinince yazısı da silinir.
+
 ## Silinenler (025)
 Her silme `islem_gunlugu`'na düşer. `js/silinenler.js` (saf) listeyi, `js/silinenler-ui.js` sayfayı verir; `silineni_getir(no)` aynı anda silinenleri tek işlemde geri yazar (023'teki yükleyiciyi kullanır). Yeni kayıt tablosu eklenirse 025'teki dizi, `js/store.js` `SIL_GUNLUK` ve `TABLO_ADI` birlikte güncellenir.
 

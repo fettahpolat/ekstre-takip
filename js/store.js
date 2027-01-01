@@ -6,6 +6,7 @@ import { KORUNAN, kapaliMi } from './ay-kapanis.js';
 import { bellekOku } from './yerel-model.js';
 import { ORTAK_TABLO, ayarAnahtari, ayarlariSuz, sirketEsle } from './sirket.js';
 import { postaYolu } from './posta-parca.js';
+import { aramaKelimeleri, icerikEslesir, metinHazirla } from './dosya-metin.js';
 import { satirlar as sohbetSatirlari, onizleme as sohbetOnizleme, metinSatirlari } from './sohbet.js';
 // Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir; cari_hareketleri, ona kendiliğinden yazan tablolardan önce gelir. 029'daki yedek_geri_yukle ile aynı sıra (tests/yedek.test.mjs denetler).
 export const TABLOLAR = ['sirketler', 'limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
@@ -339,6 +340,7 @@ async function kuryeSil(ozet) {
   if (!id) return;
   await kurye().sil(id);
   hata(await sb.from('drive_dosyalari').delete().eq('ozet', ozet).eq('cesit', 'asil'));
+  if (!metinYok) await sb.from('dosya_metinleri').delete().eq('ozet', ozet);   // okunan yazı da dosyayla gider
 }
 const sayfaSayfa = async q => { const out = []; for (let i = 0; ; i += 1000) { const p = hata(await q().range(i, i + 999)); out.push(...p); if (p.length < 1000) return out; } };
 /* Kuryede olmayan dosyalar. belgeler ve mesajlar: Map(özet → { ad, tur, boyut, klasor, ... }); depodaki: Supabase'de duran belge satırları */
@@ -466,6 +468,38 @@ export async function sohbetAkis({ sohbet_id, once = null, sonra = null, adet = 
   for (const k of sade) q = q.ilike('ara', `%${kacis(k)}%`);
   const ileri = sonra !== null, l = sohbetHata(await q.order('sira', { ascending: ileri }).order('id', { ascending: ileri }).limit(adet)) || [];
   return ileri ? l : l.reverse();
+}
+/* Belge ve resim içinde arama (035). yer: { mesaj, belge, resim }. Dönüş: yeniden eskiye mesajlar, her birinde `parca` */
+let metinYok = false;
+const metinHata = r => { if (r.error && (['42P01', 'PGRST202', 'PGRST205'].includes(r.error.code))) { metinYok = true; throw new Error('Belge ve resim içinde arama için 035 kurulum adımı gerekli (KURULUM.md).'); } return hata(r); };
+export async function sohbetIcerikAra({ sohbet_id, kelime, mesaj = true, belge = true, resim = true, adet = 100 }) {
+  const kelimeler = aramaKelimeleri(kelime), yer = { mesaj, belge, resim }; if (!kelimeler.length) return [];
+  if (DENEME) {
+    const out = [], l = await yerelAkis(sohbet_id);
+    for (let i = l.length - 1; i >= 0 && out.length < adet; i--) { const e = icerikEslesir(l[i], l[i].ek?.ozet ? await idbIs('readonly', o => o.get('metin:' + l[i].ek.ozet)) : null, kelimeler, yer); if (e) out.push({ ...l[i], ...e }); }
+    return out;
+  }
+  try { return metinHata(await sb.rpc('sohbet_icerik_ara', { p_sohbet: sohbet_id, p_kelimeler: kelimeler, p_mesaj: mesaj, p_belge: belge, p_resim: resim, p_adet: adet })).map(x => ({ ...x.mesaj, parca: x.parca })); }
+  catch (e) { if (metinYok && mesaj) return (await sohbetAkis({ sohbet_id, kelime, adet })).reverse(); throw e; }   // 035 yoksa eski arama
+}
+/* satirlar: [{ ozet, metin }]; var olan yazının yerine geçer */
+export async function metinleriYaz(satirlar, ilerleme = () => {}) {
+  for (let i = 0; i < satirlar.length; i += 100) {
+    const p = satirlar.slice(i, i + 100).map(x => ({ ozet: x.ozet, metin: metinHazirla(x.metin) }));
+    if (DENEME) for (const x of p) await idbIs('readwrite', o => o.put(x.metin, 'metin:' + x.ozet));
+    else metinHata(await sb.from('dosya_metinleri').upsert(p, { onConflict: 'user_id,ozet' }));
+    hareket(); ilerleme(Math.min(i + 100, satirlar.length), satirlar.length);
+  }
+}
+/* Drive'da duran ama yazısı okunmamış sohbet dosyaları: Map(özet → { ozet, ad, tur, boyut }) */
+export async function metniOkunmamis() {
+  metinHata(await sb.from('dosya_metinleri').select('ozet').limit(1));   // tablo yoksa anlaşılır hata
+  const [okunan, mesaj] = await Promise.all([
+    sayfaSayfa(() => sb.from('dosya_metinleri').select('ozet').order('id')),
+    sayfaSayfa(() => sb.from('sohbet_mesajlari').select('id,ek').eq('ek->>var', 'true').order('id'))]);
+  const var_ = new Set(okunan.map(x => x.ozet)), out = new Map();
+  for (const { ek } of mesaj) if (ozetMi(ek.ozet) && !var_.has(ek.ozet) && /^(application\/pdf|image\/(jpeg|png))$/.test(ek.tur || '')) out.set(ek.ozet, { ozet: ek.ozet, ad: ek.ad, tur: ek.tur, boyut: ek.boyut });
+  return out;
 }
 export async function sohbetKimlikle(sohbet_id, oz) {
   if (DENEME) return (await yerelAkis(sohbet_id)).find(x => x.ozet === oz) || null;
