@@ -6,6 +6,16 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Sohbetler iPhone düzeninde (037)
+**İstek:** Sohbetler iOS'taki WhatsApp uygulamasının arayüzü ve işlevleriyle çalışsın.
+**Yapılanlar:** Liste: büyük başlık, bütün mesajlarda arama, Tümü / Okunmamış / Favoriler / Gruplar, arşiv, sabitleme, okunmamış sayısı; altta Sohbetler, Aramalar, Yıldızlı. Basılı tutunca (bilgisayarda sağ tık) menü, yana kaydırınca arşiv, okunmadı, yanıt. Sohbet: kuyruklu balon, tarih, yanıt, yıldız, kopyala, ilet; sesli mesaj sayfada çalar (1, 1,5, 2 kat), fotoğraf tam ekran açılır ve kaydırılır. Kişi bilgisi: telefonla ara, WhatsApp'ta aç, medya / bağlantı / belge galerisi, yıldızlılar, dışa aktarma. Yazı kutusu mesajı WhatsApp'ta hazır açar. Muhasebe düğmeleri (Hareket yap, İşlendi, Gerek yok) yerinde, menüde de var.
+**Yapılmayanlar:** Site WhatsApp'a bağlı olmadığı için mesaj gönderme, görüntülü arama, durum ve okundu işareti yok. WhatsApp logosu ve duvar deseni kullanılmadı.
+**Kim yazdı:** Claude.
+**Dosyalar:** `js/sohbet-ui.js`, `js/sohbet-parca.js`, `js/sohbet.js`, `js/store.js`, `js/ui.js`, `css/sohbet.css`, `index.html`, `supabase/migrations/037_sohbet_isaretleri.sql`, `tests/sohbet.test.mjs`, `tests/rls_037_test.sql`, belgeler.
+**Doğrulama:** `npm test` 519/519; `tests/rls_037_test.sql` yerel PostgreSQL 16'da tamam. Uydurma sohbetlerle tarayıcıda 390 ve 1280 px, açık/koyu: bütün işlevler, dokunma hareketleri.
+**Canlı:** göç 037 çalıştırıldı.
+**Açık işler:** gerçek iPhone ve Safari.
+
 ## 2027-01-01 · Açılış ekranı ve sohbette telefon numarası (036)
 **İstek:** Muhasebe açılırken site sahibinin logosu ve altında yüzde görünsün; sohbetlerdeki kişilerin telefon numarası eklensin.
 **Yapılanlar:** Logo soluk başlar, yüzde kadar aşağıdan yukarı dolar. Yüzde zamanlayıcı değildir: inen dosya ve veritabanı cevabı sayılır. 20 saniye hiçbir şey inmezse "Yenile" çıkar. Sohbet listesinde ve sohbetin üstünde numara görünür, dokununca arar; "Telefon ekle" ile elle yazılır. Paket aracı numarayı adresten (gizli kimlikte `jid_map` eşlemesinden) ve paylaşılan kişi kartlarından alır; paket yeniden yüklenince eski sohbet ve kartlar tamamlanır, mesaj çoğalmaz. Eski "telefon saklanmaz" kuralı bu istekle değişti.

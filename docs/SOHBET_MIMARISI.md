@@ -28,6 +28,7 @@ msgstore.db + medya ─► tools/whatsapp-paket.mjs ─► paket klasörü (pake
 2. **Paket onay kutusuna kayıt düşürmez.** Eski belgelerin çoğu işlenmiştir; topluca düşerse çift kayıt olur. Belge tek tek "Hareket yap" ile işlenir.
 3. **Dosya veritabanında durmaz.** Mesaj `ek` alanında ad, tür, boyut, SHA-256 ve varsa Drive kimliğini taşır. Dosyası bulunamayan ek "Dosya eksik" yazar.
 4. **Telefon numarası yalnız `sohbetler.telefon` alanında ve kişi kartı mesajında durur** (036, site sahibinin isteği). Sohbetin kimliği yine adresin SHA-256 özetidir; ham WhatsApp adresi yazılmaz. Elle yazılan numarayı paket değiştirmez.
+   **Mesaj siteden gönderilmez.** Yazı kutusu yazıyı `wa.me` bağıyla kişinin WhatsApp'ında hazır açar; gönderme orada yapılır, mesaj siteye sonraki paketle gelir. Yanıt, WhatsApp'ın `> ` alıntısıyla eklenir.
 5. **Sıra** `sira` alanıdır: milisaniye × 1000 + aynı andaki sıra no. Sayfalama buna göredir; bütün sohbet bir kerede okunmaz.
 6. **İşlem durumu** (`islem`): boş, `islendi`, `gereksiz`. Kullanıcı işaretler. Özeti arşivde olan dosyada ayrıca "Arşivde var" yazar; bu, muhasebeye işlendiği anlamına gelmez.
 

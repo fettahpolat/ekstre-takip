@@ -1656,7 +1656,7 @@ function gelenIsle(id) {
 /* --- Sohbetler: WhatsApp görünümü (js/sohbet-ui.js) --- */
 let seciliMesaj = null;   // "Hareket yap" denen mesaj
 const belgeOzetle = oz => (oz && veri.belgeler.find(b => b.ozet === oz)) || null;
-const sohbetler = () => SB.sayfa({ veri, S, bugun, btn, kutu, uyari, git, calistir, belgeVar: belgeOzetle, dosyaAc: sohbetDosyaAc, hareketYap: m => { if (KABUK) { KABUK.ac(['mesajHareket', m.id], m); return; } seciliMesaj = m; git('mesajHareket', m.id); } });
+const sohbetler = () => SB.sayfa({ veri, S, bugun, btn, kutu, uyari, git, calistir, belgeVar: belgeOzetle, dosyaAc: sohbetDosyaAc, dosyaOku: sohbetDosyasi, kabuk: Boolean(KABUK), hareketYap: m => { if (KABUK) { KABUK.ac(['mesajHareket', m.id], m); return; } seciliMesaj = m; git('mesajHareket', m.id); } });
 /* Sohbetteki dosyanın içeriği: arşivdeyse oradan, değilse Drive'daki betikten (bilet mesajın kimliğiyle alınır) */
 async function sohbetDosyasi(m) {
   const b = belgeOzetle(m.ek?.ozet), k = 'sohbet:' + (m.ek?.ozet || m.id);

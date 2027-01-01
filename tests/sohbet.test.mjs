@@ -17,6 +17,11 @@ import {
   onizleme,
   telefonDuzelt,
   telefonYaz,
+  listeZamani,
+  listeSuz,
+  waBagi,
+  yanitliMetin,
+  disaAktar,
 } from '../js/sohbet.js';
 
 function ornekPaket(mesajlar) {
@@ -524,5 +529,41 @@ describe('telefon numarası', () => {
   it('kişi kartındaki numara tutar sayılmaz', () => {
     const [s] = satirlar(ornekPaket([{ kimlik: 'k', zaman: '2026-01-01T10:00:00Z', yon: 'gelen', tur: 'kisi', metin: 'Kişi: Deneme · +90 200 000 00 01' }]), 'x');
     assert.equal(s.tutar, null);
+  });
+});
+
+describe('iPhone düzeni yardımcıları', () => {
+  it('liste zamanı: saat, Dün, gün adı, tarih (Türkiye saatiyle)', () => {
+    assert.equal(listeZamani('2026-12-31T21:30:00+00:00', '2027-01-01'), '00:30');
+    assert.equal(listeZamani('2026-12-31T20:30:00+00', '2027-01-01'), 'Dün');
+    assert.equal(listeZamani('2026-12-28T09:00:00Z', '2027-01-01'), 'Pazartesi');
+    assert.equal(listeZamani('2026-12-25T09:00:00Z', '2027-01-01'), '25.12.2026');
+    assert.equal(listeZamani(null, '2027-01-01'), '');
+  });
+  it('liste süzgeci: arşiv ayrı durur, arama arşivi ve numarayı da bulur', () => {
+    const l = [{ ad: 'Örnek Şantiye', tur: 'grup' }, { ad: 'Deneme', tur: 'kisi', okunmamis: 2, telefon: '+902000000001' }, { ad: 'Eski', tur: 'kisi', arsiv: true, okunmamis: -1, favori: true }, { ad: 'Yeni', tur: 'kisi', favori: true }];
+    const ad = o => listeSuz(l, o).map(s => s.ad);
+    assert.deepEqual(ad({}), ['Örnek Şantiye', 'Deneme', 'Yeni']);
+    assert.deepEqual(ad({ sekme: 'okunmamis' }), ['Deneme']);
+    assert.deepEqual(ad({ sekme: 'favori' }), ['Yeni']);
+    assert.deepEqual(ad({ sekme: 'grup' }), ['Örnek Şantiye']);
+    assert.deepEqual(ad({ arsiv: true }), ['Eski']);
+    assert.deepEqual(ad({ kelime: 'esk' }), ['Eski']);
+    assert.deepEqual(ad({ kelime: 'santiye' }), ['Örnek Şantiye']);
+    assert.deepEqual(ad({ kelime: '0200 000' }), ['Deneme']);
+  });
+  it('WhatsApp bağı ve yanıt alıntısı', () => {
+    assert.equal(waBagi('+902000000001', 'Tamam & geldi?'), 'https://wa.me/902000000001?text=Tamam%20%26%20geldi%3F');
+    assert.equal(waBagi('', 'a'), 'https://wa.me/?text=a');
+    assert.equal(yanitliMetin({ tur: 'metin', metin: 'Saat kaçta?' }, '10'), '> Saat kaçta?\n10');
+    assert.equal(yanitliMetin(null, '10'), '10');
+  });
+  it('dışa aktarma WhatsApp dosyasının biçimindedir', () => {
+    assert.equal(disaAktar([
+      { tarih: '2026-12-31', saat: '17:40', yon: 'giden', gonderen: 'Ben', metin: 'Selam', tur: 'metin' },
+      { tarih: '2026-12-31', saat: '17:41', yon: 'gelen', gonderen: 'X', metin: '', tur: 'belge', ek: { ad: 'a.pdf' } },
+      { tarih: '2026-12-31', saat: '17:42', yon: 'gelen', gonderen: 'X', metin: '', tur: 'silindi' },
+      { tarih: '2026-12-31', saat: null, yon: 'sistem', gonderen: '—', metin: 'Şifreli', tur: 'sistem' },
+    ]), '[31.12.2026 17:40] Ben: Selam\n[31.12.2026 17:41] X: <ekli: a.pdf>\n[31.12.2026 17:42] X: Bu mesaj silindi\n[31.12.2026 00:00] Şifreli\n');
   });
 });

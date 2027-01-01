@@ -3,7 +3,8 @@
 import { aramaKelimeleri } from './dosya-metin.js';
 import { sadelestir } from './belge.js';
 import { el, tr } from './dom.js';
-import { paketDenetle, paketleriAyir, akis, yazilar, sureYazi, onizleme, turYazi, telefonDuzelt, telefonYaz } from './sohbet.js';
+import { paketDenetle, paketleriAyir, akis, yazilar, sureYazi, onizleme, turYazi, telefonDuzelt, telefonYaz, listeZamani, listeSuz, waBagi, yanitliMetin, disaAktar } from './sohbet.js';
+import { simge, simgeDugme, menuAc, basiliTut, kaydir, sesOynatici, sesiDurdur, goruntuleyici } from './sohbet-parca.js';
 
 const SAYFA_ADET = 60;
 const ATLA_YARI = 30;
@@ -20,7 +21,19 @@ const durum = {
   istekNo: 0,
   kucukUrl: new Map(),
   kucukIstendi: new Set(),
-  panel: null, // null | 'arama' | 'islemsiz'
+  panel: null, // null | 'arama' | 'islemsiz' | 'bilgi' | 'medya' | 'yildiz'
+  sekme: 'sohbetler', // alt çubuk: 'sohbetler' | 'aramalar' | 'yildizli'
+  suz: 'tumu', // liste düğmeleri: 'tumu' | 'okunmamis' | 'favori' | 'grup'
+  arsivAcik: false,
+  listeKelime: '',
+  listeSonuc: null, // null: aranmadı | { yukleniyor, l }
+  listeIstekNo: 0,
+  genel: { aramalar: null, yildizli: null },
+  aramaAcik: false,
+  medya: null, // { cesit, l, bitti, yukleniyor }
+  yanit: null, // yazı kutusunda yanıtlanan mesaj
+  taslak: new Map(), // sohbet → yazı kutusundaki yazı
+  okunmamisBas: null, // açılışta okunmamış ilk mesajın kimliği
   panelIstekNo: 0,
   aramaKelime: '',
   aramaYer: { mesaj: true, belge: true, resim: true },
@@ -49,6 +62,10 @@ const ui = {
   not: null,
   panel: null,
   modalKap: null,
+  solAlt: null,
+  yaz: null,
+  orta: null,
+  klavye: null,
   escDinleyici: null,
 };
 
@@ -289,7 +306,7 @@ function kucukleriYerlestir(ozetler) {
   for (const ozet of ozetler) {
     const url = durum.kucukUrl.get(ozet);
     if (!url) continue;
-    const hedefler = ui.akis.querySelectorAll(`[data-kucuk-ozet="${CSS.escape(ozet)}"]`);
+    const hedefler = (ui.kok || ui.akis).querySelectorAll(`[data-kucuk-ozet="${CSS.escape(ozet)}"]`);
     for (const kap of hedefler) {
       if (kap.querySelector('img')) continue;
       const tur = kap.getAttribute('data-kucuk-tur') || 'medya';
@@ -352,9 +369,16 @@ async function sohbetAc(id, { darAc = true } = {}) {
   durum.panel = null;
   durum.panelIstekNo += 1;
   durum.aramaKelime = '';
+  durum.aramaAcik = false;
+  durum.medya = null;
+  durum.yanit = null;
   durum.aramaSonuc = [];
   durum.aramaYukleniyor = false;
   durum.tarihDeger = '';
+  const okunmamis = seciliSohbet()?.okunmamis || 0;
+  durum.okunmamisBas = null;
+  if (okunmamis && darAc) isaretle(seciliSohbet(), { okunmamis: 0 }, { sessiz: true });
+  sesiDurdur();
   durum.vurguluId = null;
   durum.kaydirmaYeri = null;
 
@@ -372,6 +396,7 @@ async function sohbetAc(id, { darAc = true } = {}) {
     durum.eskiVar = dizi.length >= SAYFA_ADET;
     durum.yeniVar = false;
     durum.yukleniyor = false;
+    durum.okunmamisBas = okunmamis > 0 ? durum.mesajlar.filter(m => m.yon === 'gelen').slice(-okunmamis)[0]?.id ?? null : null;
     akisCiz({ altaIn: true });
     kucukleriGetir(durum.mesajlar);
   } catch (e) {
@@ -380,6 +405,129 @@ async function sohbetAc(id, { darAc = true } = {}) {
     akisCiz();
     notGoster(e?.message || 'Mesajlar yüklenemedi.');
   }
+}
+
+/* --- İşaretler, menüler, WhatsApp'a geçiş --- */
+
+function isaretle(s, d, { sessiz = false } = {}) {
+  const eski = Object.fromEntries(Object.keys(d).map(k => [k, s[k]]));
+  Object.assign(s, d);
+  solCiz();
+  const yaz = async () => {
+    try { await ui.ctx.S.sohbetIsaretle(s.id, d); } catch (e) { Object.assign(s, eski); solCiz(); if (!sessiz) throw e; }
+    if ('sabit' in d) { durum.sohbetler.sort((a, b) => Number(!!b.sabit) - Number(!!a.sabit) || String(b.son_zaman || '').localeCompare(String(a.son_zaman || ''))); solCiz(); }
+    if (durum.panel === 'bilgi') panelCiz();
+  };
+  if (sessiz) yaz(); else ui.ctx.calistir(yaz);
+}
+
+function sohbetMenusu(s, x, y) {
+  menuAc(ui.kok, { x, y, ust: s.ad, ogeler: [
+    { yazi: s.okunmamis ? 'Okundu olarak işaretle' : 'Okunmadı olarak işaretle', simge: 'okunmadi', tikla: () => isaretle(s, { okunmamis: s.okunmamis ? 0 : -1 }) },
+    { yazi: s.sabit ? 'Sabitlemeyi kaldır' : 'Sabitle', simge: 'pin', tikla: () => isaretle(s, { sabit: !s.sabit }) },
+    { yazi: s.favori ? 'Favorilerden çıkar' : 'Favorilere ekle', simge: 'kalp', tikla: () => isaretle(s, { favori: !s.favori }) },
+    { yazi: s.arsiv ? 'Arşivden çıkar' : 'Arşivle', simge: 'arsiv', tikla: () => isaretle(s, { arsiv: !s.arsiv }) },
+    { yazi: s.tur === 'grup' ? 'Grup bilgisi' : 'Kişi bilgisi', simge: 'bilgi', tikla: async () => { await sohbetAc(s.id); panelAc('bilgi'); } },
+    { yazi: 'Sohbeti kaldır', simge: 'sil', tehlike: true, tikla: () => kaldirModalAc(s) },
+  ] });
+}
+
+const disariAc = adres => window.open(adres, '_blank', 'noopener');
+const mesajYazisi = m => m.metin || m.ek?.ad || turYazi(m.tur) || '';
+
+function yildizla(m) {
+  const yeni = !m.yildiz;
+  ui.ctx.calistir(async () => {
+    await ui.ctx.S.mesajYildizla(m.id, yeni);
+    m.yildiz = yeni;
+    const yuklu = durum.mesajlar.find(x => x.id === m.id);
+    if (yuklu) yuklu.yildiz = yeni;
+    durum.genel.yildizli = null;
+    akisCiz({ koru: true });
+    if (durum.sekme === 'yildizli') sekmeAc('yildizli');
+    if (durum.panel === 'yildiz') panelAc('yildiz');
+    notGoster(yeni ? 'Mesaj yıldızlandı.' : 'Yıldız kaldırıldı.');
+  });
+}
+
+async function ilet(m) {
+  const yazi = mesajYazisi(m);
+  if (navigator.share) { try { await navigator.share({ text: yazi }); } catch { /* vazgeçildi */ } return; }
+  disariAc(waBagi('', yazi));
+}
+
+function yanitla(m) {
+  durum.yanit = m;
+  yazCiz();
+  ui.yaz?.querySelector('textarea')?.focus();
+}
+
+function mesajMenusu(m, x, y) {
+  const silindi = m.tur === 'silindi', belge = m.tur === 'belge' || m.tur === 'resim' || Boolean(m.islem) || tutarVarMi(m, metinParcalari(m.metin || ''));
+  menuAc(ui.kok, { x, y, ust: `${tr(m.tarih)} ${m.saat || ''} · ${m.gonderen || ''}${m.duzenlendi ? ' · Düzenlendi' : ''}`, ogeler: [
+    !silindi && { yazi: m.yildiz ? 'Yıldızı kaldır' : 'Yıldızla', simge: 'yildiz', tikla: () => yildizla(m) },
+    !silindi && { yazi: 'Yanıtla', simge: 'yanit', tikla: () => yanitla(m) },
+    !silindi && m.metin && { yazi: 'Kopyala', simge: 'kopya', tikla: () => ui.ctx.calistir(async () => { await navigator.clipboard.writeText(m.metin); notGoster('Kopyalandı.'); }) },
+    !silindi && { yazi: 'İlet', simge: 'ilet', tikla: () => ilet(m) },
+    belge && { yazi: 'Hareket yap', simge: 'para', tikla: () => ui.ctx.calistir(() => ui.ctx.hareketYap(m)) },
+    belge && { yazi: m.islem === 'islendi' ? 'İşlendi işaretini kaldır' : 'İşlendi olarak işaretle', simge: 'tamam', tikla: () => islemDegistir(m, m.islem === 'islendi' ? null : 'islendi') },
+    belge && { yazi: m.islem === 'gereksiz' ? '"Gerek yok" işaretini kaldır' : 'Gerek yok olarak işaretle', simge: 'kapat', tikla: () => islemDegistir(m, m.islem === 'gereksiz' ? null : 'gereksiz') },
+  ] });
+}
+
+/* Fotoğraf ve video tam ekran açılır; pencereli görünümde eskisi gibi kendi penceresinde */
+function medyaAc(m, liste = durum.mesajlar) {
+  const acilir = x => x.ek && (x.ek.drive_id || ui.ctx.belgeVar(x.ek.ozet)) && ['resim', 'video'].includes(x.tur);
+  if (ui.ctx.kabuk || !acilir(m)) return ui.ctx.calistir(() => ui.ctx.dosyaAc(m));
+  sesiDurdur();
+  goruntuleyici(document.body, liste.filter(acilir), m, {
+    oku: ui.ctx.dosyaOku, kucuk: x => durum.kucukUrl.get(x.ek.ozet), ac: ui.ctx.dosyaAc,
+    baslik: x => [el('b', {}, x.gonderen || ''), el('span', {}, `${tr(x.tarih)} ${x.saat || ''}`)],
+    altlar: (x, kapat) => [
+      simgeDugme('yildiz', x.yildiz ? 'Yıldızı kaldır' : 'Yıldızla', () => yildizla(x), x.yildiz ? 'sb-etkin' : ''),
+      simgeDugme('sohbet', 'Sohbette göster', () => { kapat(); durum.panel = null; panelCiz(); mesajaGit(x); }),
+      simgeDugme('para', 'Hareket yap', () => { kapat(); ui.ctx.calistir(() => ui.ctx.hareketYap(x)); }),
+      simgeDugme('disa', 'Paylaş veya indir', () => { kapat(); ui.ctx.calistir(() => ui.ctx.dosyaAc(x)); }),
+    ],
+  });
+}
+
+/* --- Alt çubuk sekmeleri ve genel arama --- */
+
+async function sekmeAc(sekme) {
+  durum.sekme = sekme;
+  durum.arsivAcik = false;
+  solCiz();
+  if (sekme === 'sohbetler') return;
+  try {
+    durum.genel[sekme] = await ui.ctx.S.mesajSuz({ cesit: sekme === 'aramalar' ? 'arama' : 'yildiz', adet: 200 });
+  } catch (e) { durum.genel[sekme] = []; notGoster(e?.message || 'Liste alınamadı.'); }
+  solCiz();
+}
+
+let listeZaman = null;
+function listedeAra(kelime) {
+  durum.listeKelime = kelime;
+  durum.listeIstekNo += 1;
+  const no = durum.listeIstekNo;
+  clearTimeout(listeZaman);
+  const k = kelime.trim();
+  durum.listeSonuc = k.length >= 2 ? { yukleniyor: true, l: [] } : null;
+  listeCiz();
+  if (k.length < 2) return;
+  listeZaman = setTimeout(async () => {
+    let l = [];
+    try { l = await ui.ctx.S.mesajSuz({ kelime: k, adet: 60 }); } catch (e) { notGoster(e?.message || 'Arama yapılamadı.'); }
+    if (no !== durum.listeIstekNo) return;
+    durum.listeSonuc = { yukleniyor: false, l };
+    listeCiz();
+  }, 350);
+}
+
+async function mesajdanAc(m) {
+  if (m.sohbet_id !== durum.seciliId) await sohbetAc(m.sohbet_id);
+  else { durum.darAcik = true; darDurumGuncelle(); }
+  await mesajaGit(m);
 }
 
 async function enYenileriYukle() {
@@ -974,76 +1122,125 @@ function sohbetKaldirOnayla() {
 
 function darDurumGuncelle() {
   if (!ui.kok) return;
-  ui.kok.classList.toggle('sb-acik', Boolean(durum.darAcik && durum.seciliId));
+  const acik = Boolean(durum.darAcik && durum.seciliId);
+  ui.kok.classList.toggle('sb-acik', acik);
+  document.documentElement.classList.toggle('sb-tam', acik);   // telefonda sohbet açıkken arkadaki sayfa kaymasın
 }
+
+const SEKMELER = [['sohbetler', 'Sohbetler', 'sohbet'], ['aramalar', 'Aramalar', 'telefon'], ['yildizli', 'Yıldızlı', 'yildiz']];
+const SUZGECLER = [['tumu', 'Tümü'], ['okunmamis', 'Okunmamış'], ['favori', 'Favoriler'], ['grup', 'Gruplar']];
+
+const avatar = (s, sinif = '') => el('span', { class: `sb-avatar ${sinif}${s.tur === 'grup' ? ' sb-avatar-grup' : ''}`.trim(), 'aria-hidden': 'true' }, basHarf(s.ad));
 
 function solCiz() {
   if (!ui.solListe || !ui.solBaslik) return;
-  const liste = durum.sohbetler || [];
-  koy(ui.solBaslik, 
-    el('span', { class: 'sb-sol-ad' }, 'Sohbetler'),
-    liste.length ? el('span', { class: 'sb-sayi-rozet' }, String(liste.length)) : null,
+  const liste = durum.sohbetler || [], okunmamis = liste.filter(s => s.okunmamis && !s.arsiv).length;
+  const baslik = SEKMELER.find(x => x[0] === durum.sekme)[1];
+  koy(ui.solAlt, ...SEKMELER.map(([k, ad, sim]) => el('button', { type: 'button', role: 'tab', class: `sb-sekme${durum.sekme === k ? ' sb-etkin' : ''}`, 'aria-selected': durum.sekme === k ? 'true' : 'false', onclick: () => sekmeAc(k) },
+    el('span', { class: 'sb-sekme-simge' }, simge(sim), k === 'sohbetler' && okunmamis ? el('span', { class: 'sb-sekme-sayi' }, String(okunmamis)) : null), el('span', {}, ad))));
+  if (durum.sekme !== 'sohbetler' || durum.arsivAcik) {
+    koy(ui.solBaslik, el('div', { class: 'sb-sol-cubuk' }, durum.arsivAcik ? simgeDugme('geri', 'Sohbetlere dön', () => { durum.arsivAcik = false; solCiz(); }) : null), el('h2', { class: 'sb-sol-ad' }, durum.arsivAcik ? 'Arşivlenmiş' : baslik));
+    listeCiz();
+    return;
+  }
+  const odakta = document.activeElement?.classList?.contains('sb-liste-ara');
+  const ara = el('input', { type: 'search', class: 'sb-liste-ara', placeholder: 'Ara', 'aria-label': 'Sohbetlerde ve bütün mesajlarda ara', value: durum.listeKelime, oninput: e => listedeAra(e.target.value) });
+  koy(ui.solBaslik,
+    el('div', { class: 'sb-sol-cubuk' },
+      el('span', {}),
+      simgeDugme('arti', 'Paket yükle', paketModalAc, 'sb-yesil-btn'),
+    ),
+    el('h2', { class: 'sb-sol-ad' }, baslik),
+    el('div', { class: 'sb-ara-kap' }, simge('ara'), ara),
+    el('div', { class: 'sb-suzgec' }, ...SUZGECLER.map(([k, ad]) => el('button', { type: 'button', class: `sb-suz${durum.suz === k ? ' sb-etkin' : ''}`, 'aria-pressed': durum.suz === k ? 'true' : 'false', onclick: () => { durum.suz = k; solCiz(); } }, `${ad}${k === 'okunmamis' && okunmamis ? ` ${okunmamis}` : ''}`))),
   );
+  if (odakta) { ara.focus(); ara.setSelectionRange(ara.value.length, ara.value.length); }
+  listeCiz();
+}
 
-  if (durum.listeYukleniyor && !liste.length) {
-    koy(ui.solListe, el('div', { class: 'sb-bos-sol' }, 'Sohbetler yükleniyor…'));
-    return;
-  }
+const bosSol = yazi => el('div', { class: 'sb-bos-sol' }, yazi);
 
-  if (!liste.length) {
-    koy(ui.solListe, 
-      el('div', { class: 'sb-bos-sol' },
-        el('p', { class: 'sb-bos-metin' }, 'Henüz yüklü sohbet yok.'),
+function sohbetOgesi(s) {
+  const secili = s.id === durum.seciliId, okunmamis = s.okunmamis || 0;
+  const oge = el('button', {
+    type: 'button',
+    class: `sb-sohbet-oge${secili ? ' sb-secili' : ''}${okunmamis ? ' sb-okunmamis' : ''}`,
+    'aria-current': secili ? 'true' : undefined,
+    onclick: () => sohbetAc(s.id, { darAc: true }),
+  },
+    avatar(s),
+    el('span', { class: 'sb-sohbet-govde' },
+      el('span', { class: 'sb-sohbet-ust' },
+        el('span', { class: 'sb-sohbet-ad' }, s.ad || 'Sohbet'),
+        el('span', { class: 'sb-sohbet-zaman' }, listeZamani(s.son_zaman, ui.ctx?.bugun)),
       ),
-    );
-    return;
-  }
-
-  const dugumler = liste.map(s => {
-    const secili = s.id === durum.seciliId;
-    return el('button', {
-      type: 'button',
-      class: `sb-sohbet-oge${secili ? ' sb-secili' : ''}`,
-      'aria-current': secili ? 'true' : undefined,
-      onclick: () => sohbetAc(s.id, { darAc: true }),
-    },
-      el('span', { class: `sb-avatar${s.tur === 'grup' ? ' sb-avatar-grup' : ''}`, 'aria-hidden': 'true' }, basHarf(s.ad)),
-      el('span', { class: 'sb-sohbet-govde' },
-        el('span', { class: 'sb-sohbet-ust' },
-          el('span', { class: 'sb-sohbet-ad' },
-            s.sabit ? el('span', { class: 'sb-sabit', title: 'Sabitlenmiş' }, '📌 ') : null,
-            s.ad || 'Sohbet',
-          ),
-          el('span', { class: 'sb-sohbet-zaman' }, sonZamanYazi(s.son_zaman, ui.ctx?.bugun)),
-        ),
-        s.telefon ? el('span', { class: 'sb-sohbet-tel' }, telefonYaz(s.telefon)) : null,
-        el('span', { class: 'sb-sohbet-alt' },
-          el('span', { class: 'sb-sohbet-onizleme' }, s.son_metin || '—'),
-          el('span', { class: 'sb-sohbet-adet' }, `${s.adet ?? 0}`),
+      el('span', { class: 'sb-sohbet-alt' },
+        el('span', { class: 'sb-sohbet-onizleme' }, s.son_metin || '—'),
+        el('span', { class: 'sb-sohbet-isaret' },
+          s.favori ? simge('kalp') : null,
+          s.sabit ? simge('pin') : null,
+          okunmamis ? el('span', { class: 'sb-okunmamis-sayi', 'aria-label': 'Okunmamış' }, okunmamis > 0 ? String(okunmamis) : '') : null,
         ),
       ),
-    );
-  });
+    ),
+  );
+  basiliTut(oge, (x, y) => sohbetMenusu(s, x, y));
+  return kaydir(oge, { sag: () => isaretle(s, { okunmamis: s.okunmamis ? 0 : -1 }), sol: () => isaretle(s, { arsiv: !s.arsiv }) });
+}
 
-  koy(ui.solListe, ...dugumler);
+/* Başka sohbetlerden gelen mesaj satırı: arama sonucu, yıldızlı */
+function mesajOgesi(m, aranan = '') {
+  const s = (durum.sohbetler || []).find(x => x.id === m.sohbet_id), metin = onizleme(m) || m.ek?.ad || 'Mesaj';
+  return el('button', { type: 'button', class: 'sb-sohbet-oge sb-mesaj-oge', onclick: () => ui.ctx.calistir(() => mesajdanAc(m)) },
+    el('span', { class: 'sb-sohbet-govde' },
+      el('span', { class: 'sb-sohbet-ust' }, el('span', { class: 'sb-sohbet-ad' }, s?.ad || m.sohbet || 'Sohbet'), el('span', { class: 'sb-sohbet-zaman' }, tr(m.tarih))),
+      el('span', { class: 'sb-sohbet-onizleme' }, `${m.yon === 'giden' ? 'Ben' : m.gonderen || ''}: `, ...(aranan ? vurguluDugumler(metin, aranan) : [metin])),
+    ));
+}
+
+function aramaOgesi(m) {
+  const s = (durum.sohbetler || []).find(x => x.id === m.sohbet_id), cevapsiz = /cevapsız/.test(m.metin || '') && m.yon === 'gelen';
+  return el('div', { class: 'sb-sohbet-oge sb-arama-oge' },
+    avatar(s || { ad: m.sohbet }),
+    el('button', { type: 'button', class: 'sb-sohbet-govde sb-duz-btn', onclick: () => ui.ctx.calistir(() => mesajdanAc(m)) },
+      el('span', { class: 'sb-sohbet-ust' }, el('span', { class: `sb-sohbet-ad${cevapsiz ? ' sb-cevapsiz' : ''}` }, s?.ad || m.sohbet || 'Sohbet'), el('span', { class: 'sb-sohbet-zaman' }, `${listeZamani(new Date(m.sira / 1000).toISOString(), ui.ctx?.bugun)}`)),
+      el('span', { class: 'sb-sohbet-onizleme' }, `${m.yon === 'giden' ? '↗ Giden' : cevapsiz ? '↙ Cevapsız' : '↙ Gelen'} · ${(m.metin || 'Arama').replace(' · cevapsız', '')}`),
+    ),
+    s?.telefon ? el('a', { class: 'sb-simge-btn', href: `tel:${s.telefon}`, 'aria-label': `${s.ad} kişisini telefonla ara`, title: 'Telefonla ara' }, simge('telefon')) : null);
+}
+
+function listeCiz() {
+  if (!ui.solListe) return;
+  const liste = durum.sohbetler || [];
+  if (durum.sekme !== 'sohbetler') {
+    const l = durum.genel[durum.sekme];
+    koy(ui.solListe, ...(l === null ? [bosSol('Yükleniyor…')] : l.length ? l.map(m => (durum.sekme === 'aramalar' ? aramaOgesi(m) : mesajOgesi(m))) : [bosSol(durum.sekme === 'aramalar' ? 'Sohbetlerde arama kaydı yok.' : 'Yıldızlı mesaj yok. Bir mesaja basılı tutup "Yıldızla" deyin.')]));
+    return;
+  }
+  if (!liste.length) { koy(ui.solListe, bosSol(durum.listeYukleniyor || durum.sohbetler === null ? 'Sohbetler yükleniyor…' : 'Henüz yüklü sohbet yok.')); return; }
+  const gorunen = listeSuz(liste, { sekme: durum.suz, kelime: durum.listeKelime, arsiv: durum.arsivAcik });
+  const arsivde = !durum.arsivAcik && !durum.listeKelime.trim() && durum.suz === 'tumu' ? liste.filter(s => s.arsiv).length : 0, son = durum.listeSonuc;
+  koy(ui.solListe,
+    arsivde ? el('button', { type: 'button', class: 'sb-arsiv-oge', onclick: () => { durum.arsivAcik = true; solCiz(); } }, simge('arsiv'), el('span', {}, 'Arşivlenmiş'), el('span', { class: 'sb-sohbet-zaman' }, String(arsivde))) : null,
+    son && gorunen.length ? el('div', { class: 'sb-liste-baslik' }, 'Sohbetler') : null,
+    ...gorunen.map(sohbetOgesi),
+    son ? el('div', { class: 'sb-liste-baslik' }, 'Mesajlar') : null,
+    ...(son ? (son.yukleniyor ? [bosSol('Aranıyor…')] : son.l.length ? son.l.map(m => mesajOgesi(m, durum.listeKelime)) : [bosSol('Mesajlarda bulunmadı.')]) : []),
+    !son && !gorunen.length ? bosSol(durum.listeKelime.trim() ? 'Bu adla sohbet yok.' : { okunmamis: 'Okunmamış sohbet yok.', favori: 'Favori sohbet yok. Bir sohbete basılı tutup "Favorilere ekle" deyin.', grup: 'Grup sohbeti yok.' }[durum.suz] || 'Arşivde sohbet yok.') : null,
+  );
 }
 
 function ustCiz() {
   if (!ui.ust) return;
   const s = seciliSohbet();
-  if (!s) {
-    koy(ui.ust,
-      el('div', { class: 'sb-ust-sol' },
-        el('span', { class: 'sb-ust-baslik' }, 'Sohbet seçilmedi'),
-      ),
-    );
-    return;
-  }
+  yazCiz();
+  if (!s) { koy(ui.ust); ui.ust.hidden = true; return; }
+  ui.ust.hidden = false;
 
   const aramaGirdi = el('input', {
     type: 'search',
     class: 'sb-arama-girdi',
-    placeholder: 'Sohbette ara…',
+    placeholder: 'Sohbette ara',
     'aria-label': 'Sohbette ara',
     value: durum.aramaKelime,
     oninput: (e) => {
@@ -1107,47 +1304,72 @@ function ustCiz() {
     onchange: (e) => tariheGit(e.target.value),
   });
 
-  const islemsizAktif = durum.panel === 'islemsiz';
-
+  const baskaOkunmamis = (durum.sohbetler || []).filter(x => x.okunmamis && !x.arsiv && x.id !== s.id).length;
   koy(ui.ust,
     el('div', { class: 'sb-ust-sol' },
       el('button', {
         type: 'button',
-        class: 'sb-btn sb-geri',
+        class: 'sb-geri',
         'aria-label': 'Sohbet listesine dön',
         onclick: () => {
           durum.darAcik = false;
+          sesiDurdur();
           darDurumGuncelle();
         },
-      }, '←'),
-      el('span', { class: `sb-avatar sb-avatar-kucuk${s.tur === 'grup' ? ' sb-avatar-grup' : ''}`, 'aria-hidden': 'true' }, basHarf(s.ad)),
-      el('div', { class: 'sb-ust-kimlik' },
-        el('div', { class: 'sb-ust-baslik' }, s.ad || 'Sohbet'),
-        el('div', { class: 'sb-ust-alt' },
-          `${s.adet ?? 0} mesaj${s.tur === 'grup' ? ' · Grup' : ''}`,
-          s.telefon ? el('a', { class: 'sb-tel', href: `tel:${s.telefon}` }, telefonYaz(s.telefon)) : null,
-          s.tur === 'grup' ? null : el('button', { type: 'button', class: 'sb-tel-btn', onclick: () => telefonModalAc(s) }, s.telefon ? 'Değiştir' : 'Telefon ekle'),
+      }, simge('geri'), baskaOkunmamis ? el('span', {}, String(baskaOkunmamis)) : null),
+      el('button', { type: 'button', class: 'sb-ust-kisi', 'aria-label': `${s.ad}: bilgiler`, onclick: () => panelAc(durum.panel === 'bilgi' ? null : 'bilgi') },
+        avatar(s, 'sb-avatar-kucuk'),
+        el('span', { class: 'sb-ust-kimlik' },
+          el('span', { class: 'sb-ust-baslik' }, s.ad || 'Sohbet'),
+          el('span', { class: 'sb-ust-alt' }, s.telefon ? telefonYaz(s.telefon) : `bilgiler için dokunun`),
         ),
       ),
     ),
-    el('div', { class: 'sb-ust-arac' },
-      aramaGirdi,
-      aramaYerGrup,
-      tarihGirdi,
-      el('button', {
-        type: 'button',
-        class: `sb-btn sb-arac-btn${islemsizAktif ? ' sb-etkin' : ''}`,
-        'aria-pressed': islemsizAktif ? 'true' : 'false',
-        onclick: islemsizleriAc,
-      }, 'İşlenmemiş belgeler'),
-      el('button', {
-        type: 'button',
-        class: 'sb-btn sb-arac-btn sb-tehlike-btn',
-        title: 'Sohbeti kaldır',
-        onclick: () => kaldirModalAc(s),
-      }, 'Kaldır'),
+    el('div', { class: 'sb-ust-sag' },
+      s.telefon ? el('a', { class: 'sb-simge-btn', href: `tel:${s.telefon}`, 'aria-label': 'Telefonla ara', title: 'Telefonla ara' }, simge('telefon')) : null,
+      simgeDugme('ara', 'Sohbette ara', () => { durum.aramaAcik = !durum.aramaAcik; if (!durum.aramaAcik && durum.panel === 'arama') { durum.panel = null; panelCiz(); } ustCiz(); if (durum.aramaAcik) ui.ust.querySelector('.sb-arama-girdi')?.focus(); }, durum.aramaAcik ? 'sb-etkin' : ''),
+      simgeDugme('menu', 'Sohbet menüsü', e => {
+        const k = e.currentTarget.getBoundingClientRect();
+        menuAc(ui.kok, { x: k.right, y: k.bottom, ogeler: [
+          { yazi: 'İşlenmemiş belgeler', simge: 'belge', tikla: islemsizleriAc },
+          { yazi: 'Medya, bağlantılar ve belgeler', simge: 'resim', tikla: () => panelAc('medya') },
+          { yazi: 'Yıldızlı mesajlar', simge: 'yildiz', tikla: () => panelAc('yildiz') },
+          { yazi: 'Tarihe git', simge: 'takvim', tikla: () => { durum.aramaAcik = true; ustCiz(); const t = ui.ust.querySelector('.sb-tarih-girdi'); t?.focus(); try { t?.showPicker(); } catch { /* seçici elle açılır */ } } },
+          { yazi: s.tur === 'grup' ? 'Grup bilgisi' : 'Kişi bilgisi', simge: 'bilgi', tikla: () => panelAc('bilgi') },
+        ] });
+      }),
     ),
+    durum.aramaAcik ? el('div', { class: 'sb-ust-arac' }, aramaGirdi, tarihGirdi, aramaYerGrup) : null,
   );
+}
+
+/* Yazı kutusu: site WhatsApp'a bağlı değildir, yazı kişinin WhatsApp'ında hazır açılır ve oradan gönderilir */
+function yazCiz() {
+  if (!ui.yaz) return;
+  const s = seciliSohbet();
+  if (!s || s.tur === 'grup') { koy(ui.yaz); ui.yaz.hidden = true; return; }
+  ui.yaz.hidden = false;
+  const gonder = () => {
+    const metin = kutu.value.trim();
+    if (!metin) return;
+    if (!s.telefon) { notGoster('Önce bu kişinin telefon numarasını ekleyin.'); telefonModalAc(s); return; }
+    disariAc(waBagi(s.telefon, yanitliMetin(durum.yanit, metin)));
+    durum.taslak.delete(s.id);
+    durum.yanit = null;
+    yazCiz();
+    notGoster("Yazınız WhatsApp'ta açıldı, oradan gönderin. Buraya bir sonraki paketle gelir.");
+  };
+  const dugme = simgeDugme('gonder', "WhatsApp'ta aç", gonder, 'sb-gonder');
+  const boy = () => { kutu.style.height = 'auto'; kutu.style.height = `${Math.min(120, kutu.scrollHeight + 2)}px`; dugme.hidden = !kutu.value.trim(); };
+  const kutu = el('textarea', {
+    class: 'sb-yaz-kutu', rows: 1, placeholder: "WhatsApp'tan yaz", 'aria-label': "Mesaj: WhatsApp'ta açılır", value: durum.taslak.get(s.id) || '',
+    oninput: () => { durum.taslak.set(s.id, kutu.value); boy(); },
+    onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && innerWidth > 860) { e.preventDefault(); gonder(); } },
+  });
+  koy(ui.yaz,
+    durum.yanit ? el('div', { class: 'sb-yaz-yanit' }, el('span', { class: 'sb-yanit' }, el('span', { class: 'sb-yanit-ad' }, durum.yanit.gonderen || ''), el('span', { class: 'sb-yanit-metin' }, onizleme(durum.yanit))), simgeDugme('kapat', 'Yanıttan vazgeç', () => { durum.yanit = null; yazCiz(); })) : null,
+    el('div', { class: 'sb-yaz-satir' }, kutu, dugme));
+  boy();
 }
 
 function akisYuklemeGoster(konum) {
@@ -1257,7 +1479,10 @@ function akisCiz({ koru = false, altaIn = false } = {}) {
     parcalar.push(
       el('section', { class: 'sb-gun-grup' },
         g.etiket ? el('div', { class: 'sb-gun-kap' }, el('span', { class: 'sb-gun' }, g.etiket)) : null,
-        ...g.mesajlar.map(oge => balonSatir(oge, grupMu)),
+        ...g.mesajlar.flatMap((oge, i) => {
+          const sonraki = g.mesajlar[i + 1], son = !sonraki || sonraki.ilk || ortaMi(sonraki.m);
+          return [oge.m.id === durum.okunmamisBas ? el('div', { class: 'sb-okunmamis-cizgi' }, el('span', {}, 'Okunmamış mesajlar')) : null, balonSatir(oge, grupMu, son)];
+        }),
       ),
     );
   }
@@ -1281,20 +1506,22 @@ function akisCiz({ koru = false, altaIn = false } = {}) {
   altInGuncelle();
 }
 
-function balonSatir(oge, grupMu) {
+const ortaMi = m => m.yon === 'sistem' || m.tur === 'sistem' || m.tur === 'arama';
+
+function balonSatir(oge, grupMu, son) {
   const { m, ilk, saat, tutar } = oge;
   const vurgulu = durum.vurguluId === m.id;
 
   // Sistem veya arama mesajları ortada küçük rozet
-  if (m.yon === 'sistem' || m.tur === 'sistem' || m.tur === 'arama') {
+  if (ortaMi(m)) {
     const yazi = m.tur === 'arama'
-      ? `📞 ${m.metin || turYazi('arama')}${saat ? ` · ${saat}` : ''}`
+      ? [simge('telefon'), `${m.metin || turYazi('arama')}${saat ? ` · ${saat}` : ''}`]
       : (m.metin || turYazi('sistem'));
     return el('div', {
       class: `sb-satir sb-satir-orta${vurgulu ? ' sb-vurgulu' : ''}`,
       'data-mesaj-id': String(m.id),
     },
-      el('div', { class: 'sb-balon sb-orta-not' }, yazi),
+      el('div', { class: 'sb-balon sb-orta-not' }, ...[yazi].flat()),
     );
   }
 
@@ -1341,30 +1568,36 @@ function balonSatir(oge, grupMu) {
       icerik.push(el('div', { class: 'sb-metin' }, ...metinDugumleri(parcalar)));
     }
   }
+  const yalnizMedya = !silindi && m.ek && !m.metin && ['resim', 'video'].includes(m.tur) && !(grupMu && !giden && ilk) && !m.iletildi && !m.yanit;
 
   // Alt bilgi: düzenlendi + saat
   icerik.push(
     el('div', { class: 'sb-alt-bilgi' },
+      m.yildiz ? el('span', { class: 'sb-yildiz', title: 'Yıldızlı' }, simge('yildizDolu')) : null,
       m.duzenlendi && !silindi ? el('span', { class: 'sb-duzenlendi' }, 'Düzenlendi') : null,
       el('span', { class: 'sb-saat' }, saat),
     ),
   );
 
+  const balon = el('div', { class: `sb-balon ${giden ? 'sb-giden' : 'sb-gelen'}${ilk ? ' sb-ilk' : ''}${son ? ' sb-son' : ''}${yalnizMedya ? ' sb-yalniz-medya' : ''}` },
+    ...icerik,
+    el('button', { type: 'button', class: 'sb-balon-menu', 'aria-label': 'Mesaj menüsü', onclick: e => { const k = e.currentTarget.getBoundingClientRect(); mesajMenusu(m, k.left, k.bottom); } }, simge('menu')),
+  );
+  basiliTut(balon, (x, y) => mesajMenusu(m, x, y));
   const tepkiEl = tepkiBileseni(m.tepkiler);
   const islemEl = islemGoster ? islemBileseni(m, true) : null;
 
-  return el('div', {
+  const satir = el('div', {
     class: `sb-satir ${giden ? 'sb-satir-giden' : 'sb-satir-gelen'}${ilk ? ' sb-satir-ilk' : ''}${vurgulu ? ' sb-vurgulu' : ''}`,
     'data-mesaj-id': String(m.id),
   },
     el('div', { class: 'sb-balon-sar' },
-      el('div', { class: `sb-balon ${giden ? 'sb-giden' : 'sb-gelen'}${ilk ? ' sb-ilk' : ''}` },
-        ...icerik,
-      ),
+      balon,
       tepkiEl,
       islemEl,
     ),
   );
+  return silindi ? satir : kaydir(satir, { sag: () => yanitla(m) });
 }
 
 function eksikRozet() {
@@ -1412,7 +1645,7 @@ function ekBileseni(m) {
         'data-kucuk-ozet': ek.ozet || undefined,
         'data-kucuk-tur': 'medya',
         'data-kucuk-alt': ek.ad || turYazi(m.tur) || 'Medya',
-        onclick: () => ui.ctx.calistir(() => ui.ctx.dosyaAc(m)),
+        onclick: () => medyaAc(m),
       }, ...ic)
       : el('div', {
         class: `sb-medya-kap${m.tur === 'cikartma' ? ' sb-cikartma' : ''}`,
@@ -1430,17 +1663,8 @@ function ekBileseni(m) {
     }
     dugumler.push(medyaKap);
   } else if (sesMi) {
-    const sesYazi = `🎤 ${turYazi('ses') || 'Sesli mesaj'}${ek.sure ? ` · ${sureYazi(ek.sure)}` : ''}`;
-    if (acilir) {
-      dugumler.push(el('button', {
-        type: 'button',
-        class: 'sb-ses-kart sb-tiklanir',
-        title: 'Dinle',
-        onclick: () => ui.ctx.calistir(() => ui.ctx.dosyaAc(m)),
-      }, sesYazi));
-    } else {
-      dugumler.push(el('div', { class: 'sb-ses-kart' }, sesYazi));
-    }
+    if (acilir) dugumler.push(sesOynatici(m, { oku: async x => { try { return await ui.ctx.dosyaOku(x); } catch (e) { notGoster(`Ses açılamadı: ${e.message}`); throw e; } }, ac: x => ui.ctx.calistir(() => ui.ctx.dosyaAc(x)) }));
+    else dugumler.push(el('div', { class: 'sb-ses-kart' }, `${turYazi('ses') || 'Sesli mesaj'}${ek.sure ? ` · ${sureYazi(ek.sure)}` : ''}`));
   } else {
     // Belge kartı (küçük resim, ad, sayfa · boyut · tür)
     const bilgiParca = [
@@ -1620,6 +1844,7 @@ function panelCiz() {
   }
 
   ui.panel.classList.add('sb-panel-acik');
+  if (['bilgi', 'medya', 'yildiz'].includes(durum.panel)) { koy(ui.panel, ...({ bilgi: bilgiPaneli, medya: medyaPaneli, yildiz: yildizPaneli }[durum.panel])()); return; }
   const aramaMi = durum.panel === 'arama';
   const baslik = durum.panel === 'islemsiz'
     ? 'İşlenmemiş belgeler'
@@ -1684,6 +1909,111 @@ function panelCiz() {
     ),
     govde,
   );
+}
+
+/* --- Kişi bilgisi, medya ve yıldızlı paneli --- */
+
+async function panelAc(tur) {
+  durum.panel = tur;
+  durum.panelIstekNo += 1;
+  const no = durum.panelIstekNo;
+  if (tur === 'yildiz') {
+    durum.yildizli = null;
+    panelCiz();
+    try { durum.yildizli = await ui.ctx.S.mesajSuz({ sohbet_id: durum.seciliId, cesit: 'yildiz', adet: 200 }); } catch (e) { durum.yildizli = []; notGoster(e?.message || 'Liste alınamadı.'); }
+    if (no !== durum.panelIstekNo) return;
+  }
+  if (tur === 'medya') { medyaGetir(durum.medya?.cesit || 'medya'); return; }
+  panelCiz();
+}
+
+const panelUst = (ad, geri) => el('div', { class: 'sb-panel-baslik' },
+  geri ? simgeDugme('geri', 'Geri', geri) : null,
+  el('span', { class: 'sb-panel-ad' }, ad),
+  simgeDugme('kapat', 'Paneli kapat', () => panelAc(null)));
+
+function bilgiPaneli() {
+  const s = seciliSohbet(); if (!s) return [];
+  const satir = (sim, yazi, tikla, { tehlike = false, sag = null } = {}) => el('button', { type: 'button', class: `sb-bilgi-satir${tehlike ? ' sb-menu-tehlike' : ''}`, onclick: tikla }, simge(sim), el('span', {}, yazi), sag ? el('span', { class: 'sb-bilgi-sag' }, sag) : null, tehlike ? null : simge('ileri'));
+  const buyuk = (sim, yazi, ozellik) => el(ozellik.href ? 'a' : 'button', { class: 'sb-bilgi-dugme', ...(ozellik.href ? {} : { type: 'button' }), ...ozellik }, simge(sim), el('span', {}, yazi));
+  return [
+    panelUst(s.tur === 'grup' ? 'Grup bilgisi' : 'Kişi bilgisi'),
+    el('div', { class: 'sb-panel-liste sb-bilgi' },
+      el('div', { class: 'sb-bilgi-ust' }, avatar(s, 'sb-avatar-buyuk'), el('h3', {}, s.ad), s.telefon ? el('span', { class: 'sb-bilgi-tel' }, telefonYaz(s.telefon)) : null),
+      el('div', { class: 'sb-bilgi-dugmeler' },
+        s.telefon ? buyuk('telefon', 'Ara', { href: `tel:${s.telefon}` }) : null,
+        s.telefon ? buyuk('sohbet', 'WhatsApp', { href: waBagi(s.telefon), target: '_blank', rel: 'noopener noreferrer' }) : null,
+        buyuk('ara', 'Sohbette ara', { onclick: () => { durum.aramaAcik = true; panelAc(null); ustCiz(); ui.ust.querySelector('.sb-arama-girdi')?.focus(); } }),
+      ),
+      el('div', { class: 'sb-bilgi-kutu' },
+        satir('resim', 'Medya, bağlantılar ve belgeler', () => panelAc('medya')),
+        satir('yildiz', 'Yıldızlı mesajlar', () => panelAc('yildiz')),
+        satir('belge', 'İşlenmemiş belgeler', () => { durum.panel = null; islemsizleriAc(); }),
+      ),
+      el('div', { class: 'sb-bilgi-kutu' },
+        s.tur === 'grup' ? null : satir('kalem', s.telefon ? 'Telefon numarasını değiştir' : 'Telefon numarası ekle', () => telefonModalAc(s)),
+        satir('kalp', s.favori ? 'Favorilerden çıkar' : 'Favorilere ekle', () => isaretle(s, { favori: !s.favori })),
+        satir('pin', s.sabit ? 'Sabitlemeyi kaldır' : 'Sohbeti sabitle', () => isaretle(s, { sabit: !s.sabit })),
+        satir('arsiv', s.arsiv ? 'Arşivden çıkar' : 'Sohbeti arşivle', () => isaretle(s, { arsiv: !s.arsiv })),
+        satir('disa', 'Sohbeti dışa aktar', () => ui.ctx.calistir(() => sohbetiAktar(s))),
+      ),
+      el('div', { class: 'sb-bilgi-kutu' }, satir('sil', 'Sohbeti kaldır', () => kaldirModalAc(s), { tehlike: true })),
+      el('p', { class: 'sb-bilgi-not' }, `${(s.adet ?? 0).toLocaleString('tr-TR')} mesaj`),
+    ),
+  ];
+}
+
+async function sohbetiAktar(s) {
+  const l = []; let sonra = 0;
+  notGoster('Sohbet hazırlanıyor…');
+  for (;;) {
+    const p = await ui.ctx.S.sohbetAkis({ sohbet_id: s.id, sonra, adet: 1000 });
+    l.push(...p);
+    if (p.length < 1000) break;
+    sonra = p.at(-1).sira + 1;
+  }
+  const a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff', disaAktar(l)], { type: 'text/plain;charset=utf-8' })), download: `${(s.ad || 'sohbet').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.txt` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  notGoster(`${l.length.toLocaleString('tr-TR')} mesaj dosyaya yazıldı.`);
+}
+
+async function medyaGetir(cesit, devam = false) {
+  const eski = devam ? durum.medya.l : [], no = durum.panelIstekNo, sohbet_id = durum.seciliId, benim = { cesit, l: eski, bitti: false, yukleniyor: true };
+  durum.medya = benim;
+  panelCiz();
+  let p = [];
+  try { p = await ui.ctx.S.mesajSuz({ sohbet_id, cesit, once: eski.at(-1)?.sira ?? null, adet: 90 }); } catch (e) { notGoster(e?.message || 'Liste alınamadı.'); }
+  if (durum.medya !== benim || no !== durum.panelIstekNo) return;
+  Object.assign(benim, { l: [...eski, ...p], bitti: p.length < 90, yukleniyor: false });
+  panelCiz();
+  kucukleriGetir(p);
+}
+
+function medyaPaneli() {
+  const { cesit, l, bitti, yukleniyor } = durum.medya, aylar = new Map(), eskidenYeniye = l.slice().reverse();
+  for (const m of l) { const a = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(m.tarih)); aylar.set(a, [...(aylar.get(a) || []), m]); }
+  const oge = {
+    medya: m => el('button', { type: 'button', class: 'sb-izgara-oge', 'aria-label': `${turYazi(m.tur)} ${tr(m.tarih)}`, 'data-kucuk-ozet': m.ek?.ozet || undefined, 'data-kucuk-tur': 'medya', 'data-kucuk-alt': '', onclick: () => medyaAc(m, eskidenYeniye) },
+      durum.kucukUrl.get(m.ek?.ozet) ? el('img', { class: 'sb-medya-img', src: durum.kucukUrl.get(m.ek.ozet), alt: '', loading: 'lazy' }) : el('div', { class: 'sb-medya-bos' }, simge('resim')), m.tur === 'video' ? el('span', { class: 'sb-video-rozet' }, simge('oynat'), m.ek?.sure ? sureYazi(m.ek.sure) : '') : null),
+    belge: m => el('div', { class: 'sb-medya-belge' }, ekBileseni(m), el('button', { type: 'button', class: 'sb-duz-btn sb-medya-tarih', onclick: () => mesajaGit(m) }, `${m.gonderen} · ${tr(m.tarih)} · sohbette göster`)),
+    baglanti: m => el('div', { class: 'sb-medya-belge' }, ...metinDugumleri(metinParcalari(m.metin)), el('button', { type: 'button', class: 'sb-duz-btn sb-medya-tarih', onclick: () => mesajaGit(m) }, `${m.gonderen} · ${tr(m.tarih)} · sohbette göster`)),
+  }[cesit];
+  return [
+    panelUst('Medya, bağlantılar ve belgeler', () => panelAc('bilgi')),
+    el('div', { class: 'sb-parcali', role: 'tablist' }, ...[['medya', 'Medya'], ['baglanti', 'Bağlantılar'], ['belge', 'Belgeler']].map(([k, ad]) => el('button', { type: 'button', role: 'tab', 'aria-selected': cesit === k ? 'true' : 'false', class: cesit === k ? 'sb-etkin' : '', onclick: () => medyaGetir(k) }, ad))),
+    el('div', { class: 'sb-panel-liste' },
+      ...[...aylar].flatMap(([ay, ms]) => [el('div', { class: 'sb-liste-baslik' }, ay), el('div', { class: cesit === 'medya' ? 'sb-izgara' : '' }, ...ms.map(oge))]),
+      yukleniyor ? el('div', { class: 'sb-panel-bos' }, 'Yükleniyor…') : !l.length ? el('div', { class: 'sb-panel-bos' }, { medya: 'Fotoğraf veya video yok.', belge: 'Belge yok.', baglanti: 'Bağlantı yok.' }[cesit]) : !bitti ? el('button', { type: 'button', class: 'sb-btn sb-daha', onclick: () => medyaGetir(cesit, true) }, 'Daha eskiler') : null,
+    ),
+  ];
+}
+
+function yildizPaneli() {
+  const l = durum.yildizli;
+  return [panelUst('Yıldızlı mesajlar', () => panelAc('bilgi')), el('div', { class: 'sb-panel-liste' }, ...(l === null || l === undefined ? [el('div', { class: 'sb-panel-bos' }, 'Yükleniyor…')] : l.length ? l.map(m => mesajOgesi(m)) : [el('div', { class: 'sb-panel-bos' }, 'Bu sohbette yıldızlı mesaj yok.')]))];
 }
 
 function modalCiz() {
@@ -1949,14 +2279,8 @@ export function sayfa(ctx) {
 
   ui.solBaslik = el('div', { class: 'sb-sol-baslik' });
   ui.solListe = el('div', { class: 'sb-liste', role: 'navigation', 'aria-label': 'Sohbet listesi' });
-  const solAlt = el('div', { class: 'sb-sol-alt' },
-    el('button', {
-      type: 'button',
-      class: 'sb-btn sb-birincil sb-tam-btn',
-      onclick: paketModalAc,
-    }, 'Paket yükle'),
-  );
-  const sol = el('aside', { class: 'sb-sol' }, ui.solBaslik, ui.solListe, solAlt);
+  ui.solAlt = el('div', { class: 'sb-sekmeler', role: 'tablist', 'aria-label': 'Sohbet bölümleri' });
+  const sol = el('aside', { class: 'sb-sol' }, ui.solBaslik, ui.solListe, ui.solAlt);
 
   ui.ust = el('header', { class: 'sb-ust' });
   ui.akis = el('div', {
@@ -1974,12 +2298,18 @@ export function sayfa(ctx) {
   ui.panel = el('aside', { class: 'sb-panel', 'aria-label': 'Sohbet yan paneli' });
 
   const akisSar = el('div', { class: 'sb-akis-sar' }, ui.akis, ui.not, ui.altIn);
-  ui.govde = el('div', { class: 'sb-govde' }, akisSar, ui.panel);
-  ui.sag = el('section', { class: 'sb-sag' }, ui.ust, ui.govde);
+  ui.yaz = el('div', { class: 'sb-yaz' });
+  ui.orta = el('div', { class: 'sb-orta' }, ui.ust, akisSar, ui.yaz);
+  ui.sag = el('section', { class: 'sb-sag' }, ui.orta, ui.panel);
   ui.modalKap = el('div', { class: 'sb-modal-kap' });
 
   ui.kok = el('div', { class: 'sb-kap' }, sol, ui.sag, ui.modalKap);
   darDurumGuncelle();
+  if (!ui.klavye && window.visualViewport) {   // iPhone klavyesi açılınca yazı kutusu üstünde kalsın
+    ui.klavye = () => ui.kok?.style.setProperty('--sb-boy', `${visualViewport.height}px`);
+    visualViewport.addEventListener('resize', ui.klavye);
+  }
+  ui.klavye?.();
 
   if (durum.sohbetler === null) {
     solCiz();

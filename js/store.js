@@ -451,16 +451,39 @@ async function yerelAkis(id) {
 }
 export async function sohbetListe() {
   if (DENEME) return suzDizi(yerelSohbetler(), 'sohbetler').sort((a, b) => Number(!!b.sabit) - Number(!!a.sabit) || String(b.son_zaman).localeCompare(String(a.son_zaman)));
-  const oku = alanlar => suz(sb.from('sohbetler').select(alanlar), 'sohbetler').order('sabit', { ascending: false }).order('son_zaman', { ascending: false, nullsFirst: false });
-  const alan = 'id,ad,kimlik,tur,kaynak,adet,son_zaman,son_metin,sabit', r = await oku(alan + ',telefon');
-  return sohbetHata(r.error && /telefon/.test(r.error.message) ? await oku(alan) : r);   // 036 çalışmadan da liste açılır
+  return sohbetHata(await suz(sb.from('sohbetler').select('*'), 'sohbetler').order('sabit', { ascending: false }).order('son_zaman', { ascending: false, nullsFirst: false }));   // '*': 036 ve 037 çalışmadan da liste açılır
 }
 /* telefon: telefonDuzelt'ten geçmiş numara veya boş */
-export async function sohbetTelefonYaz(id, telefon) {
-  if (DENEME) { yerelSohbetYaz(yerelSohbetler().map(x => (x.id === id ? { ...x, telefon } : x))); return; }
-  const r = await sb.from('sohbetler').update({ telefon }).eq('id', id).select('id');
-  if (r.error && /telefon.*(column|schema cache)|column.*telefon/i.test(r.error.message)) throw new Error('Numara kaydı için Supabase SQL Editor\'de supabase/migrations/036_sohbet_telefon.sql bir kez çalıştırılmalı.');
-  if (!sohbetHata(r).length) throw new Error('Sohbet bulunamadı; sayfayı yenileyin.');
+export const sohbetTelefonYaz = (id, telefon) => sohbetIsaretle(id, { telefon });
+/* d: { telefon, sabit, arsiv, favori, okunmamis } alanlarından biri veya birkaçı */
+export async function sohbetIsaretle(id, d) {
+  if (DENEME) { yerelSohbetYaz(yerelSohbetler().map(x => (x.id === id ? { ...x, ...d } : x))); return; }
+  if (!isaretHata(await sb.from('sohbetler').update(d).eq('id', id).select('id')).length) throw new Error('Sohbet bulunamadı; sayfayı yenileyin.');
+}
+/* Sütun yoksa hangi göçün eksik olduğu söylenir */
+const isaretHata = r => {
+  const ad = r.error && /\b(telefon|arsiv|favori|okunmamis|yildiz)\b/.exec(r.error.message)?.[1];
+  if (ad && ['42703', 'PGRST204'].includes(r.error.code)) throw new Error(`Bunun için Supabase SQL Editor'de supabase/migrations/${ad === 'telefon' ? '036_sohbet_telefon' : '037_sohbet_isaretleri'}.sql bir kez çalıştırılmalı.`);
+  return sohbetHata(r);
+};
+export async function mesajYildizla(id, yildiz) {
+  if (DENEME) { const x = akisBellek?.l.find(m => m.id === id) || await idbIs('readonly', o => o.get(id), 's'); if (x) { x.yildiz = yildiz; await idbIs('readwrite', o => o.put(x), 's'); } return; }
+  if (!isaretHata(await sb.from('sohbet_mesajlari').update({ yildiz }).eq('id', id).select('id')).length) throw new Error('Mesaj bulunamadı; sayfayı yenileyin.');
+}
+/* Sohbetler arası veya tek sohbette süzülmüş mesajlar, yeniden eskiye. cesit: yildiz, arama (arama kaydı), medya, belge, baglanti; yoksa yalnız kelime. once: sira'sı küçük olanlar */
+const CESIT = { yildiz: x => x.yildiz, arama: x => x.tur === 'arama', medya: x => x.tur === 'resim' || x.tur === 'video', belge: x => x.tur === 'belge', baglanti: x => /https?:\/\//.test(x.metin || '') };
+export async function mesajSuz({ sohbet_id = null, cesit = null, kelime = '', once = null, adet = 60 }) {
+  const sade = sadelestir(kelime).split(' ').filter(Boolean);
+  if (DENEME) {
+    const ids = sohbet_id ? [sohbet_id] : suzDizi(yerelSohbetler(), 'sohbetler').map(s => s.id), l = (await idbIs('readonly', o => o.getAll(), 's')).filter(x => ids.includes(x.sohbet_id));
+    return l.filter(x => (!cesit || CESIT[cesit](x)) && (once === null || x.sira < once) && sade.every(k => (x.ara || '').includes(k))).sort((a, b) => b.sira - a.sira).slice(0, adet);
+  }
+  let q = suz(sb.from('sohbet_mesajlari').select('*'), 'sohbet_mesajlari');
+  if (sohbet_id) q = q.eq('sohbet_id', sohbet_id);
+  if (cesit === 'yildiz') q = q.eq('yildiz', true); else if (cesit === 'medya') q = q.in('tur', ['resim', 'video']); else if (cesit === 'baglanti') q = q.like('metin', '%http%://%'); else if (cesit) q = q.eq('tur', cesit);
+  if (once !== null) q = q.lt('sira', once);
+  for (const k of sade) q = q.ilike('ara', `%${kacis(k)}%`);
+  return isaretHata(await q.order('sira', { ascending: false }).order('id', { ascending: false }).limit(adet)) || [];
 }
 /* once: sira'sı küçük olan son `adet` satır · sonra: sira'sı en az bu olan ilk `adet` satır · ikisi de yoksa en yeniler. Dönüş hep eskiden yeniye. */
 export async function sohbetAkis({ sohbet_id, once = null, sonra = null, adet = 60, kelime = '', ekli = false, islemsiz = false }) {
@@ -606,6 +629,8 @@ export async function sohbetPaketYukle(paket, kucukler = new Map(), ilerleme = (
   const son = tum.at(-1), ozetle = { adet: bilinen.size + yeni.length };
   const telefon = s.tur === 'kisi' ? telefonDuzelt(paket.sohbet.telefon) : null;
   if (telefon && !s.telefon && (DENEME || 'telefon' in s)) ozetle.telefon = telefon;   // elle yazılmış numara değişmez; 036 çalışmadıysa atlanır
+  const gelen = bilinen.size ? yeni.filter(x => x.yon === 'gelen').length : 0;   // ilk yüklenen sohbet okunmuş sayılır, sonra gelenler okunmamıştır
+  if (gelen && (DENEME || 'okunmamis' in s)) ozetle.okunmamis = Math.max(0, s.okunmamis || 0) + gelen;
   if (son && !(s.son_zaman && Date.parse(s.son_zaman) > son.sira / 1000)) Object.assign(ozetle, { son_zaman: new Date(son.sira / 1000).toISOString(), son_metin: sohbetOnizleme(son) });
   if (DENEME) { akisBellek = null; yerelSohbetYaz(yerelSohbetler().map(x => (x.id === s.id ? { ...x, ...ozetle } : x))); } else sohbetHata(await sb.from('sohbetler').update(ozetle).eq('id', s.id));
   return { id: s.id, eklenen: yeni.length, atlanan: tum.length - yeni.length, guncellenen: tamam.length, resim };
