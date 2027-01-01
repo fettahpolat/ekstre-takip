@@ -25,6 +25,7 @@ import * as SH from './santiye-hesap.js';
 import * as FH from './finans-hesap.js';
 import * as IH from './isletme-hesap.js';
 import * as AA from './arsiv-aktar.js';
+import * as OM from './on-muhasebe-ui.js';
 import { denetle } from './denetim.js';
 import { el, tl, tr } from './dom.js';
 import * as DU from './defter-ui.js';
@@ -3586,11 +3587,11 @@ const k0Basliklar = k => k?.tablo === 'bordro' ? ['Ay', 'Ad soyad', 'Asgari', 'K
 
 const aramaGit = g => { butunYillarIste = true; if (g[0] === 'faturalar') { faturaFiltre = { durum: '', yon: '', ara: g[1], ay: '', odeme: '' }; menudenGit('faturalar'); } else menudenGit(...g); };
 const ekstrePdf = () => ({ oku: async b => bellegeAl(b.id, await belgeIcerigi(b)), bellekte: b => bellekDosya.has(b.id), driveOkunur: sayfadaAcilir(), ciz: O.pdfCiz, ac: id => calistir(() => belgeIndir(id)), genislik: Math.min(900, window.innerWidth - 40) });
-const SAYFA = { hareketTablosu: () => HT.sayfa(defterCtx()), ekstre: (...a) => EU.sayfa({ ...santiyeCtx(), oranlar: rapor.oranlar, ekstrePdf: ekstrePdf() }, ...a), personel: () => PE.sayfa(yonetimCtx()), resmi: () => RU.sayfa(santiyeCtx()), silinenler: () => SI.sayfa(santiyeCtx()), postaOzet: () => PZ.sayfa(santiyeCtx()), odemeListesi: () => PU.odemeListesi(yonetimCtx()), borcYasi: () => PU.borcYasi(yonetimCtx()), patronRapor: () => PU.patronRapor(yonetimCtx()), firmalar: () => MU.firmalar(yonetimCtx()), kdv: () => MU.kdv(yonetimCtx()), malzeme: () => MU.malzeme(yonetimCtx()), ara: m => MU.arama({ ...yonetimCtx(), aramaGit }, m), santiyeler: () => SU.santiyeListesi(santiyeCtx()), santiye: santiyeAlani, cariler: cariListesi, ozet: () => SU.ozet(santiyeCtx()), sgk: () => SU.sgkDosyasi(santiyeCtx()), butce: () => YU.butce(yonetimCtx()), nakit: () => YU.nakit(yonetimCtx()), ayKapanis: () => YU.ayKapanis(yonetimCtx()), santiyeGunlugu: () => YU.gunluk(yonetimCtx()), icmal: () => YU.icmal(yonetimCtx()), mutabakat: () => YU.mutabakat(yonetimCtx()), santiyeFatura: () => SU.faturalar(santiyeCtx()), cari: cariSayfasi, yevmiye: () => DU.yevmiyeCizelgesi(defterCtx()), panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, faturalar, posta: () => (postaVar() ? PK.postaSayfasi(postaCtx()) : [el('h1', {}, 'Posta'), uyari('', `Posta kutusu ${VARSAYILAN_SIRKET} adresine bağlıdır; bu şirkette kullanılmaz.`)]), asistan, puantaj: puantajSayfasi, ortakGider: ortakGiderSayfasi, taseron: taseronSayfasi, bordro: bordroSayfasi, kumulatif: kumulatifSayfasi, cekler: cekSayfasi, daireler: daireSayfasi, vergi: vergiSayfasi,
+const SAYFA = { onMuhasebe: () => OM.sayfa(masaCtx()), hareketTablosu: () => HT.sayfa(defterCtx()), ekstre: (...a) => EU.sayfa({ ...santiyeCtx(), oranlar: rapor.oranlar, ekstrePdf: ekstrePdf() }, ...a), personel: () => PE.sayfa(yonetimCtx()), resmi: () => RU.sayfa(santiyeCtx()), silinenler: () => SI.sayfa(santiyeCtx()), postaOzet: () => PZ.sayfa(santiyeCtx()), odemeListesi: () => PU.odemeListesi(yonetimCtx()), borcYasi: () => PU.borcYasi(yonetimCtx()), patronRapor: () => PU.patronRapor(yonetimCtx()), firmalar: () => MU.firmalar(yonetimCtx()), kdv: () => MU.kdv(yonetimCtx()), malzeme: () => MU.malzeme(yonetimCtx()), ara: m => MU.arama({ ...yonetimCtx(), aramaGit }, m), santiyeler: () => SU.santiyeListesi(santiyeCtx()), santiye: santiyeAlani, cariler: cariListesi, ozet: () => SU.ozet(santiyeCtx()), sgk: () => SU.sgkDosyasi(santiyeCtx()), butce: () => YU.butce(yonetimCtx()), nakit: () => YU.nakit(yonetimCtx()), ayKapanis: () => YU.ayKapanis(yonetimCtx()), santiyeGunlugu: () => YU.gunluk(yonetimCtx()), icmal: () => YU.icmal(yonetimCtx()), mutabakat: () => YU.mutabakat(yonetimCtx()), santiyeFatura: () => SU.faturalar(santiyeCtx()), cari: cariSayfasi, yevmiye: () => DU.yevmiyeCizelgesi(defterCtx()), panel, hesaplar, hesapForm, hesap: hesapDetay, donem: donemSayfasi, raporlar, ayarlar, hareketler, aktarim, gelen: gelenIsle, sohbetler, mesajHareket, arsiv, limitler, faturalar, posta: () => (postaVar() ? PK.postaSayfasi(postaCtx()) : [el('h1', {}, 'Posta'), uyari('', `Posta kutusu ${VARSAYILAN_SIRKET} adresine bağlıdır; bu şirkette kullanılmaz.`)]), asistan, puantaj: puantajSayfasi, ortakGider: ortakGiderSayfasi, taseron: taseronSayfasi, bordro: bordroSayfasi, kumulatif: kumulatifSayfasi, cekler: cekSayfasi, daireler: daireSayfasi, vergi: vergiSayfasi,
   masraf: masrafSayfasi, tesellum: tesellumSayfasi, yapiDenetim: yapiDenetimSayfasi, sozlesmeler: sozlesmeSayfasi, ortaklik: ortaklikSayfasi, bankaDagitim: bankaDagitimSayfasi, faizDagilim: faizDagilimSayfasi, aylik: aylikSayfasi, arsivAktar: arsivAktarSayfasi };
 // Sol menü kategorilere ayrılır; yeni sayfa eklenince yalnız buraya bir satır eklenir
 const MENU = [
-  ['Genel', [['panel', 'Panel'], ['hareketTablosu', 'Hareketler tablosu'], ['ara', 'Ara'], ['asistan', 'Asistan']]],
+  ['Genel', [['panel', 'Panel'], ['onMuhasebe', 'Ön muhasebe masası'], ['hareketTablosu', 'Hareketler tablosu'], ['ara', 'Ara'], ['asistan', 'Asistan']]],
   ['Para', [['hesaplar', 'Kartlar ve hesaplar'], ['ekstre', 'Kart ekstreleri'], ['hareketler', 'Para hareketleri']]],
   ['Şantiye', [['santiyeler', 'Şantiyeler']]],
   ['Tüm şantiyeler', [['cariler', 'Tüm cariler'], ['mutabakat', 'Cari mutabakatı'], ['personel', 'Personel ay sonu'], ['yevmiye', 'Aylık yevmiye çizelgesi'], ['kumulatif', 'Proje kümülatifi'], ['ortakGider', 'Ortak gider ve virman'], ['taseron', 'Taşeron hakediş ve yevmiye'], ['bordro', 'Asgari ücret bordrosu'], ['puantaj', 'Puantaj ve yemek'], ['tesellum', 'Malzeme tesellüm'], ['malzeme', 'Malzeme fiyatları'], ['yapiDenetim', 'Yapı denetim'], ['sozlesmeler', 'Sözleşme arşivi'], ['ortaklik', 'Ortaklık hesabı'], ['masraf', 'Masraf listesi (KDV)']]],
@@ -3610,6 +3611,7 @@ const kartOdemeleri = () => [
 ];
 const nakitListesi = (santiyeId = '') => YU.nakitKalemleri({ ...veri, kartlar: kartOdemeleri() }, { santiyeId });
 const yonetimCtx = () => ({ ...santiyeCtx(), ayarYaz, sayiYazi, sayiOku: X.sayiOku, BIRIMLER: SH.BIRIMLER, nakitKalemleri: nakitListesi, islenecekYevmiyeler: () => (veri.v9Yok ? [] : SH.islenecekYevmiyeler(veri.puantaj, veri.isciler, veri.cari_hareketleri, { bugun, cariler: veri.cariler })) });
+const masaCtx = () => ({ ...santiyeCtx(), ayarYaz, taze: () => ({ veri }) });
 /* Görünüm seçimi bu tarayıcıda saklanır (js/tema.js) */
 /* Pencereli görünüme geçiş ve çıkış sayfayı yeniden kurar; yarım kalan yazı varsa sorulur */
 function duzenSec(duzen) {
@@ -3718,7 +3720,7 @@ function pencereIciKur() {
   window.__pencere = { mesgul: () => kirli || mesgulMu(window), tazele: () => {
     if (!veri) return;
     bekleyen = ortak.al();
-    if (!kirli && !mesgulMu(window) && !['ayarlar', 'aktarim', 'arsivAktar', 'posta', 'asistan'].includes(sayfa[0])) { ciz(); return; }
+    if (!kirli && !mesgulMu(window) && !['ayarlar', 'aktarim', 'arsivAktar', 'onMuhasebe', 'posta', 'asistan'].includes(sayfa[0])) { ciz(); return; }
     if (!document.querySelector('.pencere-serit')) document.querySelector('main')?.prepend(el('div', { class: 'pencere-serit', role: 'status' }, 'Başka pencerede kayıt değişti.', btn('Bu sayfayı yenile', () => { if (!kirli || confirm('Bu sayfada kaydedilmemiş yazı silinir. Yenilensin mi?')) ciz(); }, 'kucuk')));
   } };
 }

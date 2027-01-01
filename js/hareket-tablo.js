@@ -96,6 +96,7 @@ export function coz(ad, metin, { A, yil, degerler = [] }) {
 /* ---------- Veritabanına yazılacak alanlar ---------- */
 export function alanlar(r, ad, deger, alt = null) {
   if (ad === 'cari') return { cari_id: deger, alt_cari_id: alt };
+  if (ad === 'odeyen') return { odeyen: deger || GERMBA };
   if (ad !== 'tutar') return { [SUTUN[ad].dbAd]: deger };
   const h = r.h, carpim = h.miktar != null && h.birim_fiyat != null;   // toplam elle değişti: birim fiyat artık tutmuyorsa boşalır (js/defter.js ile aynı kural)
   return { tutar: deger / 100, ...(carpim && Math.round(Number(h.miktar) * kurus(h.birim_fiyat)) !== deger ? { birim_fiyat: null } : {}) };
@@ -106,7 +107,7 @@ export function yeniKayit(d) {
   const k = { santiye_id: d.santiye, cari_id: d.cari, tarih: d.tarih, tur: d.tur, tutar: (d.tutar || 0) / 100 };
   if (d.alt) k.alt_cari_id = d.alt;
   for (const ad of ['odeyen', 'alan', 'fatura', 'sekil', 'kategori', 'blok', 'aciklama']) k[SUTUN[ad].dbAd] = d[ad] || null;
-  if (odemeMi(d.tur)) k.odeyen ||= GERMBA; else if (k.odeyen === GERMBA) k.odeyen = null;
+  k.odeyen ||= GERMBA;   // sütun veritabanında boş olamaz (011): iş satırında da boşsa Germba yazılır
   return { kayit: k, eksik };
 }
 /* Aynı dekont iki kez girilmesin: aynı şantiye, cari, gün, tür ve tutar */

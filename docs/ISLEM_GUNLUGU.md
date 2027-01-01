@@ -6,6 +6,16 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Ön muhasebe masası ve cari paketi
+**İstek:** Excel'de tutulan bütün cariler ön muhasebeci gözüyle okunup yönetilebilir bir sisteme dönüşsün; Excel'ler yalnız okunsun.
+**Yapılanlar:** Menüde Panel'in altında "Ön muhasebe masası": Cariler (tek tabloda iş, ödenen, kalan, durum), Kontrol (tutmayan yerler ve cevap bekleyen sorular), Şantiyeler (özet, kalemler, kim ödedi), Paket yükle (birçok Excel'den hazırlanmış kayıtları önizleyip tek seferde alma).
+**Düzeltme:** Hareketler tablosunda "İş / mal" türünde yeni satır kaydedilemiyordu: ödeyen boş gönderiliyordu, oysa sütun boş olamaz (011). Artık boş ödeyen Germba olarak yazılır; ödeyen hücresi silinince de öyle olur. Eski test yanlış davranışı beklediği için düzeltildi.
+**Kurallar:** Borç ile fazla ödeme birbirinden düşülmez. Farkı 50 TL'den az olan hesap kapanmış sayılır, fark yine görünür. Aynı gün aynı tutar tek başına çift kayıt sayılmaz; aynı kişi veya aynı açıklama aranır. Pakette belirsiz olan ve sitede benzeri bulunan satır işaretsiz gelir.
+**Kim yazdı:** Claude.
+**Dosyalar:** `js/on-muhasebe.js`, `js/on-muhasebe-ui.js`, `js/cari-paket.js`, `js/hareket-tablo.js`, `js/ui.js`, `css/style.css`, `tests/on-muhasebe.test.mjs`, `tests/hareket-tablo.test.mjs`, belgeler. Yeni göç yok.
+**Doğrulama:** `npm test` 539/539. Sitenin tamamı deneme modunda Node'daki DOM taklidiyle açıldı: paket seçme, önizleme, yazma, ikinci kez yükleme, üç sekme ve soru cevaplama. Deneme modu tetikleyici çalıştırmadığı için bordronun cariye düşmesi orada görülmedi. **Tarayıcıda gözle bakılmadı.**
+**Canlı:** henüz değil; kullanıcının onayı bekleniyor.
+
 ## 2027-01-01 · Hareketler tablosu: bütün cari hareketleri tek Excel gibi sayfada
 **İstek:** Muhasebe girişi alışılan Excel düzeninde olsun; ödeme, cari ve tarih seçilince tutarlar hesaplansın, resmi ve gayri resmi ayrılsın. Önce uydurma veriyle örnek gösterildi, onaydan sonra siteye yeni sayfa olarak eklendi.
 **Yapılanlar:** Menüde Panel'in altında "Hareketler tablosu". Bütün şantiye ve yılların cari hareketleri tek tabloda: her sütunda süzme ve sıralama, genel arama, yıl, hazır görünümler (Hepsi, Eksikler, Gayri resmi, Ödemeler) ve adıyla saklanan görünümler. Hücreye yazılır, en alttaki boş satırdan eklenir, Excel'den yapıştırılır, seçilen satırlar topluca doldurulur veya silinir; Ctrl+Z geri alır. Altta görünen satırların toplamı: iş, ödenen, kalan, resmi, gayri resmi, slip, asgari, belirtilmemiş. Görünen satırlar Excel'e iner. Telefonda kart listesi ve kısa form.
