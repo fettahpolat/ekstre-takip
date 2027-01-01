@@ -12,7 +12,8 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Kim yazdı:** arama ekranı ve stiller Antigravity; veritabanı, kart gizleme, arama kuralları, yazı okuma ve testler Claude.
 **Dosyalar:** `js/dosya-metin.js`, `js/sohbet-ui.js`, `js/store.js`, `js/kurye-ui.js`, `css/style.css`, `supabase/migrations/035_dosya_metinleri.sql`, `tests/dosya-metin.test.mjs`, `tests/rls_035_test.sql`, belgeler.
 **Doğrulama:** `npm test` 505/505; `tests/rls_035_test.sql` PGlite'ta tamam; 25.000 mesaj ve 5.500 yazıyla arama ölçüldü; uydurma veriyle tarayıcıda 1280 ve 390 px denendi.
-**Açık işler:** göç 035 ve hazır yazıların canlıya yüklenmesi; gerçek kayıtla deneme.
+**Canlı:** göç 035 çalıştırıldı.
+**Açık işler:** hazır yazıların Klasörden yükle ile konması; gerçek kayıtla deneme.
 
 ## 2027-01-01 · Sohbette "henüz Drive'da değil" uyarısı ve silinen mesajların dosyaları
 **İstek:** Sohbet dosyaları eksiksiz olsun, silinenlerden de bulunsun; Drive'daki dosya "henüz Drive'da değil" görünmesin.
