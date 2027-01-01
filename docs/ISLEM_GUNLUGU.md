@@ -12,8 +12,8 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Kurallar:** Resmi / gayri resmi boşsa tahmin edilmez, "Eksikler"de sayılır. Kalan borç yalnız şantiye ve cari süzülünce görünür. Başka sayfadan gelen satırlar kilitlidir; faturadan gelen satırın tutarı, kapalı ayın tarih, şantiye, cari, tür ve tutarı değişmez. Listede olmayan cari ve aynı görünen kayıt sorulmadan eklenmez. Kategori kendiliğinden dolmaz, toplu doldurmada yoktur (yazılan kategori Ortak gidere girer). Kayıt yazılamazsa liste kayıtlı hâline döner ve hata görünür.
 **Kim yazdı:** Claude.
 **Dosyalar:** `js/hareket-tablo.js`, `js/hareket-tablo-ui.js`, `css/hareket-tablo.css`, `js/ui.js` (menü, sayfa, bağlam), `index.html`, `tests/hareket-tablo.test.mjs`, belgeler. Yeni göç yok.
-**Doğrulama:** `npm test` 531/531. Ekran kodu 1.500 uydurma satır ve sahte veritabanıyla Node'daki DOM taklidinde denendi: 1440 pikselde 47, 390 pikselde 11 kontrol (yazma, geri alma, kilit, kapalı ay, yapıştırma, kayıt hatası, başka yerde değişen satır, Excel). **Tarayıcıda gözle bakılmadı.**
-**Canlı:** yayınlanmadı, onay bekliyor.
+**Doğrulama:** `npm test` 531/531. Ekran kodu 1.500 uydurma satır ve sahte veritabanıyla Node'daki DOM taklidinde denendi: 1440 pikselde 47, 390 pikselde 11 kontrol (yazma, geri alma, kilit, kapalı ay, yapıştırma, kayıt hatası, başka yerde değişen satır, Excel). Sitenin tamamı deneme modunda aynı taklitle açıldı: menüden sayfaya giriş, yazma, geri alma, ekleme ve Panel'e dönüş çalışıyor. **Tarayıcıda gözle bakılmadı.**
+**Canlı:** kullanıcının onayıyla yayınlandı (PR 62); göç yok.
 **Açık işler:** tarayıcıda açık / koyu, 1280 ve 390 pikselde görünüş; gerçek kayıtla deneme; Safari ve iPhone.
 
 ## 2027-01-01 · Sohbetler iPhone düzeninde (037)
