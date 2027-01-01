@@ -13,8 +13,8 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Kim yazdı:** Claude.
 **Dosyalar:** `js/sohbet-ui.js`, `js/sohbet-parca.js`, `js/sohbet.js`, `js/store.js`, `js/ui.js`, `css/sohbet.css`, `index.html`, `supabase/migrations/037_sohbet_isaretleri.sql`, `tests/sohbet.test.mjs`, `tests/rls_037_test.sql`, belgeler.
 **Doğrulama:** `npm test` 519/519; `tests/rls_037_test.sql` yerel PostgreSQL 16'da tamam. Uydurma sohbetlerle tarayıcıda 390 ve 1280 px, açık/koyu: bütün işlevler, dokunma hareketleri.
-**Canlı:** göç 037 henüz çalıştırılmadı.
-**Açık işler:** yayın onayı; gerçek iPhone ve Safari.
+**Canlı:** göç 037 çalıştırıldı.
+**Açık işler:** gerçek iPhone ve Safari.
 
 ## 2027-01-01 · Açılış ekranı ve sohbette telefon numarası (036)
 **İstek:** Muhasebe açılırken site sahibinin logosu ve altında yüzde görünsün; sohbetlerdeki kişilerin telefon numarası eklensin.
