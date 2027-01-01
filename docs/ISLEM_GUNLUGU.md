@@ -13,7 +13,7 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Kim yazdı:** Claude.
 **Dosyalar:** `js/cari-ekstre.js`, `js/cari-ekstre-ui.js`, `js/karsilik.js`, `js/kisi.js`, `js/kisi-ui.js`, `js/dekont-esle.js`, `js/dekont-ui.js`, `js/iban.js`, `js/izgara.js`, `js/on-muhasebe-ui.js`, `js/santiye-isler.js`, `js/store.js`, `js/ui.js`, `css/style.css`, `supabase/migrations/038_kisi_karti.sql`, `tests/kisi-cari.test.mjs`, `tests/rls_038_test.sql`, belgeler.
 **Doğrulama:** `npm test` 551/551. `tests/rls_038_test.sql` yerel PostgreSQL 16'da: göç iki kez, hatalı IBAN'ın reddi, yabancı kullanıcı ve sunucu anahtarı 0 satır. Sitenin tamamı deneme modunda Node'daki DOM taklidiyle açıldı: kart açma, TC ve IBAN denetimi, gizli gösterim, çizelgeye yapıştırma, yevmiyeyi cariye işleme, ekstreye yapıştırma, dekont işleme, arşivden IBAN toplama, cari paketi yükleme. **Tarayıcıda gözle bakılmadı.**
-**Canlı:** kullanıcının onayını bekliyor. Sıra: önce 038, sonra birleştirme.
+**Canlı:** kullanıcının onayıyla önce 038 çalıştırıldı (eski kayıt sayıları ve toplamları aynı, üç tablo yalnız sahibe açık), sonra PR 64 yayınlandı.
 **Açık işler:** gerçek dekontlarla ve telefonda deneme.
 
 ## 2027-01-01 · Ön muhasebe masası ve cari paketi
