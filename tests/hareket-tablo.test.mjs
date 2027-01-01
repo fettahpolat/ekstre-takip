@@ -71,7 +71,8 @@ test('yeni kayıt: eksik alanlar, ödeyen, aynı kayıt uyarısı', () => {
   assert.deepEqual(H.yeniKayit({ tur: 'odeme' }).eksik, ['tarih', 'santiye', 'cari', 'tutar']);
   const d = { santiye: 's1', cari: 'c1', tarih: '2026-09-14', tur: 'odeme', tutar: 120025 }, k = H.yeniKayit(d).kayit;
   assert.equal(k.odeyen, 'Germba'); assert.equal(k.tutar, 1200.25); assert.equal(H.benzer(K, k).id, 'b'); assert.equal(H.benzer(K, { ...k, tutar: 1200.26 }), null);
-  assert.equal(H.yeniKayit({ ...d, tur: 'borc', odeyen: 'Germba' }).kayit.odeyen, null);
+  assert.equal(H.yeniKayit({ ...d, tur: 'borc', odeyen: null }).kayit.odeyen, 'Germba');   // sütun veritabanında NOT NULL: boş giderse iş satırı kaydedilemezdi
+  assert.deepEqual(H.alanlar({ h: {} }, 'odeyen', null), { odeyen: 'Germba' });
 });
 test('geri alma: toplu değişiklik gruplanır, silinen satır aynı kimlikle döner, başka yerde değişene dokunulmaz', () => {
   const y = id => ({ ...r(id).h, fatura_turu: 'slip' }), deg = ['c', 'e', 'b'].map(id => ({ id, eski: r(id).h, yeni: y(id) })), simdi = id => y(id);

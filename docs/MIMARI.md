@@ -43,6 +43,12 @@ Kullanıcı hücreye yazar ─► izgara.js (klavye, yapıştırma, odak)
 - Satır sırası: varsayılan tarih/ay; elle sıralanırsa `ayarlar` tablosunda `defter_sira:<cari>:<şantiye>:<bölüm>` listesi (`elleSirala`, `siraTasi`). Kayıtlara sıra sütunu eklenmez.
 - Excel'den yapıştırma `yapistirCoz`: başlık satırı varsa sütun adına göre eşler (eş anlamlılar `BASLIK` tablosunda).
 
+## Ön muhasebe masası akışı
+- `js/on-muhasebe.js` saftır: cari satırları (`cariTablosu`), durum (`durumu`), tutmayan yerler (`kontroller`), şantiye özeti. Borç artıran ve azaltan türler `js/cari.js`'ten, ödeme sınıfı `js/defter.js`'ten gelir. Borç ile fazla ödeme birbirinden düşülmez.
+- `js/cari-paket.js` paketi denetler (yalnız izinli sütunlar, kayıt anahtarı, IBAN / kimlik / kart numarası yok), her kaydın durumunu bulur (`yeni`, `sor`, `benzer`, `aktarilmis`) ve yazılacak satırları hazırlar. Yalnız `yeni` seçili gelir. Kayıt anahtarı `arsiv_anahtar` sütunudur (014); `yapi_denetim`'de bu sütun olmadığı için şantiye, tarih, tutar ve açıklamaya bakılır.
+- Ödenmiş bordro ve yapı denetim ödemesi cariye veritabanı tetikleyicisiyle düşer; paket ayrıca cari satırı yazmaz.
+- Cevap bekleyen sorular `ayarlar` tablosunda `on_muhasebe_sorular` anahtarındadır. Yeni tablo veya sütun yoktur.
+
 ## Hareketler tablosu akışı
 - `js/hareket-tablo.js` saf kurallardır (sütunlar, kilit, süzme, toplam, yapıştırma, ters işlem); hücre okuma ve kilit nedeni `js/defter.js`'ten, toplam `js/cari.js`'ten, kapalı ay `js/ay-kapanis.js`'ten gelir. Yeni tablo veya sütun yoktur.
 - `js/hareket-tablo-ui.js` yazmayı önce ekranda gösterir, sonra sırayla `store.js`'e verir. Yazma ve geri alma aynı fonksiyondan (`tersi`) çıkar: yalnız değişen sütunlar yazılır, aynı değişiklik tek istekte toplanır, satır bu arada başka yerde değiştiyse dokunulmaz.
