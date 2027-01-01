@@ -162,6 +162,14 @@ Mustafa Kemal kalıpçı carilerinin Excel düzeninden (EFT, yevmiye, asgari, ha
 - `cari_hareketleri` yeni sütunlar: `donem`, `kalem`, `miktar`, `birim`, `birim_fiyat`, `alan`. Tutar sıfır olabilir (ücreti bekleyen yevmiye), eksi olamaz.
 - Kod: `js/defter.js` (saf hesap; testleri `tests/defter.test.mjs`), `js/izgara.js` (veri bilmeyen ızgara), `js/defter-ui.js` (sayfa), `js/dom.js` (ortak DOM yardımcıları). Mimari: `docs/MIMARI.md`. Yapılan işler: `docs/ISLEM_GUNLUGU.md`.
 
+## Hareketler tablosu: bütün cariler tek Excel sayfasında
+Menüde Panel'in altındadır. Bütün şantiye ve yılların cari hareketleri tek tabloda durur; alttaki toplamlar o an görünen satırlarındır.
+- Sütun başlığına tıklayınca süzülür ve sıralanır. Kalan borç yalnız şantiye ve cari süzülünce görünür; yıl veya başka süzgeç açıkken yanıltmasın diye gizlenir.
+- Hücreye tıklayıp yazılır, en alttaki boş satırdan eklenir, Excel'den kopyalanan satırlar Ctrl+V ile yapışır. Ctrl+Z son işlemi geri alır.
+- "Eksikler" görünümü resmi / gayri resmi veya ödeme şekli boş ödemeleri gösterir; satırlar seçilip birlikte doldurulur. Sistem bu bilgiyi tahmin etmez.
+- Başka sayfadan gelen satırlar ve kapalı ayın hesabı burada değişmez. Kategori yazılan ödeme Ortak gider sayfasında da görünür.
+- Kod: `js/hareket-tablo.js` (kurallar), `js/hareket-tablo-ui.js` (sayfa), `css/hareket-tablo.css`, testler `tests/hareket-tablo.test.mjs`.
+
 ## Toplu kart ve ek hesap durum tablosu
 - **Kartlar ve hesaplar > Toplu durum (kesim ve kalan):** tüm bankaların kredi kartlarını ve ek hesaplarını tek tabloda toplar. Ortak limitli kartlarda toplam ve kalan limit banka grubunda tek kez sayılır; ek hesap kendi limiti ve tahmini tutarıyla ayrı satırda görünür.
 - Hücreye tıklanarak toplam/kalan limit (`=150000-40000` gibi formülle), kesim/son ödeme tarihi, ödenmeyen asgari, açıklama, vizyon ve güncelleme tarihi düzenlenir; bireysel/ticari ayrımı tek tıkla değişir; Excel (`.xlsx`) indirilebilir ve yazdırılabilir.
