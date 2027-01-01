@@ -1,7 +1,7 @@
 /* Sohbetler sayfası: WhatsApp Web görünümü, sayfalama, arama, belge işlemleri ve paket yükleme.
    Kendi kabını günceller (ctx.ciz çağırmaz) ve innerHTML kullanmaz. */
 import { el, tr } from './dom.js';
-import { paketDenetle, akis, yazilar, sureYazi, onizleme, turYazi } from './sohbet.js';
+import { paketDenetle, paketleriAyir, akis, yazilar, sureYazi, onizleme, turYazi } from './sohbet.js';
 
 const SAYFA_ADET = 60;
 const ATLA_YARI = 30;
@@ -639,9 +639,9 @@ function islemDegistir(m, yeniDurum) {
 function paketModalAc() {
   durum.modal = {
     tur: 'paket',
-    paket: null,
-    kucukler: new Map(),
-    denetim: null,
+    paketler: [],
+    okunuyor: false,
+    secimNo: 0,
     hata: '',
     suruyor: false,
     ilerleme: null,
@@ -673,71 +673,212 @@ async function paketKlasorSec(dosyalar) {
   const liste = Array.from(dosyalar || []);
   if (!liste.length) return;
 
-  m.paket = null;
-  m.kucukler = new Map();
-  m.denetim = null;
+  m.secimNo += 1;
+  const no = m.secimNo;
+  m.paketler = [];
   m.hata = '';
   m.ilerleme = null;
   m.sonuc = null;
 
-  // paket.json (en kısa yol önce) ve kucuk/*.jpg dosyalarını ayıkla
-  const paketAdaylar = liste
-    .filter(f => f.name.toLowerCase() === 'paket.json')
-    .sort((a, b) => (a.webkitRelativePath || a.name).length - (b.webkitRelativePath || b.name).length);
-
-  if (!paketAdaylar.length) {
-    m.hata = 'Seçilen klasörde paket.json bulunamadı.';
+  const bulunanlar = paketleriAyir(liste);
+  if (!bulunanlar.length) {
+    m.okunuyor = false;
+    m.hata = 'Bu klasör sohbet paketi değil (paket.json yok). Fotoğraf, video, ses ve belge klasörünü Ayarlar > Dosya kuryesi > "Klasörden yükle" ile yükleyin.';
     modalCiz();
     return;
   }
 
-  for (const f of liste) {
-    const yol = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
-    const es = yol.match(/(?:^|\/)kucuk\/([^/]+)\.(?:jpe?g|png|webp)$/i);
-    if (es) m.kucukler.set(es[1], f);
-  }
-
-  let paket;
-  try {
-    paket = JSON.parse(await paketAdaylar[0].text());
-  } catch (e) {
-    m.hata = `paket.json okunamadı: ${e?.message || 'geçersiz JSON'}`;
-    modalCiz();
-    return;
-  }
-
-  try {
-    const sonuc = paketDenetle(paket);
-    const ozet = denetimCikar(paket, sonuc);
-    m.paket = paket;
-    m.denetim = ozet;
-    if (ozet.hata) m.hata = ozet.hata;
-  } catch (e) {
-    m.hata = e?.message || 'Paket denetiminden geçemedi.';
-  }
+  m.okunuyor = true;
   modalCiz();
+
+  const okunan = [];
+  const kimlikler = new Map();
+
+  for (const { kok, dosya, kucukler } of bulunanlar) {
+    const etiket = kok ? `${kok}/paket.json` : 'paket.json';
+    let metin;
+    try {
+      metin = await dosya.text();
+    } catch (e) {
+      if (durum.modal !== m || m.secimNo !== no) return;
+      m.okunuyor = false;
+      m.hata = `${etiket} okunamadı: ${e?.message || 'dosya okuma hatası'}`;
+      modalCiz();
+      return;
+    }
+    if (durum.modal !== m || m.secimNo !== no) return;
+
+    let paket;
+    try {
+      paket = JSON.parse(metin);
+    } catch (e) {
+      m.okunuyor = false;
+      m.hata = `${etiket} okunamadı: ${e?.message || 'geçersiz JSON'}`;
+      modalCiz();
+      return;
+    }
+
+    let ozet;
+    try {
+      const sonuc = paketDenetle(paket);
+      ozet = denetimCikar(paket, sonuc);
+    } catch (e) {
+      m.okunuyor = false;
+      m.hata = `${kok ? `${kok}: ` : ''}${e?.message || 'Paket denetiminden geçemedi.'}`;
+      modalCiz();
+      return;
+    }
+
+    if (ozet.hata) {
+      m.okunuyor = false;
+      m.hata = `${kok ? `${kok}: ` : ''}${ozet.hata}`;
+      modalCiz();
+      return;
+    }
+
+    const kimlik = paket.sohbet.kimlik.trim();
+    const onceki = kimlikler.get(kimlik);
+    if (onceki !== undefined) {
+      m.okunuyor = false;
+      const ilkYer = onceki || 'paket.json';
+      const buYer = kok || 'paket.json';
+      m.hata = `Aynı sohbet kimliği birden çok pakette var (${ozet.ad}: ${ilkYer} ve ${buYer}).`;
+      modalCiz();
+      return;
+    }
+    kimlikler.set(kimlik, kok);
+
+    okunan.push({
+      paket,
+      kucukler,
+      denetim: ozet,
+      sonuc: null,
+      hata: null,
+    });
+  }
+
+  if (durum.modal !== m || m.secimNo !== no) return;
+  m.okunuyor = false;
+  m.paketler = okunan;
+  modalCiz();
+}
+
+function paketIlerlemeYazi(il) {
+  if (!il) return '';
+  const oran = il.toplam > 0 ? Math.min(100, Math.round((il.yapilan / il.toplam) * 100)) : 0;
+  const adim = il.ne ? `${il.ne}: ${il.yapilan} / ${il.toplam}` : `${il.yapilan} / ${il.toplam}`;
+  if (il.paketSayisi > 1) {
+    return `${il.sira} / ${il.paketSayisi} · ${il.ad} · ${adim} (%${oran})`;
+  }
+  return `${adim} (%${oran})`;
+}
+
+function paketListeDurumGuncelle(m, p) {
+  if (durum.modal !== m || !ui.modalKap) return;
+  const idx = m.paketler.indexOf(p);
+  if (idx < 0) return;
+  const durumEl = ui.modalKap.querySelector(`[data-paket-idx="${idx}"] .sb-paket-durum`);
+  if (!durumEl) return;
+  if (p.hata) {
+    koy(durumEl, ' · ', el('strong', { class: 'sb-metin-uyari' }, 'Olmadı'));
+  } else if (p.sonuc) {
+    koy(durumEl, ' · ', el('strong', {}, 'Tamam'));
+  } else {
+    durumEl.replaceChildren();
+  }
 }
 
 function paketYukleBaslat() {
   const m = durum.modal;
-  if (!m || m.tur !== 'paket' || !m.paket || m.hata || m.suruyor) return;
+  if (!m || m.tur !== 'paket' || !m.paketler.length || m.hata || m.okunuyor || m.suruyor) return;
+  const hedefler = m.paketler.filter(p => !p.sonuc || p.hata);
+  if (!hedefler.length) return;
+
+  const coklu = m.paketler.length > 1;
+  for (const p of hedefler) p.hata = null;
   m.suruyor = true;
-  m.ilerleme = { yapilan: 0, toplam: m.denetim?.adet || 0, ne: 'Hazırlanıyor…' };
   m.sonuc = null;
+  const ilk = hedefler[0];
+  m.ilerleme = coklu
+    ? {
+      yapilan: 0,
+      toplam: ilk.denetim?.adet || 0,
+      ne: 'Hazırlanıyor…',
+      sira: 1,
+      paketSayisi: hedefler.length,
+      ad: ilk.denetim.ad,
+    }
+    : { yapilan: 0, toplam: ilk.denetim?.adet || 0, ne: 'Hazırlanıyor…' };
   modalCiz();
 
   ui.ctx.calistir(async () => {
     try {
-      const sonuc = await ui.ctx.S.sohbetPaketYukle(
-        m.paket,
-        m.kucukler,
-        (yapilan, toplam, ne) => {
-          if (durum.modal !== m) return;
-          m.ilerleme = { yapilan, toplam, ne };
+      if (!coklu) {
+        const p = hedefler[0];
+        const sonuc = await ui.ctx.S.sohbetPaketYukle(
+          p.paket,
+          p.kucukler,
+          (yapilan, toplam, ne) => {
+            if (durum.modal !== m) return;
+            m.ilerleme = { yapilan, toplam, ne };
+            paketIlerlemeGuncelle();
+          },
+        );
+        p.sonuc = sonuc || { eklenen: 0, atlanan: 0, resim: 0 };
+        p.hata = null;
+        m.sonuc = {
+          eklenen: p.sonuc.eklenen ?? 0,
+          atlanan: p.sonuc.atlanan ?? 0,
+          resim: p.sonuc.resim ?? 0,
+        };
+      } else {
+        for (let i = 0; i < hedefler.length; i++) {
+          const p = hedefler[i];
+          m.ilerleme = {
+            yapilan: 0,
+            toplam: p.denetim?.adet || 0,
+            ne: 'Hazırlanıyor…',
+            sira: i + 1,
+            paketSayisi: hedefler.length,
+            ad: p.denetim.ad,
+          };
           paketIlerlemeGuncelle();
-        },
-      );
-      m.sonuc = sonuc || { eklenen: 0, atlanan: 0, resim: 0 };
+          try {
+            const sonuc = await ui.ctx.S.sohbetPaketYukle(
+              p.paket,
+              p.kucukler,
+              (yapilan, toplam, ne) => {
+                if (durum.modal !== m) return;
+                m.ilerleme = {
+                  yapilan,
+                  toplam,
+                  ne,
+                  sira: i + 1,
+                  paketSayisi: hedefler.length,
+                  ad: p.denetim.ad,
+                };
+                paketIlerlemeGuncelle();
+              },
+            );
+            p.sonuc = sonuc || { eklenen: 0, atlanan: 0, resim: 0 };
+            p.hata = null;
+          } catch (e) {
+            p.sonuc = null;
+            p.hata = e?.message || 'Yükleme başarısız.';
+          }
+          paketListeDurumGuncelle(m, p);
+        }
+
+        const toplam = { eklenen: 0, atlanan: 0, resim: 0 };
+        for (const p of m.paketler) {
+          if (!p.sonuc) continue;
+          toplam.eklenen += p.sonuc.eklenen ?? 0;
+          toplam.atlanan += p.sonuc.atlanan ?? 0;
+          toplam.resim += p.sonuc.resim ?? 0;
+        }
+        m.sonuc = toplam;
+      }
+
       durum.kucukIstendi.clear();
       await sohbetleriYukle();
       if (durum.seciliId) await enYenileriYukle();
@@ -756,10 +897,7 @@ function paketIlerlemeGuncelle() {
   const il = m.ilerleme;
   if (!il) return;
   const oran = il.toplam > 0 ? Math.min(100, Math.round((il.yapilan / il.toplam) * 100)) : 0;
-  if (yaziEl) {
-    const metin = il.ne ? `${il.ne}: ${il.yapilan} / ${il.toplam}` : `${il.yapilan} / ${il.toplam}`;
-    yaziEl.textContent = `${metin} (%${oran})`;
-  }
+  if (yaziEl) yaziEl.textContent = paketIlerlemeYazi(il);
   if (dolguEl) dolguEl.style.width = `${oran}%`;
 }
 
@@ -1408,10 +1546,65 @@ function paketModalIcerik(m) {
   dosyaGirdi.webkitdirectory = true;
   dosyaGirdi.setAttribute('webkitdirectory', '');
 
-  const d = m.denetim;
-  const tarihAraligi = d ? `${tarihYazi(d.ilk)} — ${tarihYazi(d.son)}` : '—';
+  const coklu = m.paketler.length > 1;
+  const tek = m.paketler.length === 1 ? m.paketler[0] : null;
+  const hatalilar = m.paketler.filter(p => p.hata);
+  const basariliSayi = m.paketler.filter(p => p.sonuc && !p.hata).length;
+  const hepsiTamam = Boolean(m.sonuc) && hatalilar.length === 0;
   const il = m.ilerleme;
   const oran = il && il.toplam > 0 ? Math.min(100, Math.round((il.yapilan / il.toplam) * 100)) : 0;
+
+  let ozetEl = null;
+  if (!m.hata && !m.okunuyor && tek) {
+    const d = tek.denetim;
+    const tarihAraligi = `${tarihYazi(d.ilk)} — ${tarihYazi(d.son)}`;
+    ozetEl = el('div', { class: 'sb-paket-ozet' },
+      el('div', { class: 'sb-ozet-satir' }, el('span', {}, 'Sohbet:'), el('strong', {}, d.ad)),
+      el('div', { class: 'sb-ozet-satir' }, el('span', {}, 'Mesaj sayısı:'), el('strong', {}, String(d.adet))),
+      el('div', { class: 'sb-ozet-satir' }, el('span', {}, 'Tarih aralığı:'), el('strong', {}, tarihAraligi)),
+      el('div', { class: 'sb-ozet-satir' }, el('span', {}, 'Küçük resim:'), el('strong', {}, String(tek.kucukler.size))),
+      el('div', { class: 'sb-ozet-satir' },
+        el('span', {}, 'Eksik dosya:'),
+        el('strong', { class: d.eksik > 0 ? 'sb-metin-uyari' : '' }, String(d.eksik)),
+      ),
+    );
+  } else if (!m.hata && !m.okunuyor && coklu) {
+    let toplamMesaj = 0;
+    let toplamResim = 0;
+    let toplamEksik = 0;
+    for (const p of m.paketler) {
+      toplamMesaj += p.denetim.adet;
+      toplamResim += p.kucukler.size;
+      toplamEksik += p.denetim.eksik;
+    }
+    ozetEl = el('div', { class: 'sb-paket-ozet' },
+      el('div', { class: 'sb-ozet-satir' }, el('span', {}, 'Sohbet sayısı:'), el('strong', {}, String(m.paketler.length))),
+      el('div', { class: 'sb-ozet-satir' }, el('span', {}, 'Toplam mesaj:'), el('strong', {}, String(toplamMesaj))),
+      el('div', { class: 'sb-ozet-satir' }, el('span', {}, 'Küçük resim:'), el('strong', {}, String(toplamResim))),
+      el('div', { class: 'sb-ozet-satir' },
+        el('span', {}, 'Eksik dosya:'),
+        el('strong', { class: toplamEksik > 0 ? 'sb-metin-uyari' : '' }, String(toplamEksik)),
+      ),
+      el('div', { class: 'sb-paket-liste' },
+        ...m.paketler.map((p, idx) =>
+          el('div', { class: 'sb-ozet-satir', 'data-paket-idx': String(idx) },
+            el('span', {}, p.denetim.ad),
+            el('span', {},
+              `${p.denetim.adet} mesaj`,
+              el('span', { class: 'sb-paket-durum' },
+                p.hata || p.sonuc ? ' · ' : null,
+                p.hata
+                  ? el('strong', { class: 'sb-metin-uyari' }, 'Olmadı')
+                  : p.sonuc
+                    ? el('strong', {}, 'Tamam')
+                    : null,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   return el('div', { class: 'sb-modal-govde' },
     el('div', { class: 'sb-modal-ust' },
@@ -1425,7 +1618,7 @@ function paketModalIcerik(m) {
       }, '✕'),
     ),
     el('p', { class: 'sb-modal-aciklama' },
-      'İçinde paket.json ve kucuk klasörü bulunan paket klasörünü seçin. Var olan mesajlar atlanır.',
+      'paket.json ve kucuk klasörü bulunan paket klasörünü ya da içinde birden çok paket olan üst klasörü seçin. Var olan mesajlar atlanır.',
     ),
     el('div', { class: 'sb-secim-satir' },
       dosyaGirdi,
@@ -1436,27 +1629,22 @@ function paketModalIcerik(m) {
         onclick: () => dosyaGirdi.click(),
       }, 'Paket klasörü seç'),
     ),
+    m.okunuyor ? el('div', { class: 'sb-yukleniyor-serit' }, 'Okunuyor…') : null,
     m.hata ? uyariYap('sb-uyari-hata', m.hata) : null,
-    d && !m.hata ? el('div', { class: 'sb-paket-ozet' },
-      el('div', { class: 'sb-ozet-satir' }, el('span', {}, 'Sohbet:'), el('strong', {}, d.ad)),
-      el('div', { class: 'sb-ozet-satir' }, el('span', {}, 'Mesaj sayısı:'), el('strong', {}, String(d.adet))),
-      el('div', { class: 'sb-ozet-satir' }, el('span', {}, 'Tarih aralığı:'), el('strong', {}, tarihAraligi)),
-      el('div', { class: 'sb-ozet-satir' }, el('span', {}, 'Küçük resim:'), el('strong', {}, String(m.kucukler.size))),
-      el('div', { class: 'sb-ozet-satir' },
-        el('span', {}, 'Eksik dosya:'),
-        el('strong', { class: d.eksik > 0 ? 'sb-metin-uyari' : '' }, String(d.eksik)),
-      ),
-    ) : null,
+    ozetEl,
     il ? el('div', { class: 'sb-ilerleme', 'aria-live': 'polite' },
-      el('div', { class: 'sb-ilerleme-yazi' },
-        `${il.ne ? `${il.ne}: ` : ''}${il.yapilan} / ${il.toplam} (%${oran})`,
-      ),
+      el('div', { class: 'sb-ilerleme-yazi' }, paketIlerlemeYazi(il)),
       el('div', { class: 'sb-ilerleme-cubuk' },
         el('div', { class: 'sb-ilerleme-dolgu', style: `width:${oran}%` }),
       ),
     ) : null,
-    m.sonuc ? uyariYap('sb-uyari-tamam',
-      `Yükleme tamamlandı — Eklenen: ${m.sonuc.eklenen ?? 0}, Atlanan: ${m.sonuc.atlanan ?? 0}, Küçük resim: ${m.sonuc.resim ?? 0}.`,
+    m.sonuc && (!coklu || basariliSayi > 0) ? uyariYap('sb-uyari-tamam',
+      coklu && hatalilar.length > 0
+        ? `${basariliSayi} sohbet yüklendi — Eklenen: ${m.sonuc.eklenen ?? 0}, Atlanan: ${m.sonuc.atlanan ?? 0}, Küçük resim: ${m.sonuc.resim ?? 0}.`
+        : `Yükleme tamamlandı — Eklenen: ${m.sonuc.eklenen ?? 0}, Atlanan: ${m.sonuc.atlanan ?? 0}, Küçük resim: ${m.sonuc.resim ?? 0}.`,
+    ) : null,
+    coklu && hatalilar.length > 0 && !m.suruyor ? uyariYap('sb-uyari-hata',
+      `${hatalilar.length} sohbet yüklenemedi (${hatalilar.map(p => p.denetim.ad).join(', ')}). İlk hata: ${hatalilar[0].hata}`,
     ) : null,
     el('div', { class: 'sb-modal-alt' },
       el('button', {
@@ -1465,12 +1653,12 @@ function paketModalIcerik(m) {
         disabled: m.suruyor,
         onclick: modalKapat,
       }, m.sonuc ? 'Kapat' : 'Vazgeç'),
-      !m.sonuc ? el('button', {
+      !hepsiTamam ? el('button', {
         type: 'button',
         class: 'sb-btn sb-birincil',
-        disabled: !m.paket || Boolean(m.hata) || m.suruyor,
+        disabled: !m.paketler.length || Boolean(m.hata) || m.okunuyor || m.suruyor,
         onclick: paketYukleBaslat,
-      }, m.suruyor ? 'Yükleniyor…' : 'Yükle') : null,
+      }, m.suruyor ? 'Yükleniyor…' : (hatalilar.length > 0 ? 'Kalanları yükle' : 'Yükle')) : null,
     ),
   );
 }

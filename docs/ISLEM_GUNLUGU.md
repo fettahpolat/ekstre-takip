@@ -6,6 +6,14 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Sohbetler: tek klasör seçimiyle birden çok paket
+**İstek:** 26 sohbet tek tek seçilmeden yüklensin.
+**Yapılanlar:** "Paket yükle" üst klasörü de kabul eder; altındaki her `paket.json` ayrı sohbet olarak sırayla yüklenir. Biri olmazsa diğerleri sürer, "Kalanları yükle" yalnız olmayanları dener. Paket olmayan klasör seçilince hata yazısı doğru düğmeyi söyler.
+**Kim yazdı:** `js/sohbet.js` `paketleriAyir`, `js/sohbet-ui.js` ve testler Antigravity; CSS, hata yazısı, denetim Claude.
+**Dosyalar:** `js/sohbet.js`, `js/sohbet-ui.js`, `css/style.css`, `tests/sohbet.test.mjs`.
+**Doğrulama:** `npm test` 487/487. Deneme modunda uydurma paketlerle: üç paket birlikte, biri hata verince diğerlerinin sürmesi, "Kalanları yükle", tek paket, paket olmayan klasör. Hazırlanan 26 paketin hepsi `paketDenetle`den geçti.
+**Açık işler:** canlıda yükleme, iPhone'da bakmak.
+
 ## 2027-01-01 · Kurye: WhatsApp sesleri yüklenmiyordu
 **İstek:** "Klasörden yükle" 23 ses dosyasında "Dosya türü okunamadı." verdi.
 **Yapılanlar:** WhatsApp sesin türünü `audio/ogg; codecs=opus` yazar; kurye noktalı virgüllü türü reddediyordu, açarken de indirmeye zorlayacaktı. `kurye/kurye.js` yükleme ve açmada noktalı virgülden sonrasını atar.
