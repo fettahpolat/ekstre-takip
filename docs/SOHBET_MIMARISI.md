@@ -27,13 +27,13 @@ msgstore.db + medya ─► tools/whatsapp-paket.mjs ─► paket klasörü (pake
 1. **Aynı paket yeniden yüklenebilir.** Mesajın kimliği `ozet`'tir; var olan mesaj atlanır. Yeni mesajlar için yeni paket üretilip yüklenir.
 2. **Paket onay kutusuna kayıt düşürmez.** Eski belgelerin çoğu işlenmiştir; topluca düşerse çift kayıt olur. Belge tek tek "Hareket yap" ile işlenir.
 3. **Dosya veritabanında durmaz.** Mesaj `ek` alanında ad, tür, boyut, SHA-256 ve varsa Drive kimliğini taşır. Dosyası bulunamayan ek "Dosya eksik" yazar.
-4. **Telefon numarası saklanmaz.** Sohbetin kimliği adresin SHA-256 özetidir.
+4. **Telefon numarası yalnız `sohbetler.telefon` alanında ve kişi kartı mesajında durur** (036, site sahibinin isteği). Sohbetin kimliği yine adresin SHA-256 özetidir; ham WhatsApp adresi yazılmaz. Elle yazılan numarayı paket değiştirmez.
 5. **Sıra** `sira` alanıdır: milisaniye × 1000 + aynı andaki sıra no. Sayfalama buna göredir; bütün sohbet bir kerede okunmaz.
 6. **İşlem durumu** (`islem`): boş, `islendi`, `gereksiz`. Kullanıcı işaretler. Özeti arşivde olan dosyada ayrıca "Arşivde var" yazar; bu, muhasebeye işlendiği anlamına gelmez.
 
 ## Paket biçimi (sürüm 1)
 ```
-{ surum: 1, kaynak: 'whatsapp', sohbet: { kimlik, ad, tur: 'kisi'|'grup' }, mesajlar: [ {
+{ surum: 1, kaynak: 'whatsapp', sohbet: { kimlik, ad, tur: 'kisi'|'grup', telefon?: '+90…' }, mesajlar: [ {
   kimlik, zaman: ISO (UTC), yon: 'gelen'|'giden'|'sistem', gonderen, metin,
   tur: 'metin'|'belge'|'resim'|'video'|'ses'|'cikartma'|'konum'|'kisi'|'arama'|'silindi'|'sistem',
   ek: null | { ad, tur (mime), boyut, ozet, sure, sayfa, en, boy, drive_id, var: true|false },

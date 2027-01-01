@@ -15,6 +15,8 @@ import {
   sureYazi,
   turYazi,
   onizleme,
+  telefonDuzelt,
+  telefonYaz,
 } from '../js/sohbet.js';
 
 function ornekPaket(mesajlar) {
@@ -505,5 +507,22 @@ describe('paketleriAyir', () => {
       sonuc.map((x) => x.kok),
       ['yedek/sohbet-1', 'yedek/sohbet-2', 'yedek/sohbet-10']
     );
+  });
+});
+
+describe('telefon numarası', () => {
+  it('her yazılışı tek biçime çevirir', () => {
+    for (const x of ['0200 000 00 01', '200 000 00 01', '+90 200 000 00 01', '90 200 000 00 01', '0090 200 000 00 01', '0(200) 000-00-01']) assert.equal(telefonDuzelt(x), '+902000000001', x);
+    assert.equal(telefonDuzelt('+49 30 0000001'), '+49300000001');
+    assert.equal(telefonYaz('+902000000001'), '+90 200 000 00 01');
+    assert.equal(telefonYaz('+49300000001'), '+49300000001');
+    assert.equal(telefonYaz(null), '');
+  });
+  it('numara olmayanı almaz', () => {
+    for (const x of ['', null, 'yok', '12345', '12.500', '+12', '0200 000 00 01 dahili 3', '+1234567890123456']) assert.equal(telefonDuzelt(x), null, String(x));
+  });
+  it('kişi kartındaki numara tutar sayılmaz', () => {
+    const [s] = satirlar(ornekPaket([{ kimlik: 'k', zaman: '2026-01-01T10:00:00Z', yon: 'gelen', tur: 'kisi', metin: 'Kişi: Deneme · +90 200 000 00 01' }]), 'x');
+    assert.equal(s.tutar, null);
   });
 });

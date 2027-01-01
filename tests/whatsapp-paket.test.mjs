@@ -107,7 +107,7 @@ function tamSemaKur(db) {
   `);
 }
 
-test('yanıt, tepki, silinen, eksik/bulunan dosya, belge adı tekrarı ve telefon gizliliği', () => {
+test('yanıt, tepki, silinen, eksik/bulunan dosya, belge adı tekrarı ve telefon numaraları', () => {
   const db = new DatabaseSync(':memory:');
   try {
     tamSemaKur(db);
@@ -184,7 +184,7 @@ test('yanıt, tepki, silinen, eksik/bulunan dosya, belge adı tekrarı ve telefo
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(6, 123, 'image/jpeg', 'silindi.jpg', dosyaBulunan.base64, 0, 0, 100, 100, null, null);
 
-    // 7: Kişi kartı (yalnız FN, telefon pakette geçmemeli)
+    // 7: Kişi kartı (ad ve numara)
     mesajEkle.run(7, 0, 'KEY-7', 1, 1735689960000, 4, null, 7);
     db.prepare('INSERT INTO message_vcard (message_row_id, vcard) VALUES (?, ?)').run(
       7,
@@ -229,6 +229,7 @@ test('yanıt, tepki, silinen, eksik/bulunan dosya, belge adı tekrarı ve telefo
       kimlik: `wa:${sha256Hex(sahteTelJid).slice(0, 32)}`,
       ad: 'Örnek Sohbet',
       tur: 'kisi',
+      telefon: '+900000000001',
     });
 
     // 13 mesaj eklendi, 99 (albüm) atlandı -> 12 mesaj
@@ -298,7 +299,7 @@ test('yanıt, tepki, silinen, eksik/bulunan dosya, belge adı tekrarı ve telefo
     // 7. mesaj: kişi kartı yalnız FN
     const m7 = paket.mesajlar[6];
     assert.equal(m7.tur, 'kisi');
-    assert.equal(m7.metin, 'Kişi: Deneme Kişi');
+    assert.equal(m7.metin, 'Kişi: Deneme Kişi · +90 000 000 00 99');
 
     // 8. mesaj: konum
     const m8 = paket.mesajlar[7];
@@ -319,11 +320,10 @@ test('yanıt, tepki, silinen, eksik/bulunan dosya, belge adı tekrarı ve telefo
     assert.equal(paket.mesajlar[11].tur, 'sistem');
     assert.equal(paket.mesajlar[11].metin, 'Desteklenmeyen mesaj türü');
 
-    // Telefon numaraları paketin hiçbir yerinde geçmemeli
+    // Numara yalnız kendi yerinde durur; ham WhatsApp adresi ve kartın kalanı pakete girmez
     const paketJson = JSON.stringify(paket);
-    assert.equal(paketJson.includes('900000000001'), false);
-    assert.equal(paketJson.includes('900000000099'), false);
-    assert.equal(paketJson.includes(sahteVcardTel), false);
+    assert.equal(paketJson.split('900000000001').length, 2);
+    assert.equal(paketJson.split(sahteVcardTel).length, 2);
     assert.equal(paketJson.includes('s.whatsapp.net'), false);
     assert.equal(paketJson.includes('BEGIN:VCARD'), false);
   } finally {
@@ -365,10 +365,32 @@ test('grup sohbeti ve isteğe bağlı tablolar olmadan en küçük şema', () =>
 
     const paket = paketYap(db, { sohbetNo: 5, ad: 'Şantiye Ekibi' });
     assert.equal(paket.sohbet.tur, 'grup');
+    assert.equal('telefon' in paket.sohbet, false);
     assert.equal(paket.mesajlar.length, 1);
     assert.match(paket.mesajlar[0].gonderen, /^Üye [0-9a-f]{6}$/);
     assert.equal(JSON.stringify(paket).includes('900000000002'), false);
     assert.equal(JSON.stringify(paket).includes('000000000000-111111'), false);
+  } finally {
+    db.close();
+  }
+});
+
+test('numarası gizli kimlikli (lid) sohbetin telefonu eşlemeden bulunur, eşleme yoksa boş kalır', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(`
+      CREATE TABLE jid (_id INTEGER PRIMARY KEY, server TEXT, raw_string TEXT);
+      CREATE TABLE chat (_id INTEGER PRIMARY KEY, jid_row_id INTEGER, subject TEXT);
+      CREATE TABLE message (_id INTEGER PRIMARY KEY, chat_row_id INTEGER, from_me INTEGER, key_id TEXT, timestamp INTEGER, message_type INTEGER, text_data TEXT);
+      CREATE TABLE jid_map (lid_row_id INTEGER, jid_row_id INTEGER);
+      INSERT INTO jid VALUES (1, 'lid', '111111111111111@lid'), (2, 's.whatsapp.net', '900000000003@s.whatsapp.net'), (3, 'lid', '222222222222222@lid');
+      INSERT INTO chat VALUES (7, 1, NULL), (8, 3, NULL);
+      INSERT INTO jid_map VALUES (1, 2);
+    `);
+    const p = paketYap(db, { sohbetNo: 7, ad: 'Örnek' });
+    assert.equal(p.sohbet.telefon, '+900000000003');
+    assert.equal(p.sohbet.kimlik, `wa:${sha256Hex('111111111111111@lid').slice(0, 32)}`);   // kimlik değişmez: eski sohbet yeniden açılmaz
+    assert.equal('telefon' in paketYap(db, { sohbetNo: 8, ad: 'Örnek' }).sohbet, false);
   } finally {
     db.close();
   }

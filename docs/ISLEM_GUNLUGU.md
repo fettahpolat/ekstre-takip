@@ -6,6 +6,15 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Açılış ekranı ve sohbette telefon numarası (036)
+**İstek:** Muhasebe açılırken site sahibinin logosu ve altında yüzde görünsün; sohbetlerdeki kişilerin telefon numarası eklensin.
+**Yapılanlar:** Logo soluk başlar, yüzde kadar aşağıdan yukarı dolar. Yüzde zamanlayıcı değildir: inen dosya ve veritabanı cevabı sayılır. 20 saniye hiçbir şey inmezse "Yenile" çıkar. Sohbet listesinde ve sohbetin üstünde numara görünür, dokununca arar; "Telefon ekle" ile elle yazılır. Paket aracı numarayı adresten (gizli kimlikte `jid_map` eşlemesinden) ve paylaşılan kişi kartlarından alır; paket yeniden yüklenince eski sohbet ve kartlar tamamlanır, mesaj çoğalmaz. Eski "telefon saklanmaz" kuralı bu istekle değişti.
+**Kim yazdı:** Claude.
+**Dosyalar:** `js/acilis.js`, `css/acilis.css`, `index.html`, `js/ui.js` (iki çağrı), `js/sohbet.js`, `js/sohbet-ui.js`, `js/store.js`, `css/style.css`, `tools/whatsapp-paket.mjs`, `supabase/migrations/036_sohbet_telefon.sql`, `tests/acilis.test.mjs`, `tests/sohbet.test.mjs`, `tests/whatsapp-paket.test.mjs`, `tests/rls_036_test.sql`, belgeler.
+**Doğrulama:** `npm test` 515/515; `tests/rls_036_test.sql` yerel PostgreSQL 16'da tamam. Uydurma veri ve sahte sunucuyla tarayıcıda: giriş, dönem açma, yenileme, pencereli görünüm, 1280 ve 390 px, açık/koyu; göç 036 çalışmadan da sohbet listesi açılıyor.
+**Canlı:** göç 036 çalıştırıldı; 27 sohbetten 17'sinin numarası kendi kayıtlarından dolduruldu.
+**Açık işler:** kalan 10 sohbetin numarası (yeni paketle veya elle); Safari ve iPhone.
+
 ## 2027-01-01 · Sohbette belge ve resim içinde arama (035)
 **İstek:** Elde olmayan dosyanın yanında "eksik" yazsın; arama dekontun ve resmin içindeki yazıya da baksın, nerede aranacağı işaretlensin.
 **Yapılanlar:** Arama kutusunun yanında "Mesajlar", "Belge içi", "Resim içi" işaretleri. Sonuçta eşleşen yazı parçası boyalı görünür; tutar her yazılışıyla bulunur (12500 = 12.500). Okunan yazı `dosya_metinleri` tablosunda, banka kartı numarası gizlenerek durur. Eksik dosya kırmızı "Eksik" rozeti taşır. Dosya kuryesine "Yeni dosyaların yazısını oku" düğmesi ve hazır `metinler.jsonl` yüklemesi eklendi.

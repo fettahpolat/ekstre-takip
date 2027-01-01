@@ -1,0 +1,14 @@
+/* Açılış ekranı: soluk logonun içi yüzde kadar aşağıdan yukarı dolar */
+#acilis{--dolu:0%;position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:var(--zemin);color:var(--yazi);transition:opacity .25s}
+#acilis[hidden]{display:none}
+#acilis.acilis-bitti{opacity:0;pointer-events:none}
+.acilis-logo{position:relative;width:128px;height:128px}
+.acilis-logo svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.acilis-bos{opacity:.2;filter:grayscale(1)}
+:root[data-tema=koyu] .acilis-bos{opacity:.4}
+.acilis-dolu{clip-path:inset(calc(100% - var(--dolu)) 0 0 0);transition:clip-path .1s linear}
+.acilis-yuzde{font-size:30px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
+.acilis-yavas{display:flex;flex-direction:column;align-items:center;gap:10px;position:absolute;top:calc(50% + 110px);color:var(--soluk)}
+.acilis-yavas[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){#acilis,.acilis-dolu{transition:none}}
+@media print{#acilis{display:none}}

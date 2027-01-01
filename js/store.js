@@ -7,7 +7,7 @@ import { bellekOku } from './yerel-model.js';
 import { ORTAK_TABLO, ayarAnahtari, ayarlariSuz, sirketEsle } from './sirket.js';
 import { postaYolu } from './posta-parca.js';
 import { aramaKelimeleri, icerikEslesir, metinHazirla } from './dosya-metin.js';
-import { satirlar as sohbetSatirlari, onizleme as sohbetOnizleme, metinSatirlari } from './sohbet.js';
+import { satirlar as sohbetSatirlari, onizleme as sohbetOnizleme, metinSatirlari, telefonDuzelt } from './sohbet.js';
 // Sıra önemli: yedekten geri yüklemede önce bağlı olunan tablolar eklenir; cari_hareketleri, ona kendiliğinden yazan tablolardan önce gelir. 029'daki yedek_geri_yukle ile aynı sıra (tests/yedek.test.mjs denetler).
 export const TABLOLAR = ['sirketler', 'limit_gruplari', 'limit_gecmisi', 'hesaplar', 'santiyeler', 'cariler', 'oranlar', 'ayarlar', 'belgeler', 'postalar', 'faturalar', 'cari_hareketleri', 'ekstreler', 'odemeler', 'islemler', 'kmh_hareketleri', 'para_hareketleri', 'gelen_kutusu', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari'];
 const SAATLI = new Set(['belgeler', 'para_hareketleri', 'gelen_kutusu', 'santiyeler', 'cariler', 'cari_hareketleri', 'postalar', 'asistan_mesajlari', 'asistan_onerileri', 'gelistirme_istekleri', 'faturalar', 'isciler', 'puantaj', 'yemek_kayitlari', 'hakedisler', 'bordro', 'cekler', 'daireler', 'taksitler', 'vergi_odemeleri', 'tesellum', 'yapi_denetim', 'ortaklik', 'sozlesmeler', 'abonelikler', 'abonelik_odemeleri', 'sgk_dosyalari', 'santiye_belgeleri', 'butce_kalemleri', 'santiye_gunlugu', 'ay_kapanislari']);
@@ -451,7 +451,16 @@ async function yerelAkis(id) {
 }
 export async function sohbetListe() {
   if (DENEME) return suzDizi(yerelSohbetler(), 'sohbetler').sort((a, b) => Number(!!b.sabit) - Number(!!a.sabit) || String(b.son_zaman).localeCompare(String(a.son_zaman)));
-  return sohbetHata(await suz(sb.from('sohbetler').select('id,ad,kimlik,tur,kaynak,adet,son_zaman,son_metin,sabit'), 'sohbetler').order('sabit', { ascending: false }).order('son_zaman', { ascending: false, nullsFirst: false }));
+  const oku = alanlar => suz(sb.from('sohbetler').select(alanlar), 'sohbetler').order('sabit', { ascending: false }).order('son_zaman', { ascending: false, nullsFirst: false });
+  const alan = 'id,ad,kimlik,tur,kaynak,adet,son_zaman,son_metin,sabit', r = await oku(alan + ',telefon');
+  return sohbetHata(r.error && /telefon/.test(r.error.message) ? await oku(alan) : r);   // 036 çalışmadan da liste açılır
+}
+/* telefon: telefonDuzelt'ten geçmiş numara veya boş */
+export async function sohbetTelefonYaz(id, telefon) {
+  if (DENEME) { yerelSohbetYaz(yerelSohbetler().map(x => (x.id === id ? { ...x, telefon } : x))); return; }
+  const r = await sb.from('sohbetler').update({ telefon }).eq('id', id).select('id');
+  if (r.error && /telefon.*(column|schema cache)|column.*telefon/i.test(r.error.message)) throw new Error('Numara kaydı için Supabase SQL Editor\'de supabase/migrations/036_sohbet_telefon.sql bir kez çalıştırılmalı.');
+  if (!sohbetHata(r).length) throw new Error('Sohbet bulunamadı; sayfayı yenileyin.');
 }
 /* once: sira'sı küçük olan son `adet` satır · sonra: sira'sı en az bu olan ilk `adet` satır · ikisi de yoksa en yeniler. Dönüş hep eskiden yeniye. */
 export async function sohbetAkis({ sohbet_id, once = null, sonra = null, adet = 60, kelime = '', ekli = false, islemsiz = false }) {
@@ -533,6 +542,17 @@ export async function sohbetKucukler(ozetler) {
   r.forEach((x, i) => yaz(iste[i], x.error ? null : x.signedUrl));
   return out;
 }
+/* Kişi kartı mesajları: eskiden yalnız ad yazılıydı, numaralı paket yüklenince aynı mesaja numara eklenir */
+async function kisiKartlariniTamamla(sohbet_id, tum) {
+  const kart = new Map(tum.filter(x => x.tur === 'kisi' && / · \+\d/.test(x.metin)).map(x => [x.ozet, x])); if (!kart.size) return;
+  const eski = DENEME ? (await yerelAkis(sohbet_id)).filter(x => x.tur === 'kisi') : sohbetHata(await sb.from('sohbet_mesajlari').select('id,ozet,metin').eq('sohbet_id', sohbet_id).eq('tur', 'kisi').limit(1000));
+  for (const b of eski) {
+    const x = kart.get(b.ozet); if (!x || x.metin === b.metin) continue;
+    const d = { metin: x.metin, ara: x.ara };
+    if (DENEME) await idbIs('readwrite', o => o.put({ ...b, ...d }), 's'); else sohbetHata(await sb.from('sohbet_mesajlari').update(d).eq('id', b.id));
+  }
+  akisBellek = null;
+}
 /* Paket yükleme: var olan mesaj atlanır, yarıda kalan yükleme aynı paketle sürer. kucukler: Map(özet → File) */
 export async function sohbetPaketYukle(paket, kucukler = new Map(), ilerleme = () => {}) {
   const bas = damgala('sohbetler', { ad: paket.sohbet.ad, kimlik: paket.sohbet.kimlik, tur: paket.sohbet.tur, kaynak: paket.kaynak }); let s;
@@ -561,6 +581,7 @@ export async function sohbetPaketYukle(paket, kucukler = new Map(), ilerleme = (
     hareket(); ilerleme(Math.min(i + 500, yeni.length), yeni.length, 'mesaj');
   }
   akisBellek = null;
+  await kisiKartlariniTamamla(s.id, tum);
   // Sonradan bulunan dosya: yalnız eksikken tamamlanan ekler yazılır, tersi yazılmaz
   const tamam = tum.filter(x => { const b = bilinen.get(x.ozet); return b && x.ek && ((x.ek.drive_id && x.ek.drive_id !== b.ek?.drive_id) || (x.ek.var && !b.ek?.var)); });
   for (let i = 0; i < tamam.length; i += 10) {
@@ -583,6 +604,8 @@ export async function sohbetPaketYukle(paket, kucukler = new Map(), ilerleme = (
     bitti = Math.min(i + 6, l.length); ilerleme(bitti, l.length, 'küçük resim');
   }
   const son = tum.at(-1), ozetle = { adet: bilinen.size + yeni.length };
+  const telefon = s.tur === 'kisi' ? telefonDuzelt(paket.sohbet.telefon) : null;
+  if (telefon && !s.telefon && (DENEME || 'telefon' in s)) ozetle.telefon = telefon;   // elle yazılmış numara değişmez; 036 çalışmadıysa atlanır
   if (son && !(s.son_zaman && Date.parse(s.son_zaman) > son.sira / 1000)) Object.assign(ozetle, { son_zaman: new Date(son.sira / 1000).toISOString(), son_metin: sohbetOnizleme(son) });
   if (DENEME) { akisBellek = null; yerelSohbetYaz(yerelSohbetler().map(x => (x.id === s.id ? { ...x, ...ozetle } : x))); } else sohbetHata(await sb.from('sohbetler').update(ozetle).eq('id', s.id));
   return { id: s.id, eklenen: yeni.length, atlanan: tum.length - yeni.length, guncellenen: tamam.length, resim };

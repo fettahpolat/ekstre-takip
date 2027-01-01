@@ -7,6 +7,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { telefonDuzelt, telefonYaz } from '../js/sohbet.js';
 
 const MESAJ_TURLERI = new Map([
   [0, 'metin'],
@@ -110,6 +111,7 @@ function quotedPrintableCoz(metin) {
   return Buffer.from(baytlar).toString('utf8');
 }
 
+/* Her kart için "Ad · +90 5.." (numara yoksa yalnız ad) */
 function vcardAdlariniCikar(vcardlar) {
   const adlar = [];
   for (const ham of vcardlar) {
@@ -130,6 +132,15 @@ function vcardAdlariniCikar(vcardlar) {
       }
     }
 
+    const telefonlar = new Set();
+    for (const satir of birlesik) {
+      const tel = /^(?:[\w-]+\.)?TEL((?:;[^:]*)?):(.*)$/i.exec(satir);
+      if (!tel) continue;
+      const waid = /waid=(\d{8,15})/i.exec(tel[1]);
+      const no = waid ? telefonDuzelt(`+${waid[1]}`) : telefonDuzelt(tel[2].replace(/^tel:/i, ''));
+      if (no) telefonlar.add(telefonYaz(no));
+    }
+
     for (const satir of birlesik) {
       const eslesme = /^FN(?:;([^:]*))?:(.*)$/i.exec(satir);
       if (!eslesme) continue;
@@ -142,7 +153,7 @@ function vcardAdlariniCikar(vcardlar) {
         .replace(/\\n/gi, ' ')
         .replace(/\\([,;\\])/g, '$1')
         .trim();
-      if (deger) adlar.push(deger);
+      if (deger) adlar.push([deger, ...telefonlar].join(' · '));
     }
   }
   return adlar;
@@ -221,6 +232,17 @@ function dosyaHaritasiHazirla(dosyalar) {
   return harita;
 }
 
+/* Kişinin numarası: adres numara taşıyorsa ondan, gizli kimlikse (lid) jid_map eşlemesinden */
+function jidTelefonu(db, tablolar, jid, jidNo) {
+  const coz = (a) => { const m = /^(\d{8,15})@s\.whatsapp\.net$/.exec(String(a || '')); return m ? telefonDuzelt(`+${m[1]}`) : null; };
+  if (!jid) return null;
+  const dogrudan = coz(jid.raw_string);
+  if (dogrudan || !tablolar.has('jid_map')) return dogrudan;
+  const s = tabloSutunlari(db, 'jid_map');
+  if (!s.has('lid_row_id') || !s.has('jid_row_id')) return null;
+  return coz(db.prepare('SELECT j.raw_string FROM jid_map m JOIN jid j ON j._id = m.jid_row_id WHERE m.lid_row_id = ?').get(jidNo)?.raw_string);
+}
+
 function sohbetCozumle(db, { sohbetNo, ad, dosyalar } = {}) {
   const tablolar = mevcutTablolar(db);
   if (!tablolar.has('chat') || !tablolar.has('message')) {
@@ -267,6 +289,7 @@ function sohbetCozumle(db, { sohbetNo, ad, dosyalar } = {}) {
     ? String(sohbetJid.raw_string)
     : `chat:${sohbetNo}`;
   const sohbetTur = sohbetJid?.server === 'g.us' ? 'grup' : 'kisi';
+  const sohbetTelefon = sohbetTur === 'kisi' ? jidTelefonu(db, tablolar, sohbetJid, sohbetSatir.jid_row_id) : null;
   const sohbetAd = (typeof ad === 'string' && ad.trim())
     ? ad.trim()
     : (typeof sohbetSatir.subject === 'string' && sohbetSatir.subject.trim()
@@ -276,6 +299,7 @@ function sohbetCozumle(db, { sohbetNo, ad, dosyalar } = {}) {
     kimlik: `wa:${kisaOzet(hamSohbetAdresi)}`,
     ad: sohbetAd,
     tur: sohbetTur,
+    ...(sohbetTelefon ? { telefon: sohbetTelefon } : {}),
   };
 
   const msgSutunlari = tabloSutunlari(db, 'message');

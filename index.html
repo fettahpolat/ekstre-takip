@@ -9,9 +9,17 @@
 <title>Muhasebe Otomasyon</title>
 <script src="js/tema.js"></script>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/acilis.css">
 </head>
 <body>
+<div id="acilis" role="progressbar" aria-label="Muhasebe açılıyor" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#144E67"/><g transform="translate(2 1.1) scale(.94)" fill="none" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"><path stroke="#F8F5EF" d="M27 37V10.5H46M27 23.5H39"/><circle stroke="#E39A62" cx="27" cy="46" r="8.5"/></g></symbol></svg>
+<div class="acilis-logo" aria-hidden="true"><svg class="acilis-bos"><use href="#logo"/></svg><svg class="acilis-dolu"><use href="#logo"/></svg></div>
+<div class="acilis-yuzde">%0</div>
+<div class="acilis-yavas" hidden><span>Bağlantı yavaş görünüyor.</span><button type="button">Yenile</button></div>
+</div>
 <div id="kok"><p class="kutu">Yükleniyor…</p></div>
+<script src="js/acilis.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/exceljs.min.js"></script>
 <script type="module" src="js/ui.js"></script>
