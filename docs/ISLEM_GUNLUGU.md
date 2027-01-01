@@ -6,6 +6,14 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Sohbette "henüz Drive'da değil" uyarısı ve silinen mesajların dosyaları
+**İstek:** Sohbet dosyaları eksiksiz olsun, silinenlerden de bulunsun; Drive'daki dosya "henüz Drive'da değil" görünmesin.
+**Neden:** Yükleme, dosyayı Drive'a koyuyor ama elde var işaretli mesaja Drive adresini yazmıyordu; aktarma da kuryedeki dosyaya bakmıyordu.
+**Yapılanlar:** İki yol da adresi yazar. Canlıda adresi boş 2.667 mesaja (bütün sohbetler) `drive_dosyalari`ndaki adres yazıldı, başka alan değişmedi. Silinen mesajın dosyası bulunduysa "Bu mesaj silindi" yazısının altında görünür; WhatsApp kaydında izi duran altı belgenin bilgisi mesajlarına eklendi.
+**Dosyalar:** `js/store.js`, `js/sohbet-ui.js`. Yazan: Claude (birkaç satır).
+**Doğrulama:** `npm test`; canlıda adresi boş mesaj 0.
+**Açık işler:** bulunan sekiz dosyanın siteden yüklenmesi; kalan eksikler yedeklerde, telefonda ve bilgisayarda yok.
+
 ## 2027-01-01 · Pencereli görünüm
 **İstek:** Site işletim sistemi gibi, pencereli çalışsın. Tıklanabilir taslak gösterildi, "bu hâliyle yap" denildi.
 **Yapılanlar:** Görünüm seçimine "Pencereli" eklendi (bugünkü iki görünüm aynen durur, telefonda pencere yok). Taşıma, boyutlandırma, kenara yaslama, yan yana dizme, menüde arama, alt çubuk; düzen hatırlanır. Dekont kendi penceresinde, sohbetten hareket ayrı pencerede açılır. Bir pencerede kaydedilen öbürlerinde görünür; yarım yazı silinmez, kapatırken sorulur.

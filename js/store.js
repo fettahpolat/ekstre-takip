@@ -357,7 +357,7 @@ export async function kuryeEksikleri() {
 }
 /* Sohbette "elde yok" görünen dosya sonradan bulununca açılır olur */
 export async function kuryeMesajYaz(mesajlar, drive_id) {
-  for (const m of mesajlar) if (!m.ek.var) { m.ek = { ...m.ek, var: true, drive_id: m.ek.drive_id || drive_id }; hata(await sb.from('sohbet_mesajlari').update({ ek: m.ek }).eq('id', m.id)); }
+  for (const m of mesajlar) if (!m.ek.var || !m.ek.drive_id) { m.ek = { ...m.ek, var: true, drive_id: m.ek.drive_id || drive_id }; hata(await sb.from('sohbet_mesajlari').update({ ek: m.ek }).eq('id', m.id)); }
 }
 /* Supabase'de duran belgeyi Drive'a taşır. Dosya ancak Drive'daki kopyanın özeti tuttuktan ve yeri yazıldıktan sonra Supabase'den silinir. */
 export async function kuryeBelgeTasi(b) {
@@ -516,7 +516,10 @@ export async function sohbetPaketYukle(paket, kucukler = new Map(), ilerleme = (
     for (const x of p) bilinen.set(x.ozet, x);
     if (p.length < 1000) break;
   }
-  const tum = sohbetSatirlari(paket, s.id).map(x => ({ ...x, sohbet: s.ad })), yeni = tum.filter(x => !bilinen.has(x.ozet)).map(x => damgala('sohbet_mesajlari', x));
+  const tum = sohbetSatirlari(paket, s.id).map(x => ({ ...x, sohbet: s.ad })), yersiz = x => x.ek?.ozet && !x.ek.drive_id && !bilinen.get(x.ozet)?.ek?.drive_id;
+  // Dosyası kuryeye daha önce konmuş mesaj, Drive adresiyle yazılır; yoksa "henüz Drive'da değil" görünürdü
+  if (!DENEME && kuryeIzni) { const yer = await kuryeYerleri(tum.filter(yersiz).map(x => x.ek.ozet)); for (const x of tum) if (yersiz(x) && yer.has(x.ek.ozet)) x.ek = { ...x.ek, var: true, drive_id: yer.get(x.ek.ozet) }; }
+  const yeni = tum.filter(x => !bilinen.has(x.ozet)).map(x => damgala('sohbet_mesajlari', x));
   for (let i = 0; i < yeni.length; i += 500) {
     const p = yeni.slice(i, i + 500);
     if (DENEME) await idbIs('readwrite', o => { for (const x of p) o.put({ id: crypto.randomUUID(), ...x }); }, 's');
