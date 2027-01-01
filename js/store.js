@@ -48,6 +48,8 @@ function yerel() {
   if (ilk) yaz();   // kimlik sabit kalsın; seçim onunla hatırlanır
   return bellek;
 }
+/* Pencereli görünüm, deneme modu: bütün pencereler aynı belleği kullanır, biri öbürünün kaydını ezmez */
+export const bellekPaylas = b => { if (!DENEME) return null; if (b) bellek = b; return yerel(); };
 function yaz() { try { localStorage.setItem(LS, JSON.stringify(bellek)); } catch { /* yalnız bellekte */ } }
 
 export async function oturum() { return DENEME ? { deneme: true } : (await sb.auth.getSession()).data.session; }

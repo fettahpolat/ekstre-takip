@@ -6,6 +6,14 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 
 ---
 
+## 2027-01-01 · Pencereli görünüm
+**İstek:** Site işletim sistemi gibi, pencereli çalışsın. Tıklanabilir taslak gösterildi, "bu hâliyle yap" denildi.
+**Yapılanlar:** Görünüm seçimine "Pencereli" eklendi (bugünkü iki görünüm aynen durur, telefonda pencere yok). Taşıma, boyutlandırma, kenara yaslama, yan yana dizme, menüde arama, alt çubuk; düzen hatırlanır. Dekont kendi penceresinde, sohbetten hareket ayrı pencerede açılır. Bir pencerede kaydedilen öbürlerinde görünür; yarım yazı silinmez, kapatırken sorulur.
+**Kim yazdı:** `js/pencere.js` ve pencere stilleri Antigravity; veri bağı, `js/ui.js` bağlantıları ve testler Claude.
+**Dosyalar:** `js/pencere.js`, `js/pencere-bag.js`, `js/ui.js`, `js/store.js`, `js/tema.js`, `css/style.css`, `tests/pencere.test.mjs`, `docs/MIMARI.md`, `README.md`.
+**Doğrulama:** `npm test` 501/501. Deneme modunda (60 cari, 1.500 hareket) tarayıcıda: pencere 0,1-0,2 saniyede açılıyor; kayıt öbür pencereye düşüyor; sahte sunucuyla giriş ve uzaktan sonlandırma.
+**Açık işler:** canlı veriyle deneme, Safari.
+
 ## 2027-01-01 · Oturum süresi ve açık oturumlar (034)
 **İstek:** Oturum çabuk kapanıyor; süre uzasın, nerelerde açık olduğu görünsün ve oradan sonlandırılabilsin.
 **Neden kapanıyordu:** 30 dakika işlem yapılmayınca çıkılıyordu, uzun yükleme de işlem sayılmıyordu. Bir cihazda çıkış (kendiliğinden olan da) bütün cihazları kapatıyordu. Sekme kapanınca anahtar siliniyordu.

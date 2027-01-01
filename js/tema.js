@@ -11,7 +11,7 @@
   }
 
   function gecerliDuzen(v) {
-    return v === 'standart' || v === 'masaustu';
+    return v === 'standart' || v === 'masaustu' || v === 'pencereli';
   }
 
   function birlestir(temel, kismi) {
@@ -59,6 +59,11 @@
     if (mq.addEventListener) mq.addEventListener('change', degisti);
     else if (mq.addListener) mq.addListener(degisti);
   }
+
+  /* Başka sekmede veya pencerede değişen seçim burada da uygulanır */
+  window.addEventListener('storage', function (e) {
+    if (e.key === ANAHTAR) { depodanOku(); uygula(); }
+  });
 
   window.Gorunum = {
     oku: function () {
