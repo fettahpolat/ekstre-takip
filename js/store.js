@@ -1,3 +1,4 @@
+import { oturumYonet } from './oturum.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { kuryeKur, KURYE_ADRES } from './kurye.js';
 import { sadelestir, ozet as belgeOzeti } from './belge.js';
@@ -28,7 +29,9 @@ function rol(k) { try { return JSON.parse(atob(k.split('.')[1].replace(/-/g, '+'
 
 // Şifre sıfırlama bağlantısından gelindiyse adres #...type=recovery taşır; kütüphane adresi temizlemeden önce okunur
 let kurtarmaVar = !DENEME && /type=recovery/.test(location.hash);
-const sb = DENEME ? null : window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storage: window.sessionStorage } }) /* sekme kapanınca şifre tekrar istenir */;
+// Oturum anahtarı sekmede ya da (kullanıcı isterse) bu cihazda durur; süre ve yer js/oturum.js'te
+const OT = DENEME ? null : oturumYonet({ yerel: window.localStorage, sekme: window.sessionStorage });
+const sb = DENEME ? null : window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storage: OT.depo } });
 if (sb) sb.auth.onAuthStateChange(olay => { if (olay === 'PASSWORD_RECOVERY') kurtarmaVar = true; });
 const hata = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 
@@ -49,7 +52,25 @@ function yaz() { try { localStorage.setItem(LS, JSON.stringify(bellek)); } catch
 
 export async function oturum() { return DENEME ? { deneme: true } : (await sb.auth.getSession()).data.session; }
 export async function giris(email, password) { hata(await sb.auth.signInWithPassword({ email, password })); }
-export async function cikis() { if (!DENEME) await sb.auth.signOut(); }
+/* Yalnız bu cihazdan çıkar; öbür cihazlardaki oturum açık kalır */
+export async function cikis() { if (!DENEME) await sb.auth.signOut({ scope: 'local' }); }
+export const oturumAyari = () => OT.ayar();
+export const oturumAyarYaz = a => OT.ayarYaz(a, sb.auth.storageKey);
+export const hareket = hemen => OT?.hareket(hemen);
+export const sureDoldu = () => !!OT?.sureDoldu();
+/* Oturum başka cihazdan sonlandırıldıysa false; ağ hatasında true */
+export async function oturumGecerli() {
+  const { error: e } = await sb.auth.getUser();
+  return !(e && (e.code === 'session_not_found' || e.name === 'AuthSessionMissingError' || e.status === 401 || e.status === 403));
+}
+/* Açık oturumlar (034). Göç yoksa null */
+export async function oturumlar() {
+  const r = await sb.rpc('oturumlarim');
+  if (r.error && /PGRST202|42883/.test(r.error.code)) return null;
+  return hata(r);
+}
+export async function oturumKapat(id) { hata(await sb.rpc('oturum_kapat', { p_id: id })); }
+export async function digerOturumlariKapat() { hata(await sb.rpc('diger_oturumlari_kapat')); }
 export const kurtarma = () => kurtarmaVar;
 export async function sifreSifirla(email) { hata(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); }
 export async function sifreDegistir(yeni) { hata(await sb.auth.updateUser({ password: yeni })); kurtarmaVar = false; }
@@ -300,6 +321,7 @@ export async function kuryeKoy({ blob, ad, tur, ozet, klasor, cesit = 'asil' }, 
   const icerik = cesit === 'asil' ? ozet : await belgeOzeti(await blob.arrayBuffer());
   const id = await kurye().yukle({ ad, tur, blob, ozet: icerik, klasor }, ilerleme);
   hata(await sb.from('drive_dosyalari').upsert({ ozet, cesit, drive_id: id, boyut: blob.size }, { onConflict: 'user_id,ozet,cesit' }));
+  hareket();   // uzun yükleme sürerken oturum kapanmasın
   return id;
 }
 /* Dosya henüz kuryeye taşınmadıysa null */
@@ -497,7 +519,7 @@ export async function sohbetPaketYukle(paket, kucukler = new Map(), ilerleme = (
     const p = yeni.slice(i, i + 500);
     if (DENEME) await idbIs('readwrite', o => { for (const x of p) o.put({ id: crypto.randomUUID(), ...x }); }, 's');
     else sohbetHata(await sb.from('sohbet_mesajlari').insert(p));
-    ilerleme(Math.min(i + 500, yeni.length), yeni.length, 'mesaj');
+    hareket(); ilerleme(Math.min(i + 500, yeni.length), yeni.length, 'mesaj');
   }
   akisBellek = null;
   // Sonradan bulunan dosya: yalnız eksikken tamamlanan ekler yazılır, tersi yazılmaz

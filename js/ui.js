@@ -1,6 +1,7 @@
 import * as E from './engine.js';
 import * as S from './store.js';
 import { kuryeBolumu } from './kurye-ui.js';
+import { oturumBolumu } from './oturum-ui.js';
 import * as R from './rapor.js';
 import * as X from './excel.js';
 import * as A from './aktarim.js';
@@ -718,6 +719,7 @@ function ayarlar() {
         await yenile(); alert(`${n} kayıt yüklendi.`);
       })))),
     ...sirketBolumu(),
+    ...(S.DENEME ? [] : oturumBolumu({ S, el, btn, kutu, calistir })),
     ...yedekBolumu(),
     ...(S.kuryeVar() ? kuryeBolumu({ S, el, btn, kutu, uyari, calistir, acik: S.kuryeAcik(), kaydet: async acik => { await ayarYaz('kurye', { acik, tarih: bugun }); await yenile(); } }) : []),
     ...driveBolumu(),
@@ -3665,7 +3667,7 @@ function girisEkrani() {
     try { await S.sifreSifirla(e); } finally { unuttum.disabled = false; }
     bilgi.textContent = 'Bu e-posta kayıtlıysa şifre yenileme bağlantısı gönderildi. Gelen kutunu ve spam klasörünü kontrol et.';
   }) }, 'Şifremi unuttum');
-  const f = form([{ ad: 'e', etiket: 'E-posta', zorunlu: true }, { ad: 's', etiket: 'Şifre', tip: 'sifre', zorunlu: true }], 'Giriş yap', async o => { await S.giris(o.e, o.s); await basla(); }, unuttum);
+  const f = form([{ ad: 'e', etiket: 'E-posta', zorunlu: true }, { ad: 's', etiket: 'Şifre', tip: 'sifre', zorunlu: true }, { ad: 'k', etiket: 'Sekme kapansa da bu cihazda açık kalsın', tip: 'onay', deger: S.oturumAyari().kalici }], 'Giriş yap', async o => { S.oturumAyarYaz({ kalici: o.k }); S.hareket(true); await S.giris(o.e, o.s); await basla(); }, unuttum);
   document.getElementById('kok').replaceChildren(el('div', { class: 'kutu giris' }, el('h1', {}, 'Muhasebe Otomasyon'), f, bilgi));
 }
 // E-postadaki bağlantıyla gelindiğinde yeni şifre belirlenir; şifre yalnızca Supabase'e gider, hiçbir yerde saklanmaz
@@ -3721,14 +3723,22 @@ async function donemAc(v) {
   S.sirketSec(s); yil = v.yil;
   await yukle(); ciz(); return true;
 }
-// 30 dakika işlem yapılmazsa oturum kapanır
-let sonHareket = Date.now();
-['click', 'keydown', 'touchstart'].forEach(t => addEventListener(t, () => (sonHareket = Date.now()), { passive: true }));
-if (!S.DENEME) setInterval(async () => { if (Date.now() - sonHareket > 30 * 60000 && await S.oturum()) cik(); }, 60000);
+// Ayarlar'da seçilen süre boyunca işlem yapılmazsa veya oturum başka cihazdan sonlandırılırsa giriş ekranına dönülür
+['click', 'keydown', 'touchstart'].forEach(t => addEventListener(t, () => { if (!S.sureDoldu()) S.hareket(); }, { passive: true }));
+let sonBakis = Date.now();
+async function oturumaBak() {
+  if (!await S.oturum()) { if (veri) location.reload(); return; }   // başka sekmeden çıkıldı
+  if (S.sureDoldu()) return cik();
+  if (document.hidden || Date.now() - sonBakis < 110000) return;
+  sonBakis = Date.now(); if (!await S.oturumGecerli()) await cik();
+}
+if (!S.DENEME) { setInterval(() => oturumaBak().catch(() => { /* ağ yok: sonraki dakika */ }), 60000); document.addEventListener('visibilitychange', () => oturumaBak().catch(() => { /* ağ yok */ })); }
 
 async function basla() {
-  const o = await S.oturum();
+  let o = await S.oturum();
+  if (o && !S.DENEME && !S.kurtarma() && S.sureDoldu()) { await S.cikis(); o = null; }
   if (!o) return girisEkrani();
+  S.hareket(true);
   if (S.kurtarma()) return yeniSifreEkrani();
   const v = depoOku(sessionStorage);
   if (!v || !await donemAc(v)) await donemEkrani();

@@ -72,6 +72,9 @@ Tam yedek ZIP: `kayitlar.json` + `dosyalar/<yol>` (`js/zip.js` `zipYaz`, sıkı�
 ## Ödeme listesi
 `js/odeme-listesi.js` (saf): `dagit`, `listeDurumu`. Listeler `ayarlar` içinde `odeme_listeleri` (en yeni başta, 52 liste). Ödeme kaydı üretmez; ödenen, cari hareketlerinden okunur.
 
+## Oturum (034)
+`js/oturum.js` (saf): süre ayarı, son hareket ve anahtarın yeri. Anahtar varsayılan olarak `sessionStorage`'da, kullanıcı "açık kalsın" derse `localStorage`'da durur; ikisinin ayarı cihaza özeldir. Çıkış yalnız o cihazı kapatır (`scope: 'local'`). `js/oturum-ui.js` açık oturumları `oturumlarim()` ile gösterir, `oturum_kapat` ve `diger_oturumlari_kapat` siler. Sonlandırılan cihaz iki dakikada bir yaptığı denetimle giriş ekranına döner; elindeki erişim anahtarı Supabase'in süresi dolana kadar (en çok bir saat) geçerli kalır.
+
 ## Sohbetler (032)
 `js/sohbet.js` (saf) paketi denetler, satıra çevirir ve ekran akışını hazırlar; `js/sohbet-ui.js` WhatsApp görünümünü çizer ve kendi kabını günceller (`ciz` çağırmaz). Mesajlar `hepsiniOku`'ya girmez, `sira` ile parça parça okunur. Kaynağa özel iş yalnız paketi üreten araçtadır (`tools/whatsapp-paket.mjs`). Ayrıntı: `docs/SOHBET_MIMARISI.md`.
 

@@ -102,7 +102,7 @@ Gönderim saati 09:00'dur. Hatırlatmaya güvenip ödemeyi kaçırmamak için te
 
 ## 8. Güvenlik ve yedek
 - GitHub, Supabase ve e-posta hesaplarınızda **iki adımlı doğrulamayı** açın.
-- Sekme kapanınca veya 30 dakika işlem yapılmayınca yeniden şifre istenir.
+- 8 saat işlem yapılmayınca veya sekme kapanınca yeniden şifre istenir. Süre ve "sekme kapansa da açık kalsın" her cihazda ayrı seçilir: **Ayarlar > Oturum ve cihazlar**. Hesabın açık olduğu yerler aynı bölümde görünür ve sonlandırılır (bir kez `supabase/migrations/034_oturumlar.sql` çalıştırılmalı).
 - Tam kart numarası, CVV, IBAN, TC kimlik numarası ya da banka şifresi **girmeyin**; açıklama alanlarına da yazmayın.
 - **Google Drive eşitlemesini** kurun (aşağıda, 030) veya ayda bir **Tam yedek indir** yapın.
 
