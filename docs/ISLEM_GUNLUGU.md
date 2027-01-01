@@ -11,8 +11,8 @@ Sitedeki kullanıcı işlemlerinin (hücre değişikliği vb.) günlüğü ayrı
 **Neden:** Yükleme, dosyayı Drive'a koyuyor ama elde var işaretli mesaja Drive adresini yazmıyordu; aktarma da kuryedeki dosyaya bakmıyordu.
 **Yapılanlar:** İki yol da adresi yazar. Canlıda adresi boş 2.667 mesaja (bütün sohbetler) `drive_dosyalari`ndaki adres yazıldı, başka alan değişmedi. Silinen mesajın dosyası bulunduysa "Bu mesaj silindi" yazısının altında görünür; WhatsApp kaydında izi duran altı belgenin bilgisi mesajlarına eklendi.
 **Dosyalar:** `js/store.js`, `js/sohbet-ui.js`. Yazan: Claude (birkaç satır).
-**Doğrulama:** `npm test`; canlıda adresi boş mesaj 0.
-**Açık işler:** bulunan sekiz dosyanın siteden yüklenmesi; kalan eksikler yedeklerde, telefonda ve bilgisayarda yok.
+**Doğrulama:** `npm test` 501/501; uydurma veriyle tarayıcıda iki yol ve silinen mesajın görünümü denendi; canlıda adresi boş mesaj 0.
+**Açık işler:** bulunan sekiz dosyadan Drive'da olmayan dördünün siteden yüklenmesi; kalan eksikler yedeklerde, telefonda ve bilgisayarda yok.
 
 ## 2027-01-01 · Pencereli görünüm
 **İstek:** Site işletim sistemi gibi, pencereli çalışsın. Tıklanabilir taslak gösterildi, "bu hâliyle yap" denildi.
