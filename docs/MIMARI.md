@@ -85,6 +85,9 @@ Görünüm seçimindeki üçüncü seçenek (`Gorunum.duzen = 'pencereli'`), yal
 ## Sohbetler (032)
 `js/sohbet.js` (saf) paketi denetler, satıra çevirir ve ekran akışını hazırlar; `js/sohbet-ui.js` WhatsApp görünümünü çizer ve kendi kabını günceller (`ciz` çağırmaz). Mesajlar `hepsiniOku`'ya girmez, `sira` ile parça parça okunur. Kaynağa özel iş yalnız paketi üreten araçtadır (`tools/whatsapp-paket.mjs`). Ayrıntı: `docs/SOHBET_MIMARISI.md`.
 
+## Sohbet ekranının düzeni (037)
+`js/sohbet-ui.js` ekranı, `js/sohbet-parca.js` durum tutmayan parçaları (simge, basılı tutma menüsü, yana kaydırma, ses oynatıcı, tam ekran fotoğraf) taşır. `css/sohbet.css`, `css/style.css`'teki `sb-` kurallarının üstüne iPhone düzenini kurar. Sohbetler arası listeler (arama, yıldızlı, arama kaydı, medya) tek yoldan, `store.js` `mesajSuz` ile okunur. `okunmamis` paket yüklenince artar, sohbet açılınca sıfırlanır; `-1` elle konan işarettir.
+
 ## Açılış ekranı
 `index.html` içindeki `#acilis` örtüsünü `js/acilis.js` yönetir (modül değildir, `ui.js`'ten önce çalışır). Yüzde, tarayıcının bildirdiği biten istek sayısının (dosya ve veritabanı cevabı) o açılış türünün son toplamına oranıdır; toplam `localStorage` `acilis-sayi`da durur. `ui.js` yalnız `Acilis.basla('veri')` ve `Acilis.bitir(tür)` çağırır.
 

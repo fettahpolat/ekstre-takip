@@ -633,3 +633,40 @@ export function paketleriAyir(dosyalar) {
       kucukler: kucukMap.get(kok) || new Map(),
     }));
 }
+
+/** Sohbet listesindeki zaman: bugün saat, dün "Dün", son bir hafta gün adı, öncesi tarih. */
+export function listeZamani(iso, bugun) {
+  const ms = zamanMs(typeof iso === 'string' ? iso.replace(/([+-]\d{2})$/, '$1:00') : iso);
+  if (ms === null) return '';
+  const { tarih, saat } = yerelZamanMs(ms), fark = Math.round((Date.parse(bugun) - Date.parse(tarih)) / 864e5);
+  if (fark <= 0) return saat;
+  if (fark === 1) return 'Dün';
+  if (fark < 7) return ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][new Date(tarih).getUTCDay()];
+  return tarih.split('-').reverse().join('.');
+}
+
+/** Listede görünecek sohbetler. sekme: tumu, okunmamis, favori, grup; kelime ad veya numarada aranır (arşivdekiler de). */
+export function listeSuz(liste, { sekme = 'tumu', kelime = '', arsiv = false } = {}) {
+  const k = sadelestir(kelime), no = k.replace(/\D/g, '').replace(/^0/, '');
+  if (k) return liste.filter(s => sadelestir(s.ad || '').includes(k) || (no.length >= 3 && (s.telefon || '').includes(no)));
+  return liste.filter(s => Boolean(s.arsiv) === arsiv && (arsiv || sekme === 'tumu' || (sekme === 'okunmamis' ? Boolean(s.okunmamis) : sekme === 'favori' ? s.favori : s.tur === 'grup')));
+}
+
+/** WhatsApp'ı bu kişiye yazılmış hazır mesajla açan bağ; telefon yoksa kişi WhatsApp'ta seçilir. Mesajı kullanıcı WhatsApp'tan gönderir. */
+export function waBagi(telefon, metin = '') {
+  return `https://wa.me/${String(telefon || '').replace(/\D/g, '')}${metin ? `?text=${encodeURIComponent(metin)}` : ''}`;
+}
+
+/** Yanıtlanan mesaj, WhatsApp'ın alıntı biçimiyle (> ) yazının üstüne eklenir. */
+export function yanitliMetin(yanit, metin) {
+  const a = yanit ? onizleme(yanit).slice(0, 160) : '';
+  return a ? `> ${a}\n${metin}` : metin;
+}
+
+/** Sohbeti WhatsApp'ın "Sohbeti dışa aktar" dosyasının biçiminde yazar. */
+export function disaAktar(mesajlar) {
+  return mesajlar.map(m => {
+    const govde = m.tur === 'silindi' ? 'Bu mesaj silindi' : [m.ek?.ad ? `<ekli: ${m.ek.ad}>` : '', m.metin || ''].filter(Boolean).join(' ') || turYazi(m.tur);
+    return `[${String(m.tarih).split('-').reverse().join('.')} ${m.saat || '00:00'}] ${m.yon === 'sistem' ? '' : `${m.gonderen}: `}${govde}`;
+  }).join('\n') + '\n';
+}
