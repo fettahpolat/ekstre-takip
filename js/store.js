@@ -1,5 +1,6 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { sadelestir } from './belge.js';
+import { kuryeKur, KURYE_ADRES } from './kurye.js';
+import { sadelestir, ozet as belgeOzeti } from './belge.js';
 import { KORUNAN, kapaliMi } from './ay-kapanis.js';
 import { bellekOku } from './yerel-model.js';
 import { ORTAK_TABLO, ayarAnahtari, ayarlariSuz, sirketEsle } from './sirket.js';
@@ -244,10 +245,10 @@ export async function sil(tablo, id) {
     for (const [t, l] of once) if (l !== v[t]) { const duran = new Set((v[t] || []).map(x => x.id)); for (const x of l) if (!duran.has(x.id)) gunlukYaz(t, 'sil', x, null, zaman); }
     yaz(); return;
   }
-  let yol = null;
-  if (tablo === 'belgeler') yol = hata(await sb.from('belgeler').select('yol').eq('id', id).single()).yol;
+  const b = tablo === 'belgeler' ? hata(await sb.from('belgeler').select('*').eq('id', id).single()) : null;
   hata(await sb.from(tablo).delete().eq('id', id));
-  if (yol) await dosyaSil(yol);   // kayıt silindikten sonra dosya silinir; ters sırada kalırsa dosyasız kayıt oluşur
+  if (b?.kurye) await kuryeSil(b.ozet);
+  else if (b) await dosyaSil(b.yol);   // kayıt silindikten sonra dosya silinir; ters sırada kalırsa dosyasız kayıt oluşur
 }
 
 /* ---------- Dosya depolama: canlıda Supabase Storage (özel kova), deneme modunda bu tarayıcının IndexedDB'si ---------- */
@@ -279,6 +280,78 @@ export async function dosyaSil(yol) {
   if (DENEME) return idbIs('readwrite', o => o.delete(yol));
   const r = await sb.storage.from('belgeler').remove([yol]);
   if (r.error) throw new Error('Dosya silinemedi: ' + r.error.message);
+}
+/* ---------- Dosya kuryesi (kurye/OKU.md): dosya Drive'da durur, açılınca getirilir. drive_dosyalari (033) içeriğin yerini tutar. ---------- */
+let kuryeIzni = false, kuryeNesne = null;
+export const kuryeVar = () => !DENEME && !!KURYE_ADRES;
+export const kuryeAyar = acik => { kuryeIzni = acik === true && kuryeVar(); };
+export const kuryeAcik = () => kuryeIzni;
+const kurye = () => (kuryeNesne ||= kuryeKur({ adres: KURYE_ADRES, jeton: async () => (await sb.auth.getSession()).data.session?.access_token }));
+export const kuryeDurum = () => kurye().durum();
+const ozetMi = o => /^[0-9a-f]{64}$/.test(o || '');
+/* ozetler → Map(özet → Drive kimliği) */
+export async function kuryeYerleri(ozetler, cesit = 'asil') {
+  const out = new Map(), l = [...new Set(ozetler)].filter(ozetMi);
+  for (let i = 0; i < l.length; i += 80) for (const x of hata(await sb.from('drive_dosyalari').select('ozet,drive_id').eq('cesit', cesit).in('ozet', l.slice(i, i + 80)))) out.set(x.ozet, x.drive_id);
+  return out;
+}
+/* ozet: dosyanın özeti; küçük resimde asıl dosyanınki (resmin kendi özeti burada hesaplanır) */
+export async function kuryeKoy({ blob, ad, tur, ozet, klasor, cesit = 'asil' }, ilerleme) {
+  const icerik = cesit === 'asil' ? ozet : await belgeOzeti(await blob.arrayBuffer());
+  const id = await kurye().yukle({ ad, tur, blob, ozet: icerik, klasor }, ilerleme);
+  hata(await sb.from('drive_dosyalari').upsert({ ozet, cesit, drive_id: id, boyut: blob.size }, { onConflict: 'user_id,ozet,cesit' }));
+  return id;
+}
+/* Dosya henüz kuryeye taşınmadıysa null */
+export async function kuryeOku({ ozet, ad, tur }, ilerleme) {
+  const id = (await kuryeYerleri([ozet])).get(ozet);
+  return id ? kurye().oku({ id, ad, tur: tur || 'application/octet-stream' }, ilerleme) : null;
+}
+/* Aynı içerik başka belgede veya sohbette kullanılıyorsa Drive'daki dosya durur; silinen 30 gün Drive çöp kutusundadır */
+async function kuryeSil(ozet) {
+  if (!ozetMi(ozet)) return;
+  const b = hata(await sb.from('belgeler').select('id').eq('ozet', ozet).limit(1)), m = hata(await sb.from('sohbet_mesajlari').select('id').eq('ek->>ozet', ozet).limit(1));
+  const id = b.length || m.length ? null : (await kuryeYerleri([ozet])).get(ozet);
+  if (!id) return;
+  await kurye().sil(id);
+  hata(await sb.from('drive_dosyalari').delete().eq('ozet', ozet).eq('cesit', 'asil'));
+}
+const sayfaSayfa = async q => { const out = []; for (let i = 0; ; i += 1000) { const p = hata(await q().range(i, i + 999)); out.push(...p); if (p.length < 1000) return out; } };
+/* Kuryede olmayan dosyalar. belgeler ve mesajlar: Map(özet → { ad, tur, boyut, klasor, ... }); depodaki: Supabase'de duran belge satırları */
+export async function kuryeEksikleri() {
+  const [yer, belge, mesaj, sohbet] = await Promise.all([
+    sayfaSayfa(() => sb.from('drive_dosyalari').select('ozet').eq('cesit', 'asil').order('id')), sayfaSayfa(() => sb.from('belgeler').select('*').order('id')),
+    sayfaSayfa(() => sb.from('sohbet_mesajlari').select('id,ek,sohbet_id').not('ek->>ozet', 'is', null).order('id')), sayfaSayfa(() => sb.from('sohbetler').select('id,ad').order('id'))]);
+  const var_ = new Set(yer.map(x => x.ozet)), ad = new Map(sohbet.map(x => [x.id, x.ad.replace(/[\\/]/g, ' ').trim().slice(0, 80) || 'Sohbet'])), eksik = new Map();
+  for (const m of mesaj) {
+    if (var_.has(m.ek.ozet)) continue;
+    const e = eksik.get(m.ek.ozet) || { ad: m.ek.ad, tur: m.ek.tur, boyut: m.ek.boyut, klasor: ['Sohbetler', ad.get(m.sohbet_id) || 'Sohbet'], mesajlar: [], elde: false };
+    e.mesajlar.push(m); e.elde ||= !!m.ek.var; eksik.set(m.ek.ozet, e);
+  }
+  for (const b of belge) if (!var_.has(b.ozet)) eksik.set(b.ozet, { ad: b.ad, tur: b.tur, boyut: b.boyut, klasor: ['Belgeler', ...b.yol.split('/').slice(-3, -1)], mesajlar: eksik.get(b.ozet)?.mesajlar || [], elde: true });
+  return { eksik, tasinan: var_.size, depodaki: belge.filter(b => !b.depodan_silindi && !postaYolu(b.yol)) };
+}
+/* Sohbette "elde yok" görünen dosya sonradan bulununca açılır olur */
+export async function kuryeMesajYaz(mesajlar, drive_id) {
+  for (const m of mesajlar) if (!m.ek.var) { m.ek = { ...m.ek, var: true, drive_id: m.ek.drive_id || drive_id }; hata(await sb.from('sohbet_mesajlari').update({ ek: m.ek }).eq('id', m.id)); }
+}
+/* Supabase'de duran belgeyi Drive'a taşır. Dosya ancak Drive'daki kopyanın özeti tuttuktan ve yeri yazıldıktan sonra Supabase'den silinir. */
+export async function kuryeBelgeTasi(b) {
+  const blob = await dosyaOku(b.yol);
+  if (await belgeOzeti(await blob.arrayBuffer()) !== b.ozet) throw new Error(`${b.ad}: sitedeki dosyanın içeriği kayıttakiyle aynı değil; taşınmadı.`);
+  const id = await kuryeKoy({ blob, ad: b.ad, tur: b.tur, ozet: b.ozet, klasor: ['Belgeler', ...b.yol.split('/').slice(-3, -1)] }), simdi = new Date().toISOString();
+  hata(await sb.from('belgeler').update({ kurye: true, drive_id: id, drive_tarihi: simdi, depodan_silindi: simdi }).eq('id', b.id));
+  await dosyaSil(b.yol);
+}
+export async function depodakiKucukler() {
+  const kok = await dosyaKoku();
+  return (await (async () => { const out = []; for (let i = 0; ; i += 1000) { const p = hata(await sb.storage.from('belgeler').list(`${kok}/sohbet`, { limit: 1000, offset: i, sortBy: { column: 'name', order: 'asc' } })); out.push(...p); if (p.length < 1000) return out; } })())
+    .map(x => x.name).filter(n => /^[0-9a-f]{64}\.jpg$/.test(n)).map(n => n.slice(0, 64));
+}
+export async function kucukTasi(ozet) {
+  const yol = await kucukYol(ozet), blob = new Blob([await (await dosyaOku(yol)).arrayBuffer()], { type: 'image/jpeg' });
+  await kuryeKoy({ blob, ad: `${ozet}.jpg`, tur: 'image/jpeg', ozet, klasor: ['Küçük resimler', ozet.slice(0, 1)], cesit: 'kucuk' });
+  await dosyaSil(yol); kucukAdres.delete(ozet);
 }
 /* Yedekten gelen belge dosyalarını yerine koyar; duran dosyaya dokunmaz. dosyalar: Map(yol → Uint8Array). Dönüş: { konan, duran, olmayan: [ad] } */
 export async function dosyalariGeriKoy(belgeler, dosyalar, ilerleme = () => {}) {
@@ -392,6 +465,12 @@ export async function sohbetKucukler(ozetler) {
   const yaz = (o, url) => { kucukAdres.set(o, { url, son: simdi + 50 * 60000 }); if (url) out.set(o, url); };
   const kok = await dosyaKoku();
   if (DENEME) { for (const o of iste) { const b = await idbIs('readonly', d => d.get(`${kok}/sohbet/${o}.jpg`)); yaz(o, b ? URL.createObjectURL(b) : null); } return out; }
+  if (kuryeIzni) {
+    const yer = await kuryeYerleri(iste, 'kucuk'), a = await kurye().adresler([...yer].map(([o, id]) => ({ id, ad: `${o}.jpg`, tur: 'image/jpeg' })));
+    for (const [o, id] of yer) yaz(o, a.get(id));
+    iste.splice(0, iste.length, ...iste.filter(o => !yer.has(o)));
+    if (!iste.length) return out;
+  }
   const r = hata(await sb.storage.from('belgeler').createSignedUrls(iste.map(o => `${kok}/sohbet/${o}.jpg`), 3600));
   r.forEach((x, i) => yaz(iste[i], x.error ? null : x.signedUrl));
   return out;
@@ -436,8 +515,10 @@ export async function sohbetPaketYukle(paket, kucukler = new Map(), ilerleme = (
     for (const x of p) duran.add(x.name.slice(0, 64));
     if (p.length < 1000) break;
   }
+  if (kuryeIzni) for (const o of (await kuryeYerleri(l.map(x => x[0]), 'kucuk')).keys()) duran.add(o);
+  const resimYaz = async (o, blob) => (kuryeIzni ? kuryeKoy({ blob, ad: `${o}.jpg`, tur: 'image/jpeg', ozet: o, klasor: ['Küçük resimler', o.slice(0, 1)], cesit: 'kucuk' }) : dosyaYaz(await kucukYol(o), blob));
   for (let i = 0; i < l.length; i += 6) {
-    await Promise.all(l.slice(i, i + 6).map(async ([o, d]) => { if (!duran.has(o)) { await dosyaYaz(await kucukYol(o), new Blob([await d.arrayBuffer()], { type: 'image/jpeg' })); resim++; } kucukAdres.delete(o); }));
+    await Promise.all(l.slice(i, i + 6).map(async ([o, d]) => { if (!duran.has(o)) { await resimYaz(o, new Blob([await d.arrayBuffer()], { type: 'image/jpeg' })); resim++; } kucukAdres.delete(o); }));
     bitti = Math.min(i + 6, l.length); ilerleme(bitti, l.length, 'küçük resim');
   }
   const son = tum.at(-1), ozetle = { adet: bilinen.size + yeni.length };

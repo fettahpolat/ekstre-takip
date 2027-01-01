@@ -5,7 +5,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
-import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
@@ -15,7 +15,7 @@ const calistir = promisify(execFile);
 /* 2026/11/25_0a1b2c3d4e_Dekont.pdf: aynı adlı dekontlar karışmaz, aynı içerik bir kez durur */
 export function hedefAdi(ozet, ad, zaman) {
   const t = new Date(Date.parse(zaman) + 3 * 3600e3).toISOString();
-  const uz = (/\.[A-Za-z0-9]{1,5}$/.exec(ad || '') || [''])[0], govde = guvenliAd(String(ad || 'dosya').slice(0, uz ? -uz.length : undefined)).replace(/\.{2,}/g, '.').slice(0, 50);
+  const uz = (/\.[A-Za-z0-9]{1,5}$/.exec(ad || '') || [''])[0], govde = guvenliAd(String(ad || 'dosya').slice(0, uz ? -uz.length : undefined)).replace(/\.{2,}/g, '.').slice(0, 50).replace(/\.+$/, '');
   return path.join(t.slice(0, 4), t.slice(5, 7), `${t.slice(8, 10)}_${ozet.slice(0, 10)}_${govde}${uz}`);
 }
 /* Her içerik, sohbette ilk göründüğü tarihle bir kez listelenir */
@@ -28,12 +28,18 @@ export async function driveKimligi(yol) {
 }
 const ozetle = async yol => { const h = createHash('sha256'); for await (const p of createReadStream(yol)) h.update(p); return h.digest('hex'); };
 
+/* Drive uzantısız dosyanın adına uzantı ekleyebilir: dosya günü ve özetiyle (adın başı) aranır */
+async function bul(yol) {
+  const bas = path.basename(yol).split('_').slice(0, 2).join('_') + '_', k = path.dirname(yol);
+  const ad = (await readdir(k).catch(() => [])).find(a => a.startsWith(bas)); return ad ? path.join(k, ad) : null;
+}
+
 export async function koy({ paketKlasoru, hedef, uygula = false, kimlik = driveKimligi }) {
   const oku = async a => JSON.parse(await readFile(path.join(paketKlasoru, a), 'utf8'));
   const l = koyulacaklar(await oku('paket.json'), await oku('dosyalar.json')), s = { toplam: l.length, yeni: 0, duran: 0, boyut: 0, kimlikli: 0, hatali: [] }, liste = {};
   if (uygula) await stat(path.dirname(hedef));   // üst klasör yoksa (Drive kapalıysa) burada durur
   for (const d of l) {
-    const yol = path.join(hedef, d.hedef), boyut = (await stat(d.yol)).size; s.boyut += boyut;
+    const yeniYol = path.join(hedef, d.hedef), yol = await bul(yeniYol) || yeniYol, boyut = (await stat(d.yol)).size; s.boyut += boyut;
     const var_ = await stat(yol).catch(() => null);
     if (var_) s.duran++; else { s.yeni++; if (!uygula) continue; await mkdir(path.dirname(yol), { recursive: true }); await copyFile(d.yol, yol, constants.COPYFILE_EXCL); }
     if (!var_ && (await ozetle(yol)) !== d.ozet || var_ && var_.size !== boyut) { s.hatali.push(d.hedef); continue; }
