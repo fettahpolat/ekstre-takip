@@ -70,9 +70,10 @@ export const KONTROLLER = {
   cift: ['Aynı ödeme iki kez yazılmış olabilir', 'İki dekont varsa dokunmayın, tek dekont varsa birini silin.'],
   ikiSantiye: ['Aynı ödeme iki şantiyede de yazılı', 'Yarı yarıya bölündüyse dokunmayın, tek ödemeyse birini silin.'],
   faturaNo: ['Aynı fatura numarası birden çok kez', 'Faturanın aslına bakın: numara yanlış yazılmış veya fatura iki kez girilmiş olabilir.'],
+  metraj: ['Aynı metraj iki kez yazılmış', 'Aynı iş ve aynı miktar iki satırda. İki ayrı blok mu, yoksa aynı işin iki fiyatı mı? Aynı işse birini silin.'],
   bilgi: ['Resmi mi, gayri resmi mi belli değil', 'Hareketler tablosunda "Eksikler" görünümünden topluca doldurun.'],
 };
-const ONEM = { isYok: 1, fazla: 1, cift: 1, fatura: 2, ikiSantiye: 2, faturaNo: 2, bilgi: 3 };
+const ONEM = { isYok: 1, fazla: 1, cift: 1, metraj: 1, fatura: 2, ikiSantiye: 2, faturaNo: 2, bilgi: 3 };
 const CIFT_SINIR = 1000_00, FATURA_SINIR = 1000_00;
 /* Yuvarlak tutarlar (5.000, 10.000) aynı gün başka başka kişilere de gider. İki satır ancak aynı kişiyi gösteriyorsa ya da ikisi de ortak giderse aynı ödeme olabilir. */
 const kisiler = (h, ad) => [ad, h.alan].map(x => sade(x).replace(/\(.*?\)/g, '').trim()).filter(x => x.length > 3);
@@ -80,6 +81,9 @@ const ayniKisi = (a, b, ad) => { const x = kisiler(a, ad(a)), y = kisiler(b, ad(
 /* Açıklaması farklı iki satır (iki parsel, iki dekont no) aynı gün aynı tutarda olsa da ayrı ödemedir */
 const ayniYazi = (a, b) => { const x = sade(a.aciklama), y = sade(b.aciklama); return !x || !y || x === y; };
 const faturaNo = h => (h.tur === 'borc' ? (h.belge_no || /\bFatura\s+([A-Z0-9]{6,20})\b/.exec(h.aciklama || '')?.[1] || null) : null);
+
+/* Metrajın adı ve miktarı (fiyat dışarıda): hakedişten gelen satırda açıklamada, elle girilende sütunlardadır */
+const metrajAdi = h => (h.tur !== 'borc' || !['Hakediş', 'Metraj'].includes(h.kategori) ? null : h.miktar != null && h.kalem ? sade(`${h.kalem} ${Number(h.miktar)} ${h.birim || ''}`) : sade(/^Hakediş: (.+?) × /.exec(h.aciklama || '')?.[1] || '') || null);
 
 export function kontroller({ hareketler = [], cariler = [], santiyeler = [] }, { santiyeId = '' } = {}) {
   const veri = { hareketler, cariler, santiyeler }, l = cariTablosu(veri, { santiyeId }), cAd = new Map(cariler.map(c => [c.id, c.ad])), sAd = new Map(santiyeler.map(s => [s.id, s.ad]));
@@ -94,9 +98,10 @@ export function kontroller({ hareketler = [], cariler = [], santiyeler = [] }, {
     if (faturasiz > FATURA_SINIR) ekle('fatura', r, faturasiz, `Resmi ödeme ${yaz(r.resmiOdeme)}, gelen fatura ${yaz(r.faturali)}.`);   // fazla ödeme yalnız eksik faturadan geliyorsa üstteki satır yazılmaz
     if (r.belirsizAdet) ekle('bilgi', r, r.belirsiz, `${r.belirsizAdet} ödemede resmi / gayri resmi boş.`);
   }
-  const ayni = new Map(), no = new Map(), secilen = hareketler.filter(h => h.cari_id && h.cari_id !== FAIZ_CARI);
+  const ayni = new Map(), no = new Map(), met = new Map(), secilen = hareketler.filter(h => h.cari_id && h.cari_id !== FAIZ_CARI);
   for (const h of secilen) {
     const n = faturaNo(h); if (n) { const a = `${h.cari_id}|${n}`; if (!no.has(a)) no.set(a, []); no.get(a).push(h); }
+    const mt = metrajAdi(h); if (mt) { const a = `${h.santiye_id}|${h.cari_id}|${mt}`; if (!met.has(a)) met.set(a, []); met.get(a).push(h); }
     if (!AZALTAN.has(h.tur) || h.tur === 'satis' || kurus(h.tutar) < CIFT_SINIR || String(h.kaynak || '').startsWith('bordro:')) continue;
     const a = `${h.tarih}|${kurus(h.tutar)}`; if (!ayni.has(a)) ayni.set(a, []); ayni.get(a).push(h);
   }
@@ -110,6 +115,9 @@ export function kontroller({ hareketler = [], cariler = [], santiyeler = [] }, {
     if (sant.length > 1) ekle('ikiSantiye', satir(sant[0]), kurus(g[0].tutar), `${gun(g[0].tarih)}, ${yaz(kurus(g[0].tutar))}: ${sant.map(h => `${sAd.get(h.santiye_id) || '—'} (${cAd.get(h.cari_id) || '—'}${h.alan ? `, ${h.alan}` : ''})`).join(' ve ')}.`);
   }
   for (const [a, g] of no) if (g.length > 1 && ilgili(g) && new Set(g.map(h => h.santiye_id)).size < g.length) ekle('faturaNo', satir(g[0]), g.slice(1).reduce((t, h) => t + kurus(h.tutar), 0), `${a.split('|')[1]}: ${g.map(h => `${gun(h.tarih)} ${yaz(kurus(h.tutar))}`).join(' ve ')}.`);
+  const metGrup = new Map();   // aynı carinin bütün tekrar eden metrajları tek satırda toplanır; tutar, ucuz olanların toplamıdır
+  for (const [a, g] of met) if (g.length > 1 && ilgili(g)) { const k = a.split('|').slice(0, 2).join('|'); if (!metGrup.has(k)) metGrup.set(k, { h: g[0], k: 0, ad: [] }); const m = metGrup.get(k), t = g.map(h => kurus(h.tutar)).sort((x, y) => x - y); m.k += t.slice(0, -1).reduce((x, y) => x + y, 0); m.ad.push(a.split('|')[2]); }
+  for (const m of metGrup.values()) ekle('metraj', satir(m.h), m.k, `${m.ad.length} işte aynı miktar iki kez: ${m.ad.join(', ')}.`);
   return out.sort((a, b) => a.onem - b.onem || b.tutar - a.tutar);
 }
 

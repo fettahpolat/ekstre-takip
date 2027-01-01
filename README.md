@@ -165,7 +165,7 @@ Mustafa Kemal kalıpçı carilerinin Excel düzeninden (EFT, yevmiye, asgari, ha
 ## Ön muhasebe masası: cariler, tutmayan yerler, şantiyeler
 Menüde Panel'in altındadır. Veriyi değiştirmez; bütün rakamlar cari hareketlerinden hesaplanır ve cari kartıyla aynıdır.
 - **Cariler:** her cari tek satır: yapılan iş, ödenen, kalan, resmi, gayri resmi, son hareket ve durum (borçluyuz, fazla ödenmiş, işi yazılmamış, kapandı, gider). Arama, şantiye, durum, sıralama; "Cariyi tek satırda topla" şantiyeleri birleştirir. Excel'e iner. Satıra dokununca cari kartı açılır.
-- **Kontrol:** işi yazılmamış ödeme, fazla ödeme, resmi ödemenin eksik faturası, iki kez veya iki şantiyede yazılmış ödeme, tekrar eden fatura numarası, resmi / gayri resmi boş ödeme. Her başlıkta ne yapılacağı yazar. Excel'lerde belirsiz kalan yerler "Cevap bekleyen sorular"da durur; cevap yazılınca listeden çıkar.
+- **Kontrol:** işi yazılmamış ödeme, fazla ödeme, resmi ödemenin eksik faturası, iki kez veya iki şantiyede yazılmış ödeme, iki kez yazılmış metraj, tekrar eden fatura numarası, resmi / gayri resmi boş ödeme. Her başlıkta ne yapılacağı yazar. Excel'lerde belirsiz kalan yerler "Cevap bekleyen sorular"da durur; cevap yazılınca listeden çıkar.
 - **Şantiyeler:** borcumuz, fazla ödenen, kalem kalem nereye gitti, kim ödedi.
 - **Paket yükle:** birçok Excel'den hazırlanmış kayıtları tek `.json` dosyasıyla alır. Önce cari cari ne yazılacağını gösterir; sitede aynı gün ve tutarda kaydı olan satır işaretsiz gelir. Aynı paket ikinci kez yüklenirse yazılmış kayıt tekrar eklenmez.
 - Kod: `js/on-muhasebe.js` ve `js/cari-paket.js` (kurallar), `js/on-muhasebe-ui.js` (sayfa), testler `tests/on-muhasebe.test.mjs`.

@@ -48,6 +48,8 @@ test('ön muhasebe kontrol: eksik fatura, yazılmamış iş, iki şantiyede ayn�
   assert.equal(iki({ alan: 'Başka Biri' }, {}), 0); assert.equal(iki({ alan: 'usta b' }, {}), 1);   // yuvarlak tutar tek başına şüphe değildir
   const ayni = (a, b) => M.kontroller({ ...veri, hareketler: [h('bet', 'odeme', 5000, { aciklama: a }), h('bet', 'odeme', 5000, { aciklama: b })] }).filter(x => x.tur === 'cift').length;
   assert.equal(ayni('1. parsel', '2. parsel'), 0); assert.equal(ayni('avans', 'Avans'), 1); assert.equal(ayni('avans', null), 1);
+  const mt = M.kontroller({ ...veri, hareketler: [h('usta', 'borc', 3000, { kategori: 'Hakediş', aciklama: 'Hakediş: Sıva 100 m2 × 30.00 TL' }), h('usta', 'borc', 2000, { kategori: 'Hakediş', aciklama: 'Hakediş: Sıva 100 m2 × 20.00 TL' }), h('usta', 'borc', 2200, { kategori: 'Hakediş', aciklama: 'Hakediş: Sıva 110 m2 × 20.00 TL' })] }).filter(x => x.tur === 'metraj');
+  assert.deepEqual(mt.map(x => x.tutar), [200000]); assert.match(mt[0].metin, /sıva 100 m2/);
   const [asg] = M.cariTablosu({ ...veri, hareketler: [h('usta', 'odeme', 700, { kaynak: 'bordro:1' })] }); assert.equal(asg.durum, 'gider'); assert.equal(M.toplamlar([asg]).fazla, 0);
   assert.deepEqual(M.kontroller({ ...veri, hareketler: [h('bet', 'borc', 10, { fatura_turu: 'resmi' }), h('bet', 'odeme', 10, { fatura_turu: 'resmi', odeme_turu: 'eft' })] }), []);
 });
